@@ -85,10 +85,58 @@ def test_cors_allows_frontend_origin(client):
     assert r.headers["access-control-allow-origin"] == "http://localhost:5173"
 
 
+# ---------- 꼬리 질문 테스트(새 목업 v2 기준 제안) ----------
+FOLLOW_UP_TEST = {
+    "answer": "캡스톤에서는 제가 펌웨어를 맡았습니다. 센서 데이터를 수집하는 모듈을 STM32 보드에 올리고 통신 프로토콜을 설계했습니다.",
+    "prompt": "답변에서 구체적이지 않은 부분을 찾아 사실과 본인의 역할을 확인하는 질문을 만든다.",
+    "count": 2, "ban": "전 직장의 영업 비밀에 해당하는 내용은 묻지 않는다.", "track": "EXPERIENCED",
+    "interviewTypeName": "직무 면접"}
+
+
+def test_follow_ups_test_contract_shape(client, container):
+    for count in (1, 2, 3):
+        r = client.post("/internal/v1/follow-ups/test", json={**FOLLOW_UP_TEST, "count": count}, headers=INTERNAL)
+        assert r.status_code == 200
+        body = r.json()
+        assert set(body) == {"items"} and len(body["items"]) == count
+        assert all(isinstance(q, str) and q.endswith("?") for q in body["items"])
+        assert container.blind.check_obj(body["items"]) == []
+    # 방 상태와 백엔드 저장에 아무것도 남기지 않는다
+    assert container.backend.of("follow-ups", 9001) == []
+
+
+def test_follow_ups_test_auth_and_validation(client):
+    assert client.post("/internal/v1/follow-ups/test", json=FOLLOW_UP_TEST).status_code == 401
+    for bad in ({"count": 0}, {"count": 4}, {"answer": "   "}, {"track": "SENIOR"}):
+        r = client.post("/internal/v1/follow-ups/test", json={**FOLLOW_UP_TEST, **bad}, headers=INTERNAL)
+        body = r.json()
+        assert r.status_code == 400 and body["code"] == "VALIDATION_FAILED" and set(body) == {"code", "message", "details"}
+        assert body["details"]["errors"][0]["field"] == next(iter(bad))
+    # prompt · ban · interviewTypeName · count 는 비워도 된다(count 는 2)
+    r = client.post("/internal/v1/follow-ups/test", headers=INTERNAL,
+                    json={"answer": FOLLOW_UP_TEST["answer"], "track": "NEW_GRAD"})
+    assert r.status_code == 200 and len(r.json()["items"]) == 2
+
+
 # ---------- 백엔드 클라이언트 ----------
 def _utterances() -> UtterancesRequest:
     return UtterancesRequest(items=[UtteranceItem(seq=12, speaker="CANDIDATE", speaker_method="LLM", raw_text="r",
                                                   refined_text="f", start_ms=1, end_ms=2)])
+
+
+async def test_room_context_follow_up_is_optional(container):
+    """방 정보의 followUp(관리자의 꼬리 질문 설정): 있으면 읽고, 없거나 null 이면 None. 범위 밖 count 로 막히지 않는다."""
+    from app.demo.data import DEMO_FOLLOW_UP, demo_context
+    from app.schemas.backend import RoomContext
+
+    assert (await container.backend.get_context(9001)).follow_up is None  # fake 방 정보의 기본: 없음
+    assert RoomContext.model_validate(demo_context(9001) | {"followUp": None}).follow_up is None
+    container.backend.context_overrides[9002] = demo_context(9002, DEMO_FOLLOW_UP)
+    got = (await container.backend.get_context(9002)).follow_up
+    assert (got.prompt, got.count, got.ban) == (DEMO_FOLLOW_UP["prompt"], 2, DEMO_FOLLOW_UP["ban"])
+    assert got.to_wire() == DEMO_FOLLOW_UP  # 필드 이름: prompt, count, ban
+    partial = RoomContext.model_validate(demo_context(9003) | {"followUp": {"count": 9, "extra": 1}}).follow_up
+    assert (partial.prompt, partial.count, partial.ban) == ("", 9, "")
 
 
 async def test_http_backend_client_follows_contract_paths():
@@ -118,7 +166,7 @@ async def test_http_backend_client_follows_contract_paths():
     assert all(key == "key-1" for _, _, key, _ in seen)
     assert seen[1][3] == {"items": [{"seq": 12, "speaker": "CANDIDATE", "speakerMethod": "LLM", "rawText": "r",
                                      "refinedText": "f", "startMs": 1, "endMs": 2, "matchedQuestionId": None}]}
-    assert seen[2][3] == {"basedOnSeq": 13, "items": [{"clientId": "f-13-1", "text": "t", "rationale": ""}]}
+    assert seen[2][3] == {"basedOnSeq": 13, "items": [{"clientId": "f-13-1", "text": "t", "rationale": "", "origin": "ANSWER"}]}
     assert seen[3][3] == {"type": "QUESTION_ASKED", "message": "m", "data": {"questionId": 7001}}
 
 

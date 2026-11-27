@@ -19,6 +19,8 @@ from app.schemas.internal import (
     EvaluationResponse,
     FinalizeRequest,
     FinalizeResponse,
+    FollowUpTestRequest,
+    FollowUpTestResponse,
     HealthResponse,
     ReportRequest,
     ReportResponse,
@@ -59,6 +61,12 @@ async def evaluations(body: EvaluationRequest, c: Container = Depends(get_contai
 @router.post("/reports", response_model=ReportResponse)
 async def reports(body: ReportRequest, c: Container = Depends(get_container)) -> ReportResponse:
     return await c.graphs.report(body)
+
+
+@router.post("/follow-ups/test", response_model=FollowUpTestResponse)
+async def follow_ups_test(body: FollowUpTestRequest, c: Container = Depends(get_container)) -> FollowUpTestResponse:
+    """에이전트 관리 > 꼬리 질문 추천 탭의 "테스트"(제안). 저장하기 전의 지침으로 샘플 답변의 꼬리 질문을 만든다."""
+    return await c.graphs.followup_test(body)
 
 
 @router.post("/rooms/{room_id}/finalize", response_model=FinalizeResponse, status_code=202)

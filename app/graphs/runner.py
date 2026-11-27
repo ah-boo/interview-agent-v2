@@ -7,7 +7,7 @@ from typing import Any
 from app.blind.filter import BlindFilter
 from app.graphs.briefing import build_briefing_graph
 from app.graphs.evaluation import build_evaluation_graph
-from app.graphs.followup import FollowUpCandidate, build_followup_graph
+from app.graphs.followup import FollowUpCandidate, build_followup_graph, build_followup_test_graph
 from app.graphs.refine import build_refine_graph
 from app.graphs.report import build_report_graph
 from app.providers.registry import ProviderSet
@@ -16,6 +16,8 @@ from app.schemas.internal import (
     BriefingResponse,
     EvaluationRequest,
     EvaluationResponse,
+    FollowUpTestRequest,
+    FollowUpTestResponse,
     ReportRequest,
     ReportResponse,
 )
@@ -30,6 +32,8 @@ class GraphRunner:
         self._report = build_report_graph(providers.llm_quality, blind)
         self._refine = build_refine_graph(providers.llm_fast)
         self._followup = build_followup_graph(providers.llm_fast, blind, dedupe_threshold)
+        # 테스트는 실시간 꼬리 질문과 같은 모델(llm.fast)로 만들어야 면접 중의 결과와 가깝다
+        self._followup_test = build_followup_test_graph(providers.llm_fast, blind, dedupe_threshold)
 
     async def briefing(self, request: BriefingRequest) -> BriefingResponse:
         return (await self._briefing.ainvoke({"request": request}))["response"]
@@ -46,8 +50,17 @@ class GraphRunner:
 
     async def followup(self, *, qa: list[dict[str, Any]], candidate_brief: str, asked: list[str],
                        suggested: list[str] | None = None, job_title: str = "",
+                       admin: dict[str, Any] | None = None,
                        timeout_s: float | None = None) -> list[FollowUpCandidate]:
+        """admin 은 방 정보의 관리자 설정(`admin_settings()` 로 만든다). None 이면 설정 없이 만든다."""
         out = await self._followup.ainvoke({"qa": qa, "candidate_brief": candidate_brief, "asked": asked,
-                                            "suggested": suggested or [],
+                                            "suggested": suggested or [], "admin": admin,
                                             "job_title": job_title, "timeout_s": timeout_s})
         return out["items"]
+
+    async def followup_test(self, request: FollowUpTestRequest) -> FollowUpTestResponse:
+        """저장하기 전의 지침으로 샘플 답변의 꼬리 질문을 만든다. 방 상태를 읽지도 남기지도 않는다."""
+        out = await self._followup_test.ainvoke({
+            "answer": request.answer, "guideline": request.prompt, "ban": request.ban, "count": request.count,
+            "track": request.track, "interview_type_name": request.interview_type_name})
+        return FollowUpTestResponse(items=[item.text for item in out["items"]])

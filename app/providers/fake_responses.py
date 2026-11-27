@@ -191,7 +191,41 @@ def _followup(tags: dict[str, str]) -> str:
         items.append({"text": text.format(kw=kw), "rationale": why.format(kw=kw)})
     if len(items) < 2:
         items.append({"text": "그 과정에서 가장 어려웠던 점과 해결한 방법은 무엇이었나요?", "rationale": "문제 해결 과정 확인"})
-    return _json({"items": items[:3]})
+    if "count" not in tags:  # 방 정보에 관리자 설정이 없다
+        return _json({"items": items[:3]})
+    # 관리자 설정이 있다: <ban>에 적힌 낱말이 든 후보를 빼고 <count>개까지 낸다(followup.test 와 같은 규칙)
+    try:
+        count = max(1, min(3, int(tags.get("count") or 3)))
+    except ValueError:
+        count = 3
+    banned = _keywords(tags.get("ban", ""), 20)
+    items += [{"text": text, "rationale": why} for text, why in _FOLLOWUP_TEST_FALLBACKS[1:]]
+    items = [it for it in items if not any(b in it["text"] for b in banned)]
+    return _json({"items": items[:count]})
+
+
+_FOLLOWUP_TEST_FALLBACKS = [
+    ("그 과정에서 가장 어려웠던 점과 해결한 방법은 무엇이었나요?", "문제 해결 과정 확인"),
+    ("그 일에서 본인이 직접 맡은 범위는 어디까지였나요?", "본인의 역할 확인"),
+    ("그 결과를 어떤 사실로 확인할 수 있나요?", "결과의 근거 확인"),
+]
+
+
+@responder("followup.test")
+def _followup_test(tags: dict[str, str]) -> str:
+    """꼬리 질문 테스트: 답변의 낱말로 count 개를 만든다. <ban>에 적힌 낱말이 든 후보는 뺀다."""
+    try:
+        count = max(1, min(3, int(tags.get("count", "2") or 2)))
+    except ValueError:
+        count = 2
+    banned = _keywords(tags.get("ban", ""), 20)
+    items = []
+    for i, kw in enumerate(_keywords(tags.get("answer", ""), 3)):
+        text, why = _FOLLOWUP_TEMPLATES[i % len(_FOLLOWUP_TEMPLATES)]
+        items.append({"text": text.format(kw=kw), "rationale": why.format(kw=kw)})
+    items += [{"text": text, "rationale": why} for text, why in _FOLLOWUP_TEST_FALLBACKS]
+    items = [it for it in items if not any(b in it["text"] for b in banned)]
+    return _json({"items": items[:count]})
 
 
 # ---------- 평가 ----------

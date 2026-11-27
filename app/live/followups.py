@@ -10,10 +10,11 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING
 
+from app.graphs.followup import admin_settings
 from app.matching.matcher import KIND_FOLLOWUP, MatchCandidate
 from app.schemas import ws as events
 from app.schemas.backend import FollowUpItem, FollowUpsRequest
-from app.schemas.common import Speaker
+from app.schemas.common import FollowUpOrigin, Speaker
 
 if TYPE_CHECKING:
     from app.live.deps import Utterance
@@ -85,9 +86,12 @@ class FollowUpScheduler:
         qa = [{"seq": q, "speaker": s.utterances[q].speaker, "text": s.utterances[q].refined_text} for q in seqs]
         asked = [q.text for q in s.context.questions if q.id in s.asked_question_ids]
         asked += [u.refined_text for u in s.utterances.values() if u.speaker == Speaker.INTERVIEWER.value][-20:]
+        # 관리자가 정한 지침·금지 질문·한 번에 추천하는 수(방 정보의 followUp). 없으면 설정 없이 만든다
+        config = s.context.follow_up
+        admin = admin_settings(config.prompt, config.ban, config.count) if config is not None else None
         try:
             items = await s.deps.graphs.followup(qa=qa, candidate_brief=s.context.candidate_brief, asked=asked,
-                                                 suggested=self.suggested[-12:],
+                                                 suggested=self.suggested[-12:], admin=admin,
                                                  job_title=s.context.job_title, timeout_s=s.live.followup_timeout_s)
         except asyncio.CancelledError:
             raise
@@ -99,9 +103,13 @@ class FollowUpScheduler:
             return
         first = self._counts.get(seq, 0) + 1  # 같은 seq로 다시 만들어도 id가 겹치지 않게 번호를 잇는다
         self._counts[seq] = first + len(items) - 1
-        out = [{"id": f"f-{seq}-{i}", "text": it.text, "rationale": it.rationale} for i, it in enumerate(items, first)]
+        # 출처(origin): 지금은 지원자의 답변에서 만드는 경로만 있어 모두 ANSWER 다
+        origin = FollowUpOrigin.ANSWER.value
+        out = [{"id": f"f-{seq}-{i}", "text": it.text, "rationale": it.rationale, "origin": origin}
+               for i, it in enumerate(items, first)]
         self.suggested += [o["text"] for o in out]
         s.matcher.add([MatchCandidate(KIND_FOLLOWUP, o["text"], ref=o["id"]) for o in out])
         await s.emit(events.followup_suggested(seq, out))
         s.deps.outbox.save_followups(s.room_id, FollowUpsRequest(
-            based_on_seq=seq, items=[FollowUpItem(client_id=o["id"], text=o["text"], rationale=o["rationale"]) for o in out]))
+            based_on_seq=seq, items=[FollowUpItem(client_id=o["id"], text=o["text"], rationale=o["rationale"],
+                                                  origin=o["origin"]) for o in out]))

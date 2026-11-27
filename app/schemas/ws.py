@@ -53,6 +53,7 @@ def followup_matched(seq: int, followup_id: str, similarity: float) -> dict[str,
 
 
 def followup_suggested(based_on_seq: int, items: list[dict[str, str]]) -> dict[str, Any]:
+    """items[]: {id, text, rationale, origin}. origin 은 꼬리 질문의 출처(FollowUpOrigin 값, 제안 필드)."""
     return {"type": "followup.suggested", "basedOnSeq": based_on_seq, "items": items}
 
 

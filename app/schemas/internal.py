@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from app.schemas.common import (
     AudioRetention,
@@ -202,6 +202,27 @@ class BlindCheckResponse(CamelModel):
     clean: bool
     rules_version: str
     results: list[BlindCheckItem]
+
+
+# ---------- follow-ups/test (새 목업 v2 기준 제안. 에이전트 관리 > 꼬리 질문 추천 탭의 "테스트") ----------
+class FollowUpTestRequest(CamelModel):
+    answer: str = Field(min_length=1, max_length=5000)  # 관리자가 적은 샘플 답변
+    prompt: str = Field(default="", max_length=2000)  # AI에게 주는 지침(저장하기 전의 값)
+    count: int = Field(default=2, ge=1, le=3)  # 한 번에 추천할 꼬리 질문 수
+    ban: str = Field(default="", max_length=2000)  # 금지 질문(면접 중)
+    track: Track
+    interview_type_name: str = Field(default="", max_length=200)  # 면접 종류의 이름(글자 그대로 프롬프트에 들어간다)
+
+    @field_validator("answer")
+    @classmethod
+    def _answer_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("답변이 비어 있습니다.")
+        return value
+
+
+class FollowUpTestResponse(CamelModel):
+    items: list[str] = Field(default_factory=list)  # 꼬리 질문 문장. 많아야 count 개
 
 
 class HealthResponse(CamelModel):

@@ -40,9 +40,18 @@ DEMO_PROFILE: dict[str, Any] = {
     "extra": {},
 }
 
+# 방 정보의 followUp 예시(에이전트 관리 > 꼬리 질문 추천의 기본값). demo_context 에 넘기면 방 정보에 실린다
+DEMO_FOLLOW_UP: dict[str, Any] = {
+    "prompt": "답변에서 구체적이지 않은 부분을 찾아 사실과 본인의 역할을 확인하는 질문을 만든다.",
+    "count": 2,
+    "ban": "전 직장의 영업 비밀에 해당하는 내용은 묻지 않는다.",
+}
 
-def demo_context(room_id: int) -> dict[str, Any]:
-    return {
+
+def demo_context(room_id: int, follow_up: dict[str, Any] | None = None) -> dict[str, Any]:
+    """follow_up 을 주면 방 정보에 followUp 으로 싣는다. 기본은 싣지 않는다(관리자 설정이 없는 방)."""
+    extra = {"followUp": follow_up} if follow_up is not None else {}
+    return extra | {
         "roomId": room_id, "interviewId": 501, "status": "LIVE", "track": "NEW_GRAD", "interviewType": "JOB",
         "mode": "OFFLINE", "jobTitle": "SW개발", "jdText": DEMO_JD, "candidateBrief": DEMO_BRIEF,
         "questions": DEMO_QUESTIONS, "questionBank": DEMO_BANK,

@@ -59,6 +59,9 @@
 | 평가에서 근거가 없는 항목 | `scores`에서 **뺀다.** `overallComment` 끝에 "근거가 부족해 점수를 내지 않은 항목: …"을 붙인다 |
 | `ROOM_NOT_LIVE` | 방이 `ENDED`면 오류 뒤 닫힘 코드 1000. `CREATED`면 연결은 유지하고 오디오만 받지 않는다 |
 | 닫힘 코드 4429 | 인스턴스가 받는 방 수(`LIVE_MAX_ROOMS`)를 넘는 마이크 단말이 붙을 때 |
+| `POST /internal/v1/follow-ups/test` (새 목업 v2 기준 제안, 합의 전) | 꼬리 질문 추천 탭의 "테스트". 요청 `{ answer, prompt, count(1~3), ban, track, interviewTypeName }` → 응답 `{ items: [string] }`. API 명세 7.1 |
+| 꼬리 질문의 `origin` (새 목업 v2 기준 제안, 합의 전) | `followup.suggested`의 `items[]`와 백엔드 follow-ups 저장 요청의 `items[]`에 `origin`을 더했다. 지금은 늘 `ANSWER`다. 방 정보에 미리 만든 예상 꼬리 질문이 오지 않아 `PREPARED`로 추천하는 경로가 없다. API 명세 7.2 |
+| 방 정보의 `followUp` (새 목업 v2 기준 제안, 합의 전) | 방 정보(context) 응답의 `followUp: { prompt, count, ban } \| null`을 읽어 실시간 꼬리 질문에 쓴다. 지침과 금지 질문은 프롬프트에 들어가고, `count`(1~3으로 맞춘다)는 한 번에 추천하는 수의 상한이다. 없거나 `null`이면 설정 없이 3개까지 만든다. "질문 하나에 자동으로 추천하는 횟수"를 세는 규칙은 Agent에 없다(지원자의 답이 끝날 때마다 만든다). API 명세 7.3 |
 | `OVERLOADED` 오류 이벤트 | 방의 큐가 밀려 청크를 건너뛸 때(연결은 유지, 5초에 한 번) |
 
 ## 4. API 변경 제안 (합의 전, 구현하지 않았다)

@@ -110,7 +110,8 @@ def test_full_flow_auth_audio_partial_final_matched_followup(client, container):
     # 꼬리질문
     followup = events[-1]
     assert 2 <= len(followup["items"]) <= 3 and followup["items"][0]["id"] == "f-4-1"
-    assert set(followup["items"][0]) == {"id", "text", "rationale"}
+    assert set(followup["items"][0]) == {"id", "text", "rationale", "origin"}
+    assert all(item["origin"] == "ANSWER" for item in followup["items"])  # 답변에서 만든 꼬리 질문
 
     # 다른 단말도 같은 이벤트를 받는다
     heard = recv_until(listener, lambda e: e["type"] == "followup.suggested" and e["basedOnSeq"] == 4)
@@ -124,6 +125,7 @@ def test_full_flow_auth_audio_partial_final_matched_followup(client, container):
                              "matchedQuestionId"}
     fu = container.backend.of("follow-ups", ROOM)[-1]
     assert fu["basedOnSeq"] == 4 and fu["items"][0]["clientId"] == "f-4-1"
+    assert set(fu["items"][0]) == {"clientId", "text", "rationale", "origin"} and fu["items"][0]["origin"] == "ANSWER"
 
     # 재접속하면 lastSeq로 빈 구간을 안다
     late = connect(client, audio=False)

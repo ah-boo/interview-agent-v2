@@ -68,6 +68,13 @@ def wire_speaker_method(method: SpeakerMethod | str, rule_as: str = "RULE") -> s
     return rule_as if value == SpeakerMethod.RULE.value else value
 
 
+class FollowUpOrigin(str, Enum):
+    """추천한 꼬리 질문의 출처(새 목업 v2 기준 제안 값. 화면의 FOLLOW_UP_ORIGIN 과 이름이 같다)."""
+
+    PREPARED = "PREPARED"  # 미리 만든 예상 꼬리 질문을 추천함(방 정보에 예상 꼬리 질문이 오지 않아 아직 내보내지 않는다)
+    ANSWER = "ANSWER"  # 지원자의 답변에서 만듦
+
+
 class QuestionSource(str, Enum):
     JD = "JD"
     RESUME = "RESUME"
