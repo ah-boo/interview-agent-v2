@@ -21,6 +21,7 @@ from app.schemas.internal import (
     FinalizeResponse,
     FollowUpTestRequest,
     FollowUpTestResponse,
+    HealthModel,
     HealthResponse,
     ReportRequest,
     ReportResponse,
@@ -45,7 +46,11 @@ router = APIRouter(prefix="/internal/v1", dependencies=[Depends(require_internal
 
 @health_router.get("/health", response_model=HealthResponse)
 async def health(c: Container = Depends(get_container)) -> HealthResponse:
-    return HealthResponse(status="UP", llm=c.providers.llm_quality.impl, stt=c.providers.stt_live.impl)
+    p = c.providers
+    roles = (("llm.fast", p.llm_fast), ("llm.quality", p.llm_quality), ("stt.live", p.stt_live), ("stt.post", p.stt_post))
+    # 관리 화면의 "AI 모델"(보기 전용)이 읽는다. 설정의 주소·키·옵션은 내보내지 않는다
+    models = [HealthModel(role=role, impl=x.config.impl, model=x.config.model or x.config.impl) for role, x in roles]
+    return HealthResponse(status="UP", llm=p.llm_quality.impl, stt=p.stt_live.impl, models=models)
 
 
 @router.post("/briefings", response_model=BriefingResponse)

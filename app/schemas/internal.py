@@ -225,7 +225,16 @@ class FollowUpTestResponse(CamelModel):
     items: list[str] = Field(default_factory=list)  # 꼬리 질문 문장. 많아야 count 개
 
 
+class HealthModel(CamelModel):
+    """역할 하나가 지금 쓰는 모델(새 목업 v2 기준 제안). 주소와 키는 넣지 않는다."""
+
+    role: str  # llm.fast | llm.quality | stt.live | stt.post
+    impl: str  # 구현 이름. fake 면 가짜 모델
+    model: str
+
+
 class HealthResponse(CamelModel):
     status: str = "UP"
     llm: str
     stt: str
+    models: list[HealthModel] = []

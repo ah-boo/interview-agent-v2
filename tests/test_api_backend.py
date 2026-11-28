@@ -18,7 +18,14 @@ from tests.test_graphs import CRITERIA, TRANSCRIPT
 
 def test_health_needs_no_key(client):
     r = client.get("/health")
-    assert r.status_code == 200 and r.json() == {"status": "UP", "llm": "fake", "stt": "fake"}
+    body = r.json()
+    assert r.status_code == 200 and (body["status"], body["llm"], body["stt"]) == ("UP", "fake", "fake")
+    # 역할마다 지금 쓰는 모델(이름과 구현만. 주소와 키는 없다)
+    assert body["models"] == [
+        {"role": "llm.fast", "impl": "fake", "model": "fake-llm"},
+        {"role": "llm.quality", "impl": "fake", "model": "fake-llm"},
+        {"role": "stt.live", "impl": "fake", "model": "fake-whisper"},
+        {"role": "stt.post", "impl": "fake", "model": "fake-whisper"}]
 
 
 def test_internal_key_required(client):

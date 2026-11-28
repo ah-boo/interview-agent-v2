@@ -712,3 +712,20 @@
 - Agent는 방 정보를 다시 읽을 때(`question.added`, 모르는 질문 id의 `question.asked`, 방 상태 확인) 이 값도 새로 읽는다.
 - 금지 항목(블라인드)이 든 후보, 이미 한 질문·이미 추천한 것과 겹치는 후보를 빼므로 `count`보다 적게 나갈 수 있다.
 - "면접에 고른 페르소나의 말투 반영" 스위치와 "질문 하나에 자동으로 추천하는 횟수"는 이 항목에 없고 Agent도 쓰지 않는다.
+
+### 7.4 `GET /health` 의 `models` (백엔드 → Agent, 인증 없음)
+
+관리 화면의 "AI 모델"(보기 전용)이 읽는 값이다. 역할마다 지금 쓰는 모델을 준다. 기존 `status`·`llm`·`stt`는 그대로다.
+
+```json
+{ "status": "UP", "llm": "fake", "stt": "fake",
+  "models": [ { "role": "llm.fast", "impl": "fake", "model": "fake-llm" },
+              { "role": "llm.quality", "impl": "fake", "model": "fake-llm" },
+              { "role": "stt.live", "impl": "fake", "model": "fake-whisper" },
+              { "role": "stt.post", "impl": "fake", "model": "fake-whisper" } ] }
+```
+
+- `role`: `llm.fast`(면접 중: 다듬기 · 화자 판정 · 꼬리 질문), `llm.quality`(면접 전후: 사전 리포트와 질문 · 리포트), `stt.live`(면접 중 받아 적기), `stt.post`(면접 뒤 전체 다시 받아 적기). 항상 이 순서로 네 개다.
+- `impl`: 설정(`config/providers.yaml`)의 구현 이름. `fake`면 가짜 모델이다.
+- `model`: 설정의 모델 이름. 비어 있으면 `impl`과 같은 값.
+- 모델의 주소, 키, 옵션은 넣지 않는다.
