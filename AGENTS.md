@@ -82,6 +82,7 @@
 ```
 
 리눅스에서는 `.venv/bin/python`. 작업을 마치기 전에 `pytest`가 통과해야 한다.
+`tests/test_docs.py`는 이 파일 · README · `docs/` · `.opencode/skills/`에 적힌 파일 이름이 실제로 있는지 본다. 파일을 옮기거나 지웠으면 문서도 같이 고친다.
 오디오·큐·provider 제한을 건드렸으면 `load_test.py`를, 화자 판정·매칭을 건드렸으면 `eval_speaker.py`를 돌리고
 숫자가 바뀌었으면 `docs/concurrency.md` / `docs/speaker-separation.md`의 표를 고친다.
 
