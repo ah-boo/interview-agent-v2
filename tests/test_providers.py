@@ -354,3 +354,57 @@ async def test_pool_and_fallback_work_together():
     q = registry.build_providers(YAML, env=env).llm_quality
     assert len(q.primary.members) == 2 and isinstance(q.fallback, FakeLLMProvider)  # 대신 쓸 모델은 options 를 따르지 않아 키 하나다
     assert await q.complete(_ASK) and q.last_used == "fallback"  # 원래 모델의 두 키가 모두 실패해도 답이 온다
+
+# ---------- 느리면 대신 쓸 모델로(failover) ----------
+_SLOW_ENV = {
+    "PROVIDERS__LLM__FAST__OPTIONS__LATENCY_MS": "80",  # 원래 모델은 답은 하는데 느리다
+    "PROVIDERS__LLM__FAST__FALLBACK__IMPL": "fake",
+    "PROVIDERS__LLM__FAST__FALLBACK__MODEL": "fake-second",
+    "PROVIDERS__LLM__FAST__FAILOVER__SLOW_MIN_S": "0.01",
+    "PROVIDERS__LLM__FAST__FAILOVER__SLOW_RATIO": "0.1",
+    "PROVIDERS__LLM__FAST__FAILOVER__SLOW_COUNT": "2",
+    "PROVIDERS__LLM__FAST__FAILOVER__SLOW_HOLD_S": "0.3",
+}
+
+
+def test_slow_limit_follows_the_call_timeout():
+    f = registry.build_providers(YAML, env={"PROVIDERS__LLM__FAST__FALLBACK__IMPL": "fake"}).llm_fast
+    assert (f.slow.ratio, f.slow.min_s, f.slow.count, f.slow.hold_s) == (0.5, 2.0, 3, 60.0)  # 적지 않으면 이 값이다
+    assert f._slow_limit(12) == 6 and f._slow_limit(4) == 2 and f._slow_limit(3) == 2  # 꼬리 질문 · 다듬기 · 화자 판정
+    assert f._slow_limit(None) == 5  # 제한 시간을 주지 않은 호출은 역할의 제한 시간(10초)으로 본다
+    off = registry.build_providers(YAML, env={"PROVIDERS__LLM__FAST__FALLBACK__IMPL": "fake",
+                                              "PROVIDERS__LLM__FAST__FAILOVER__SLOW_RATIO": "0"}).llm_fast
+    assert off._slow_limit(12) == 0
+    with pytest.raises(ValueError):
+        registry.build_providers(YAML, env={"PROVIDERS__LLM__FAST__FALLBACK__IMPL": "fake", "PROVIDERS__LLM__FAST__FAILOVER__NOPE": "1"})
+
+
+async def test_slow_primary_hands_over_to_the_fallback_and_comes_back():
+    f = registry.build_providers(YAML, env=_SLOW_ENV).llm_fast
+    await f.complete(_ASK, timeout_s=0.5)  # 0.08초 > 기준 0.05초(제한 시간 0.5초의 0.1): 느리다(첫 번째)
+    assert f.last_used == "primary" and not f.slow_hold and f.health == "OK"
+    await f.complete(_ASK, timeout_s=0.5)  # 두 번째: 이제부터 대신 쓸 모델로 보낸다
+    assert f.slow_hold and f.using_fallback and f.health == "DEGRADED" and f.slow_switched == 1
+    calls = f.primary.calls
+    for _ in range(3):
+        await f.complete(_ASK, timeout_s=0.5)
+    assert f.primary.calls == calls and f.last_used == "fallback" and f.model == "fake-second"  # 그동안 원래 모델은 부르지 않는다
+
+    # 시간이 지나면 다음 호출 하나가 원래 모델로 나간다. 아직 느리면 바로 다시 넘어간다
+    await asyncio.sleep(0.32)
+    await f.complete(_ASK, timeout_s=0.5)
+    assert f.primary.calls == calls + 1 and f.slow_hold and f.slow_switched == 2
+
+    # 원래 모델이 빨라지면 돌아온다
+    f.primary._model.latency_ms = 0
+    await asyncio.sleep(0.32)
+    await f.complete(_ASK, timeout_s=0.5)
+    assert f.last_used == "primary" and not f.slow_hold and f.health == "OK" and f.model == "fake-llm"
+
+
+async def test_a_fast_call_resets_the_slow_count():
+    f = registry.build_providers(YAML, env=_SLOW_ENV).llm_fast
+    await f.complete(_ASK, timeout_s=0.5)  # 느리다(1)
+    await f.complete(_ASK, timeout_s=5.0)  # 같은 0.08초라도 제한 시간이 5초인 호출에는 느리지 않다(기준 0.5초): 다시 센다
+    await f.complete(_ASK, timeout_s=0.5)  # 느리다(1)
+    assert not f.slow_hold and f.last_used == "primary"

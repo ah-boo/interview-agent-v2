@@ -33,7 +33,7 @@ EMBEDDING_IMPLS: dict[str, str] = {
 
 ENV_PREFIX = "PROVIDERS__"
 _ROLE_KEYS = {"impl", "model", "max_concurrency", "timeout_s", "max_retries", "backoff_base_s", "cooldown_s", "options",
-              "fallback"}  # fallback: 대신 쓸 모델(LLM 역할만). 같은 키를 한 벌 더 적는다
+              "fallback", "failover"}  # fallback: 대신 쓸 모델(LLM 역할만). 같은 키를 한 벌 더 적는다. failover: 느림 기준
 
 
 def _load_class(table: dict[str, str], impl: str, kind: str) -> type:
@@ -135,7 +135,7 @@ def fallback_config(data: dict[str, Any], kind: str, role: str) -> RoleConfig | 
     fb = section.get("fallback") or {}
     if not isinstance(fb, dict) or not str(fb.get("impl") or "").strip():
         return None
-    merged = {k: v for k, v in section.items() if k not in ("fallback", "options", "impl", "model")}
+    merged = {k: v for k, v in section.items() if k not in ("fallback", "failover", "options", "impl", "model")}
     merged.update(fb)
     merged.pop("fallback", None)  # 대신 쓸 모델의 대신 쓸 모델은 받지 않는다
     config = role_config({kind: {role: merged}}, kind, role)
@@ -149,9 +149,9 @@ def build_llm_role(data: dict[str, Any], role: str) -> LLMProvider:
     fb = fallback_config(data, "llm", role)
     if fb is None:
         return primary
-    from app.providers.failover import FailoverLLMProvider
+    from app.providers.failover import FailoverLLMProvider, SlowRule
 
-    return FailoverLLMProvider(primary, build_llm(fb))
+    return FailoverLLMProvider(primary, build_llm(fb), SlowRule.of(((data.get("llm") or {}).get(role) or {}).get("failover")))
 
 
 def build_stt(config: RoleConfig) -> STTProvider:

@@ -75,6 +75,13 @@ embedding:
 #     #                   PROVIDERS__LLM__FAST__FALLBACK__OPTIONS__BASE_URL=http://<host>/v1
 #     #                   PROVIDERS__LLM__FAST__FALLBACK__OPTIONS__API_KEY_ENV=LLM_FALLBACK_API_KEY
 #     #                   LLM_FALLBACK_API_KEY=<키>
+#     # 느려도 넘어간다(대신 쓸 모델이 있을 때만): 호출이 제한 시간 × slow_ratio(적어도 slow_min_s 초)보다 오래 걸린 것이
+#     # slow_count 번 이어지면 slow_hold_s 초 동안 대신 쓸 모델로 보낸다. 적지 않으면 아래 값이다. slow_ratio 가 0 이면 끈다
+#     failover:
+#       slow_ratio: 0.5
+#       slow_min_s: 2
+#       slow_count: 3
+#       slow_hold_s: 60
 #     fallback:
 #       impl: openai_compatible
 #       model: <대신 쓸 모델 이름>

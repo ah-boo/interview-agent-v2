@@ -80,7 +80,7 @@ class LiveSettings(BaseSettings):
     speaker_llm_timeout_s: float = 3.0
     followup_debounce_s: float = 1.5  # 지원자 말이 끝나고 이만큼 조용하면 꼬리질문
     followup_min_chars: int = 20
-    followup_timeout_s: float = 20.0
+    followup_timeout_s: float = 12.0  # 꼬리 질문은 늦게 오면 쓸모가 없다(2026-11-29: 20 → 12). 대신 쓸 모델로 넘어가는 느림 기준은 이 값의 절반이다
     followup_context_utterances: int = 8
     finalize_flush_timeout_s: float = 20.0
     idle_close_minutes: int = 30  # 마이크가 끊긴 뒤 이만큼 지나면 방을 정리
