@@ -298,7 +298,7 @@
 | `GET /interviews/{id}/criteria` 항목 | `{ code, name, description, maxScore }` |
 | `GET /interviews/{id}/my-evaluation` | `{ interviewId, memo, scores[{ criterionCode, score, comment }], grade, submitted, updatedAt, submittedAt }`. 없으면 빈 값 |
 | `PUT /interviews/{id}/my-evaluation` | null인 필드는 바꾸지 않는다(일부만 보내도 된다). `grade`는 자유 문자열(20자) |
-| `PATCH /interviews/{id}` 본문 | `{ scheduledAt?, durationMinutes?, mode?, status? }`. `WAITING`인 면접에 일정을 넣으면 `SCHEDULED` |
+| `PATCH /interviews/{id}` 본문 | `{ scheduledAt?, durationMinutes?, mode?, status? }`. `WAITING`인 면접에 일정을 넣으면 `SCHEDULED`. 신입 파일 · 경력 가져오기로 만든 면접은 `scheduledAt` 을 지금 값과 다르게 바꿀 수 없다(409 `INTERVIEW_SCHEDULE_FROM_FILE`. 2026-11-30 더함): 그런 면접은 화면이 날짜를 올린 줄에서 읽어, 여기서만 바꾸면 화면과 어긋난다. 같은 값을 다시 보내거나 다른 항목만 고치는 것은 된다. 백엔드 설정 `app.interview.reschedule-from-file=true` 로 다시 열 수 있다 |
 | `GET /interviews/{id}/report` (없음) | 모든 필드 null, `status`만 가장 최근 보고서 작업의 상태(없으면 null) |
 | `GET /interviews/{id}/ai-evaluation` (없음) | `status`는 가장 최근 작업의 상태(없으면 null), `scores`는 빈 배열 |
 | `GET /interviews/{id}/report/versions` | 최신 버전이 먼저. 항목은 Report 전체 |
