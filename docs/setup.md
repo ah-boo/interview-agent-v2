@@ -50,6 +50,12 @@ curl -X POST http://localhost:8000/internal/v1/blind/check -H "X-Internal-Key: d
 
 [providers.md](providers.md)를 따른다. 요약: `config/providers.yaml`(또는 `PROVIDERS__…` 환경변수)에서 `impl`, `model`, `options.base_url`을 바꾸고 키를 환경변수에 넣는다.
 
+사내 LLM 은 키마다 호출 제한이 있다(2026-11-29). 붙일 때 같이 정한다(넣는 줄은 [providers.md](providers.md)):
+
+- 키를 하나로 돌릴지 둘로 돌릴지(`API_KEY_ENVS`), 키마다 동시에 부르는 수(`MAX_CONCURRENCY`. 기본 16 · 4 는 사내 제한보다 클 수 있다).
+- 주 모델이 실패하거나 느릴 때 대신 쓸 모델(`FALLBACK`)과 느림 기준(`FAILOVER`). 면접 중의 꼬리 질문 · 다듬기 · 화자 판정이 넘어가게 하려면 `llm.fast` 에 적는다.
+- 백엔드의 저녁 자동 생성이 동시에 만드는 수(`app.briefing.night.parallel`)를 키의 수와 같게 맞춘다.
+
 ## 5. 서버 여러 대
 
 ```

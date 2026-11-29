@@ -45,6 +45,9 @@ fake일 때 일어나는 일: fake STT는 음성 내용을 읽지 못하므로 `
 | `PROVIDERS_FILE` | `config/providers.yaml` | 모델 설정 파일 |
 | `PROVIDERS__<종류>__<역할>__<키>` | - | 모델 설정 덮어쓰기. 예: `PROVIDERS__LLM__FAST__IMPL=openai_compatible` |
 | `LLM_API_KEY`, `STT_API_KEY` | - | 모델 API 키(`options.api_key_env`로 이름을 바꿀 수 있다) |
+| `PROVIDERS__LLM__<역할>__OPTIONS__API_KEY_ENVS` | - | LLM 키를 여러 개로 나눠 부를 때 키가 든 환경변수 이름들(쉼표). 예: `LLM_API_KEY,LLM_API_KEY_2`. 하나만 적으면 키 하나로 돈다(`docs/providers.md`) |
+| `PROVIDERS__LLM__<역할>__FALLBACK__IMPL` · `__MODEL` · `__OPTIONS__BASE_URL` · `__OPTIONS__API_KEY_ENV` | - | 대신 쓸 모델. 주 모델이 실패하거나 느릴 때 이 모델로 보낸다. 적지 않으면 넘어가지 않는다 |
+| `PROVIDERS__LLM__<역할>__FAILOVER__SLOW_RATIO` · `__SLOW_MIN_S` · `__SLOW_COUNT` · `__SLOW_HOLD_S` | `0.5` · `2` · `3` · `60` | 느려서 넘어가는 기준: 호출의 제한 시간 × 비율(적어도 그 초)보다 느린 것이 그 횟수만큼 이어지면 그 초 동안 대신 쓸 모델로 보낸다. 비율이 0 이면 끈다 |
 | `STATE_STORE`, `STATE_EVENT_BUS` | `memory` | `memory`(서버 한 대) \| `redis`(여러 대) |
 | `STATE_REDIS_URL` | `redis://localhost:6379/0` | Redis 주소 |
 | `STATE_REDIS_SENTINELS`, `STATE_REDIS_SENTINEL_MASTER` | - , `mymaster` | 값이 있으면 Sentinel로 붙는다 |
@@ -56,6 +59,7 @@ fake일 때 일어나는 일: fake STT는 음성 내용을 읽지 못하므로 `
 | `LIVE_STT_QUEUE_SOFT`, `LIVE_STT_QUEUE_HARD` | `3`, `8` | 방별 큐 역압 기준. [docs/concurrency.md](docs/concurrency.md) |
 | `LIVE_MAX_CHUNK_WAIT_S` | `20` | 이보다 오래 기다린 청크는 실시간 전사를 건너뛴다(사후 STT가 채운다) |
 | `LIVE_REFINE_TIMEOUT_S`, `LIVE_FOLLOWUP_DEBOUNCE_S` | `4.0`, `1.5` | 다듬기 제한 시간, 꼬리질문 대기 시간 |
+| `LIVE_FOLLOWUP_TIMEOUT_S` | `12.0` | 꼬리 질문 추천의 제한 시간(2026-11-29: 20 → 12). 느림 기준은 이 값 × `SLOW_RATIO` 다 |
 | `LIVE_POST_STT_CONCURRENT_ROOMS` | `2` | 사후 STT를 동시에 돌리는 방 수 |
 | `LIVE_POST_STT_HOLD_MINUTES`, `LIVE_POST_STT_RETRY_INTERVAL_S` | `30`, `60` | 사후 STT가 실패하면 음성을 붙잡고 다시 시도하는 시간과 간격. `0`이면 실패 즉시 버린다 |
 | `SPEAKER_CHAIN` | `manual,channel,question_match,rule,llm` | 화자 판정 순서. [docs/speaker-separation.md](docs/speaker-separation.md) |

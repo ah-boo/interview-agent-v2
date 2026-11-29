@@ -1,6 +1,8 @@
 """브리핑 그래프: 블라인드 필터 → 요약 → JD 질문 → 이력서 질문 → 금지 항목 검사 → (걸리면 1회 재생성) → 마무리.
 
 요청에 질문 유형(questionSetting)이 오면 두 질문 단계의 프롬프트에 싣고, 마무리에서 질문이 하나도 없는 유형의 대체 질문을 넣는다.
+요청의 parts 가 한 부분만이면 나머지 부분의 모델 호출을 건너뛴다(2026-11-29 검토 23번): 질문만이면 요약을 만들지 않고
+요청에 실려 온 저장된 요약을 참고하며, 요약만이면 질문을 만들지 않는다. 건너뛴 부분은 비워서 돌려준다.
 """
 
 from __future__ import annotations
@@ -52,6 +54,9 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
 
     async def summarize(state: BriefingState) -> dict:
         req = state["request"]
+        if not req.wants("SUMMARY"):
+            # 질문만 만든다: 모델을 부르지 않고 실려 온 요약(없으면 빈 요약)을 이력서 질문의 참고 자료로 쓴다
+            return {"summary": req.summary or BriefingSummary()}
         summary = await call_structured(llm, prompts.build_summary(
             **_common(state), jd_text=req.jd_text, profile=state["profile"],
             violations=state.get("violations")), BriefingSummary)
@@ -59,7 +64,7 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
 
     async def jd_questions(state: BriefingState) -> dict:
         req = state["request"]
-        if req.question_count.jd <= 0:
+        if req.question_count.jd <= 0 or not req.wants("QUESTIONS"):
             return {"jd_questions": []}
         out = await call_structured(llm, prompts.build_jd_questions(
             **_common(state), jd_text=req.jd_text, question_bank=[q.to_wire() for q in req.question_bank],
@@ -73,7 +78,7 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
 
     async def resume_questions(state: BriefingState) -> dict:
         req = state["request"]
-        if req.question_count.resume <= 0:
+        if req.question_count.resume <= 0 or not req.wants("QUESTIONS"):
             return {"resume_questions": []}
         out = await call_structured(llm, prompts.build_resume_questions(
             **_common(state), profile=state["profile"], summary=state["summary"].to_wire(),
@@ -85,7 +90,8 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
         return {"resume_questions": out.questions}
 
     async def blind_check(state: BriefingState) -> dict:
-        found = blind.check_obj(state["summary"].to_wire())
+        # 이번에 만들지 않은 요약은 검사하지 않는다(다시 만들 수 없는 것 때문에 질문을 한 번 더 만들지 않게)
+        found = blind.check_obj(state["summary"].to_wire()) if state["request"].wants("SUMMARY") else []
         for q in state["jd_questions"] + state["resume_questions"]:
             found += blind.check_obj([q.text, q.intent, q.category])
         return {"violations": list(dict.fromkeys(f"{v.label}({v.matched})" for v in found)),
@@ -99,7 +105,8 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
     async def finalize(state: BriefingState) -> dict:
         req = state["request"]
         # 재생성 뒤에도 남은 금지 항목은 지운다: 요약은 문장을 가리고, 질문은 통째로 뺀다
-        summary_dict, _ = blind.scrub(state["summary"].to_wire())
+        # 만들지 않은 요약은 돌려주지 않는다(빈 요약). 백엔드는 요청한 부분만 저장한다
+        summary_dict, _ = blind.scrub((state["summary"] if req.wants("SUMMARY") else BriefingSummary()).to_wire())
         questions: list[GeneratedQuestion] = []
         for q in state["jd_questions"][:req.question_count.jd] + state["resume_questions"][:req.question_count.resume]:
             if blind.check_obj([q.text, q.intent, q.category]) or not q.text.strip():
@@ -109,7 +116,7 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
             questions.append(q)
         # 질문 유형이 왔는데 어떤 유형의 질문이 하나도 없으면 그 유형의 대체 질문을 넣는다(앞 유형부터, 전체 수를 넘지 않게)
         limit = req.question_count.jd + req.question_count.resume
-        for t in (req.question_setting.types if req.question_setting else []):
+        for t in (req.question_setting.types if req.question_setting and req.wants("QUESTIONS") else []):
             text = t.fallback.strip()
             if not text or len(questions) >= limit or any(q.category.strip() == t.name.strip() for q in questions):
                 continue

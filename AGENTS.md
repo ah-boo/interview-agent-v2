@@ -67,6 +67,7 @@
 | `tune-audio-pipeline` | 청크 기준, 지연, 큐 한계, 음성 보관 방식을 바꿀 때 |
 | `update-blind-rules` | 금지 항목 기준이 바뀔 때 |
 | `port-legacy-feature` | 기존 사내 Python/Vue 코드의 기능을 옮길 때 |
+| `dsinterview-skills` | 하려는 일에 맞는 skill 을 모르겠을 때(세 레포의 skill 을 일의 종류별로 안내한다) |
 
 ## 5. 명령어
 

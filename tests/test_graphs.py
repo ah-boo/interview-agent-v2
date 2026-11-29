@@ -139,6 +139,32 @@ async def test_briefing_without_question_setting_is_unchanged(blind):
     assert "question_types" not in llm.chat.seen[1][1].content and "추가 규칙(질문 유형)" not in llm.chat.seen[1][0].content
 
 
+async def test_briefing_questions_only_skips_the_summary_call(blind):
+    stored = {"headline": "저장된 요약", "keyPoints": ["펌웨어 3년"], "strengths": [], "checkPoints": [], "timeline": []}
+    req = BriefingRequest.model_validate(_briefing_request(jd=1, resume=1).to_wire() | {"parts": ["QUESTIONS"], "summary": stored})
+    llm = ScriptedLLM([])
+    out = (await build_briefing_graph(llm, blind).ainvoke({"request": req}))["response"]
+    tasks = [m[0].content.split("</task>")[0].replace("<task>", "") for m in llm.chat.seen]
+    assert tasks == ["briefing.jd_questions", "briefing.resume_questions"]  # 요약은 부르지 않는다: 세 번이 두 번으로
+    assert "저장된 요약" in llm.chat.seen[1][1].content  # 이력서 질문은 실려 온 요약을 참고한다
+    assert len(out.questions) == 2 and out.summary.headline == ""  # 만들지 않은 요약은 비워서 돌려준다
+
+
+async def test_briefing_summary_only_skips_the_question_calls(blind):
+    req = BriefingRequest.model_validate(_briefing_request().to_wire() | {"parts": ["SUMMARY"], "questionSetting": _QUESTION_SETTING})
+    llm = ScriptedLLM([])
+    out = (await build_briefing_graph(llm, blind).ainvoke({"request": req}))["response"]
+    assert len(llm.chat.seen) == 1 and out.summary.headline and out.questions == []  # 대체 질문도 넣지 않는다
+
+
+async def test_briefing_questions_only_ignores_forbidden_items_in_the_stored_summary(blind):
+    stored = {"headline": "지원자", "keyPoints": ["고향은 부산"], "strengths": [], "checkPoints": [], "timeline": []}
+    req = BriefingRequest.model_validate(_briefing_request(jd=1, resume=1).to_wire() | {"parts": ["QUESTIONS"], "summary": stored})
+    llm = ScriptedLLM([])
+    out = (await build_briefing_graph(llm, blind).ainvoke({"request": req}))["response"]
+    assert len(llm.chat.seen) == 2 and len(out.questions) == 2  # 저장된 요약 때문에 질문을 다시 만들지 않는다
+
+
 def test_prompts_wrap_inputs_and_carry_guard():
     from app.prompts import briefing as p
     from app.prompts.common import GUARD

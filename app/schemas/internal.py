@@ -89,6 +89,15 @@ class BriefingRequest(CamelModel):
     question_bank: list[BankQuestion] = Field(default_factory=list)
     question_count: QuestionCount = Field(default_factory=QuestionCount)
     question_setting: QuestionSetting | None = None  # 없으면 지금까지와 같이 만든다
+    # 이번에 필요한 부분: ["SUMMARY"] 또는 ["QUESTIONS"]. 없거나 비어 있으면 둘 다. 필요 없는 부분은 만들지 않고 비워서 돌려준다
+    parts: list[str] | None = None
+    # 질문만 만들 때 백엔드가 실어 보내는 저장된 요약(이력서 질문을 만들 때 참고한다). 없으면 요약 없이 만든다
+    summary: BriefingSummary | None = None
+
+    def wants(self, part: str) -> bool:
+        """그 부분("SUMMARY" | "QUESTIONS")을 만들어야 하는가."""
+        parts = [p.upper() for p in (self.parts or []) if p]
+        return not parts or part in parts
 
 
 class GeneratedQuestion(CamelModel):
