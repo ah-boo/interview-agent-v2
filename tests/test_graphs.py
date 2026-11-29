@@ -101,6 +101,44 @@ async def test_briefing_scrubs_when_regeneration_still_fails(blind):
     assert out.questions[1].source == "RESUME"  # 이력서 질문의 source는 서버가 정한다
 
 
+_QUESTION_SETTING = {"ban": "전 직장의 영업 비밀을 묻지 않는다", "types": [
+    {"name": "프로젝트 경험", "description": "직접 한 일", "criteria": "맡은 역할과 수치를 짚는다", "conditionMode": "AND",
+     "conditions": [{"source": "project", "fields": ["title"], "condition": "프로젝트가 하나 이상"}], "examples": "역할은?",
+     "fallback": "가장 기억에 남는 프로젝트를 설명해 주세요.", "ban": ""},
+    {"name": "지원 동기", "description": "왜 지원했는가", "criteria": "경험과 연결해 묻는다",
+     "fallback": "이 직무에 지원한 이유를 말씀해 주세요.", "ban": "연봉 기대를 묻지 않는다"}]}
+
+
+async def test_briefing_puts_question_types_in_prompts_and_names_the_type(blind):
+    req = _briefing_request(jd=2, resume=2).model_copy(update={"question_setting": None})
+    req = BriefingRequest.model_validate(req.to_wire() | {"questionSetting": _QUESTION_SETTING})
+    llm = ScriptedLLM([])  # fake 규칙으로 답한다: 유형 이름을 돌려 가며 category 에 붙인다
+    out = (await build_briefing_graph(llm, blind).ainvoke({"request": req}))["response"]
+    jd_system, jd_user = llm.chat.seen[1][0].content, llm.chat.seen[1][1].content
+    assert "<prompt_version>v2</prompt_version>" in jd_system and "추가 규칙(질문 유형)" in jd_system and "추가 규칙(금지 질문)" in jd_system
+    assert "<question_types>" in jd_user and "프로젝트 경험" in jd_user and "<banned_questions>" in jd_user
+    assert "가장 기억에 남는 프로젝트" not in jd_user  # 대체 질문은 모델에 주지 않는다
+    assert "<question_types>" in llm.chat.seen[2][1].content  # 이력서 질문에도 같은 유형이 간다
+    assert {q.category for q in out.questions} == {"프로젝트 경험", "지원 동기"} and not any(q.fallback for q in out.questions)
+
+
+async def test_briefing_adds_fallback_question_for_a_type_without_questions(blind):
+    req = BriefingRequest.model_validate(_briefing_request(jd=1, resume=2).to_wire() | {"questionSetting": _QUESTION_SETTING})
+    summary = json.dumps({"headline": "요약", "keyPoints": ["펌웨어"], "strengths": [], "checkPoints": [], "timeline": []})
+    only_first = json.dumps({"questions": [{"source": "JD", "category": "프로젝트 경험", "text": "캡스톤에서 맡은 역할은?",
+                                            "intent": "i", "fallback": True}]})
+    none = json.dumps({"questions": []})
+    out = (await build_briefing_graph(ScriptedLLM([summary, only_first, none]), blind).ainvoke({"request": req}))["response"]
+    assert [(q.category, q.fallback) for q in out.questions] == [("프로젝트 경험", False), ("지원 동기", True)]
+    assert out.questions[1].text == "이 직무에 지원한 이유를 말씀해 주세요."  # 질문이 없는 유형에만 대체 질문이 들어간다
+
+
+async def test_briefing_without_question_setting_is_unchanged(blind):
+    llm = ScriptedLLM([])
+    await build_briefing_graph(llm, blind).ainvoke({"request": _briefing_request(jd=1, resume=1)})
+    assert "question_types" not in llm.chat.seen[1][1].content and "추가 규칙(질문 유형)" not in llm.chat.seen[1][0].content
+
+
 def test_prompts_wrap_inputs_and_carry_guard():
     from app.prompts import briefing as p
     from app.prompts.common import GUARD

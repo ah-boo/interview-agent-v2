@@ -34,6 +34,40 @@
 
 모든 LLM 구현은 LangChain `BaseChatModel`을 돌려주고(`chat_model()`), 그래프는 `LLMProvider.complete()`로 부른다.
 
+## 대신 쓸 모델 (2026-11-29)
+
+LLM 역할(`llm.fast`, `llm.quality`)마다 대신 쓸 모델을 하나 둘 수 있다(`fallback`). 키와 주소는 다른 모델과 같이 환경변수(`.env`)로만 준다. 화면이나 DB 에 두지 않는다.
+
+- 넘어가는 때: 원래 모델이 재시도를 다 쓰고도 실패했을 때, 연속 3번 실패해 쉬는 동안(`cooldown_s`).
+- 넘어가지 않는 때: 동시 호출 자리를 얻지 못했을 때(모델이 밀린 것), 모델은 답했는데 형식이 틀렸을 때(같은 모델로 다시 묻는다).
+- 돌아오는 때: 쉬는 시간이 끝난 뒤의 시험 호출 하나가 원래 모델에서 성공하면.
+- `fallback` 에 적지 않은 값(`max_concurrency`, `timeout_s`, `max_retries` 등)은 원래 모델의 값을 따른다. `options`(주소, 키의 환경변수 이름)는 따르지 않으므로 따로 적는다.
+- 응답의 `model` 에는 그 답을 만든 모델의 이름이 들어간다. 넘어갈 때마다 로그에 한 줄 남는다.
+- 아직 없는 것: 시스템 상태 화면에 "지금 대신 쓰는 모델로 돌고 있다"를 보여 주는 것(`/health` 에 값이 없다), 화면에서 모델을 고정하는 스위치.
+- 대신 쓸 모델이 같은 프롬프트로 형식에 맞는 답을 내는지는 사내에서 확인해야 한다.
+
+## 키 여러 개로 나눠 부르기 (2026-11-29)
+
+사내 LLM 은 키마다 호출 제한이 있다. 키를 하나로 돌릴지 둘로 돌릴지는 `.env` 에서 고른다. 키 값은 환경변수에만 둔다.
+
+```bash
+# 키 하나(지금까지와 같다)
+LLM_API_KEY=<키>
+
+# 키 둘: 이름을 쉼표로 잇는다. 역할마다 따로 적는다
+PROVIDERS__LLM__QUALITY__OPTIONS__API_KEY_ENVS=LLM_API_KEY,LLM_API_KEY_2
+PROVIDERS__LLM__QUALITY__MAX_CONCURRENCY=1      # 키마다 동시에 부르는 수. 1 이면 키 둘로 동시에 2개
+LLM_API_KEY=<키 1>
+LLM_API_KEY_2=<키 2>
+```
+
+- 이름을 둘 이상 적으면 키마다 provider 를 하나씩 만들어 덜 바쁜 키로 보낸다(`app/providers/keypool.py`). 동시 호출 수 · 재시도 · 연속 실패 뒤 쉬기가 키마다 따로 돈다.
+- 동시에 나가는 호출은 많아야 "키의 수 × `max_concurrency`" 다. 사내 제한에 맞추려면 `max_concurrency` 를 같이 본다(기본은 `llm.quality` 4, `llm.fast` 16).
+- 연속 실패로 쉬는 키로는 보내지 않는다. 한 키로 간 호출이 실패해도 그 호출을 다른 키로 다시 보내지는 않는다.
+- 백엔드의 저녁 자동 생성이 동시에 만드는 수(`app.briefing.night.parallel`)를 키의 수와 같게 맞춘다(키 둘이면 2).
+- 대신 쓸 모델(`fallback`)은 `options` 를 따르지 않으므로 키를 따로 적는다. 키를 여러 개 쓰려면 `fallback.options.api_key_envs` 에 적는다.
+- 키를 나눠 쓰는 것이 사내 정책으로 허용되는지는 Hub 담당에게 확인한다(공통 문서 `05-open-questions.md` 64번).
+
 ## 3. 설정 방법
 
 YAML을 고치거나 환경변수로 덮어쓴다. 환경변수 이름은 `PROVIDERS__<종류>__<역할>__<키>[__<하위 키>]`이고 값은 YAML 규칙으로 읽는다(숫자·불리언 인식).
@@ -47,6 +81,17 @@ PROVIDERS__LLM__QUALITY__IMPL=openai_compatible
 PROVIDERS__LLM__QUALITY__MODEL=<모델 이름>
 PROVIDERS__LLM__QUALITY__OPTIONS__BASE_URL=http://<host>/v1
 LLM_API_KEY=<키>
+
+# 대신 쓸 모델(선택. LLM 역할마다). 원래 모델이 재시도를 다 쓰고도 실패하거나 연속 실패로 쉬는 동안 이 모델로 보낸다
+PROVIDERS__LLM__FAST__FALLBACK__IMPL=openai_compatible
+PROVIDERS__LLM__FAST__FALLBACK__MODEL=<대신 쓸 모델 이름>
+PROVIDERS__LLM__FAST__FALLBACK__OPTIONS__BASE_URL=http://<다른 host>/v1
+PROVIDERS__LLM__FAST__FALLBACK__OPTIONS__API_KEY_ENV=LLM_FALLBACK_API_KEY
+PROVIDERS__LLM__QUALITY__FALLBACK__IMPL=openai_compatible
+PROVIDERS__LLM__QUALITY__FALLBACK__MODEL=<대신 쓸 모델 이름>
+PROVIDERS__LLM__QUALITY__FALLBACK__OPTIONS__BASE_URL=http://<다른 host>/v1
+PROVIDERS__LLM__QUALITY__FALLBACK__OPTIONS__API_KEY_ENV=LLM_FALLBACK_API_KEY
+LLM_FALLBACK_API_KEY=<키>
 
 # Whisper (DS API Hub)
 PROVIDERS__STT__LIVE__IMPL=whisper_http

@@ -11,9 +11,9 @@ from app.prompts.common import FAIRNESS, JSON_ONLY, build_messages, feedback_blo
 SUMMARY_TASK = "briefing.summary"
 SUMMARY_VERSION = "v1"
 JD_TASK = "briefing.jd_questions"
-JD_VERSION = "v1"
+JD_VERSION = "v2"
 RESUME_TASK = "briefing.resume_questions"
-RESUME_VERSION = "v1"
+RESUME_VERSION = "v2"
 
 _SUMMARY = f"""
 너는 면접관을 돕는 채용 보조자다. 지원자 자료와 직무 기술서(JD)를 읽고, 면접관이 면접 직전에 1분 안에 읽을 요약을 쓴다.
@@ -45,6 +45,36 @@ _RESUME = f"""
 """
 
 
+# 에이전트 관리에서 정한 질문 유형이 왔을 때만 지시문 끝에 붙인다(API 명세 4.1의 questionSetting)
+_TYPES_RULE = """
+추가 규칙(질문 유형):
+- <question_types>는 관리자가 정한 질문 유형이다. 앞에 있는 유형일수록 먼저 채운다. 질문 수가 모자라면 뒤 유형은 건너뛴다.
+- 질문마다 어느 유형의 질문인지 정하고 category에 그 유형의 name을 글자 그대로 적는다. 유형에 맞지 않는 질문은 만들지 않는다.
+- 유형의 criteria(질문 생성 기준)를 따르고 examples(질문 예시)의 결을 참고한다. 예시를 그대로 베끼지 않는다.
+- 유형에 conditions(대상 조건)가 있으면 지원자 자료가 그 조건에 맞을 때만 그 유형의 질문을 만든다(conditionMode가 AND면 모두, OR면 하나라도).
+- 유형의 ban에 해당하는 질문은 만들지 않는다.
+"""
+_BAN_RULE = """
+추가 규칙(금지 질문): <banned_questions>에 해당하는 질문은 어떤 유형에서도 만들지 않는다.
+"""
+
+
+def _setting_parts(question_setting: dict[str, Any] | None) -> tuple[str, list[str]]:
+    """질문 유형 · 금지 질문이 왔으면 (지시문에 붙일 글, 자료 태그들). 없으면 빈 값. 대체 질문(fallback)은 모델에 주지 않는다."""
+    if not question_setting:
+        return "", []
+    rules, parts = "", []
+    types = [{k: v for k, v in t.items() if k != "fallback" and v not in ("", [], None)}
+             for t in question_setting.get("types") or []]
+    if types:
+        rules += _TYPES_RULE
+        parts.append(tag("question_types", types))
+    if (question_setting.get("ban") or "").strip():
+        rules += _BAN_RULE
+        parts.append(tag("banned_questions", question_setting["ban"]))
+    return rules, parts
+
+
 def build_summary(*, track: str, interview_type: str, job_title: str, jd_text: str, profile: dict[str, Any],
                   violations: list[str] | None = None) -> list[BaseMessage]:
     return build_messages(
@@ -56,21 +86,25 @@ def build_summary(*, track: str, interview_type: str, job_title: str, jd_text: s
 
 def build_jd_questions(*, track: str, interview_type: str, job_title: str, jd_text: str,
                        question_bank: list[dict[str, Any]], count: int,
-                       violations: list[str] | None = None) -> list[BaseMessage]:
+                       violations: list[str] | None = None,
+                       question_setting: dict[str, Any] | None = None) -> list[BaseMessage]:
+    rules, setting = _setting_parts(question_setting)
     return build_messages(
-        JD_TASK, JD_VERSION, _JD,
+        JD_TASK, JD_VERSION, _JD + rules,
         tag("track", track), tag("interview_type", interview_type), tag("job_title", job_title),
-        tag("jd", jd_text), tag("question_bank", question_bank), tag("count", str(count)),
+        tag("jd", jd_text), tag("question_bank", question_bank), tag("count", str(count)), *setting,
         feedback_block(violations or []),
     )
 
 
 def build_resume_questions(*, track: str, interview_type: str, job_title: str, profile: dict[str, Any],
                            summary: dict[str, Any], count: int,
-                           violations: list[str] | None = None) -> list[BaseMessage]:
+                           violations: list[str] | None = None,
+                           question_setting: dict[str, Any] | None = None) -> list[BaseMessage]:
+    rules, setting = _setting_parts(question_setting)
     return build_messages(
-        RESUME_TASK, RESUME_VERSION, _RESUME,
+        RESUME_TASK, RESUME_VERSION, _RESUME + rules,
         tag("track", track), tag("interview_type", interview_type), tag("job_title", job_title),
-        tag("profile", profile), tag("summary", summary), tag("count", str(count)),
+        tag("profile", profile), tag("summary", summary), tag("count", str(count)), *setting,
         feedback_block(violations or []),
     )

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import importlib
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +32,8 @@ EMBEDDING_IMPLS: dict[str, str] = {
 }
 
 ENV_PREFIX = "PROVIDERS__"
-_ROLE_KEYS = {"impl", "model", "max_concurrency", "timeout_s", "max_retries", "backoff_base_s", "cooldown_s", "options"}
+_ROLE_KEYS = {"impl", "model", "max_concurrency", "timeout_s", "max_retries", "backoff_base_s", "cooldown_s", "options",
+              "fallback"}  # fallback: 대신 쓸 모델(LLM 역할만). 같은 키를 한 벌 더 적는다
 
 
 def _load_class(table: dict[str, str], impl: str, kind: str) -> type:
@@ -107,7 +108,50 @@ class ProviderSet:
 
 
 def build_llm(config: RoleConfig) -> LLMProvider:
-    return _load_class(LLM_IMPLS, config.impl, "llm")(config)
+    """LLM provider 하나. options.api_key_envs 에 키 이름을 둘 이상 적었으면 키마다 하나씩 만들어 나눠 부른다."""
+    from app.providers.keypool import KeyPoolLLMProvider, key_env_names
+
+    cls = _load_class(LLM_IMPLS, config.impl, "llm")
+    names = key_env_names(config.options)
+    if len(names) < 2:
+        options = {k: v for k, v in config.options.items() if k != "api_key_envs"}
+        if names:
+            options["api_key_env"] = names[0]
+        return cls(replace(config, options=options))
+    members = []
+    for i, name in enumerate(names):
+        options = {k: v for k, v in config.options.items() if k != "api_key_envs"}
+        options["api_key_env"] = name
+        members.append(cls(replace(config, role=f"{config.role}#{i + 1}", options=options)))
+    return KeyPoolLLMProvider(members)
+
+
+def fallback_config(data: dict[str, Any], kind: str, role: str) -> RoleConfig | None:
+    """역할 안의 `fallback`(대신 쓸 모델). 없거나 impl 이 비어 있으면 None.
+
+    적지 않은 값(동시 호출 수, 제한 시간, 재시도 등)은 원래 모델의 값을 따른다. options(주소 · 키의 환경변수 이름)는 따르지 않는다.
+    """
+    section = (data.get(kind) or {}).get(role) or {}
+    fb = section.get("fallback") or {}
+    if not isinstance(fb, dict) or not str(fb.get("impl") or "").strip():
+        return None
+    merged = {k: v for k, v in section.items() if k not in ("fallback", "options", "impl", "model")}
+    merged.update(fb)
+    merged.pop("fallback", None)  # 대신 쓸 모델의 대신 쓸 모델은 받지 않는다
+    config = role_config({kind: {role: merged}}, kind, role)
+    config.role = f"{kind}.{role}.fallback"
+    return config
+
+
+def build_llm_role(data: dict[str, Any], role: str) -> LLMProvider:
+    """LLM 역할 하나. 대신 쓸 모델이 설정돼 있으면 넘어가는 provider 로 감싼다."""
+    primary = build_llm(role_config(data, "llm", role))
+    fb = fallback_config(data, "llm", role)
+    if fb is None:
+        return primary
+    from app.providers.failover import FailoverLLMProvider
+
+    return FailoverLLMProvider(primary, build_llm(fb))
 
 
 def build_stt(config: RoleConfig) -> STTProvider:
@@ -126,8 +170,8 @@ def build_providers(path: str | Path, env: dict[str, str] | None = None) -> Prov
     data.setdefault("embedding", {})["default"] = emb_section
     emb_cfg = role_config(data, "embedding", "default") if emb_section.get("impl", "none") != "none" else None
     return ProviderSet(
-        llm_fast=build_llm(role_config(data, "llm", "fast")),
-        llm_quality=build_llm(role_config(data, "llm", "quality")),
+        llm_fast=build_llm_role(data, "fast"),
+        llm_quality=build_llm_role(data, "quality"),
         stt_live=build_stt(role_config(data, "stt", "live")),
         stt_post=build_stt(role_config(data, "stt", "post")),
         embedding=build_embedding(emb_cfg) if emb_cfg else None,

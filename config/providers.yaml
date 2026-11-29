@@ -62,9 +62,25 @@ embedding:
 #     options:
 #       base_url: http://<llm-host>/v1
 #       api_key_env: LLM_API_KEY          # 키는 환경변수에만 둔다
+#       # 키를 여러 개 써서 나눠 부르려면(사내 LLM 은 키마다 호출 제한이 있다) api_key_env 대신 이름을 여러 개 적는다.
+#       # 키마다 max_concurrency 만큼 동시에 부른다. 하나만 적으면 키 하나로 돈다.
+#       # api_key_envs: [LLM_API_KEY, LLM_API_KEY_2]
 #       headers: { "X-Dept": "people" }   # 필요하면
 #       temperature: 0.2
 #       max_tokens: 1024
+#     # 대신 쓸 모델(선택): 위 모델이 재시도를 다 쓰고도 실패하거나 연속 실패로 쉬는 동안 이 모델로 보낸다.
+#     # 적지 않은 값(max_concurrency, timeout_s 등)은 위 모델의 값을 따른다. options 는 따로 적는다.
+#     # .env 로만 넣을 때: PROVIDERS__LLM__FAST__FALLBACK__IMPL=openai_compatible
+#     #                   PROVIDERS__LLM__FAST__FALLBACK__MODEL=<대신 쓸 모델 이름>
+#     #                   PROVIDERS__LLM__FAST__FALLBACK__OPTIONS__BASE_URL=http://<host>/v1
+#     #                   PROVIDERS__LLM__FAST__FALLBACK__OPTIONS__API_KEY_ENV=LLM_FALLBACK_API_KEY
+#     #                   LLM_FALLBACK_API_KEY=<키>
+#     fallback:
+#       impl: openai_compatible
+#       model: <대신 쓸 모델 이름>
+#       options:
+#         base_url: http://<다른 llm-host>/v1
+#         api_key_env: LLM_FALLBACK_API_KEY
 # stt:
 #   live:
 #     impl: whisper_http

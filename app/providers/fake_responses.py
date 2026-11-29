@@ -91,6 +91,14 @@ def _count(tags: dict[str, str], default: int) -> int:
         return default
 
 
+def _by_types(tags: dict[str, str], questions: list[dict[str, str]]) -> list[dict[str, str]]:
+    """질문 유형이 왔으면 category 를 유형 이름으로 돌려 가며 붙인다(앞 유형부터). 없으면 그대로."""
+    names = [t.get("name", "") for t in _load(tags, "question_types", []) if t.get("name")]
+    if not names:
+        return questions
+    return [{**q, "category": names[i % len(names)]} for i, q in enumerate(questions)]
+
+
 @responder("briefing.jd_questions")
 def _briefing_jd(tags: dict[str, str]) -> str:
     n = _count(tags, 4)
@@ -108,7 +116,7 @@ def _briefing_jd(tags: dict[str, str]) -> str:
     while len(questions) < n:
         questions.append({"source": "JD", "category": "직무", "intent": "직무 이해도 확인",
                           "text": f"{tags.get('job_title', '이')} 직무에서 중요하다고 보는 역량 {len(questions) + 1}가지를 설명해 주세요."})
-    return _json({"questions": questions[:n]})
+    return _json({"questions": _by_types(tags, questions[:n])})
 
 
 @responder("briefing.resume_questions")
@@ -131,7 +139,7 @@ def _briefing_resume(tags: dict[str, str]) -> str:
     while len(questions) < n:
         questions.append({"source": "RESUME", "category": "공통", "intent": "지원 동기 확인",
                           "text": f"지원하신 이유를 경험과 연결해 설명해 주세요. ({len(questions) + 1})"})
-    return _json({"questions": questions[:n]})
+    return _json({"questions": _by_types(tags, questions[:n])})
 
 
 # ---------- 면접 중 ----------

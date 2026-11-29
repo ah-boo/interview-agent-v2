@@ -149,7 +149,7 @@
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| GET | `/interviews?mine=&date=&status=&recruitmentId=&page=&size=` | 면접 목록. `mine=true`면 내가 면접관인 것 |
+| GET | `/interviews?mine=&date=&status=&recruitmentId=&page=&size=` | 면접 목록. `mine=true`면 내가 면접관인 것. 면접관은 `mine` 값과 상관없이 자신이 배정된 면접만 받는다 |
 | POST | `/candidates/{id}/interviews` | `{ "type", "mode", "scheduledAt", "durationMinutes" }` 면접 등록(1인당 여러 건) (ADMIN) |
 | GET | `/interviews/{id}` | 상세 |
 | PATCH | `/interviews/{id}` | 일정·상태 수정 |
@@ -310,7 +310,7 @@
 | Agent 콜백(5장)의 응답 | utterances·follow-ups `{ saved }`, refined-transcript `{ saved, jobId }`, events `{ ok }` |
 | 추가 오류 코드 | `CONFLICT`(409, 같은 것을 동시에 저장해 겹쳤을 때. 다시 보내면 된다), `ROOM_NOT_LIVE`, `ROOM_ALREADY_ENDED`, `INTERVIEW_CANCELED`, `JOB_ALREADY_EXISTS`, `FILE_UNREADABLE`, `SSO_NOT_IMPLEMENTED`(501) |
 
-권한: 조회는 로그인한 사용자 모두(AI 참고 평가만 예외다. 2.8). 면접 단위의 쓰기(방, 평가, 질문, 브리핑 생성, 보고서 재생성, 면접 수정)는 배정된 면접관 또는 ADMIN. 면접은 배정된 면접관이 모두 평가를 제출하면 `DONE`이 된다.
+권한: 면접 단위의 조회(면접 상세, 사전 리포트, 질문, 질문 피드백, 평가 항목, 내 평가, 보고서, 작업, 방·전사·꼬리질문 후보)는 배정된 면접관 또는 ADMIN이고, 배정되지 않은 면접관은 `403 FORBIDDEN`이다(AI 참고 평가는 2.8). 면접자 상세와 진행(2.3)은 그 면접자의 면접 가운데 하나에라도 배정된 면접관 또는 ADMIN. 면접 목록(2.5)과 면접자 목록(2.3)은 면접관에게 자신이 배정된 것만 준다. 그 밖의 조회(채용·직무, 면접관 목록, 질문 은행, 시스템 상태, 페르소나)는 로그인한 사용자 모두. 면접 단위의 쓰기(방, 평가, 질문, 브리핑 생성, 보고서 재생성, 면접 수정)는 배정된 면접관 또는 ADMIN. 면접은 배정된 면접관이 모두 평가를 제출하면 `DONE`이 된다.
 
 ### 2.11 관리자 집계 (ADMIN)
 
@@ -525,7 +525,11 @@
   "applicantType": "OPEN",
   "persona": { "name": "경험 행동형", "description": "...", "questionType": "행동 사례 질문", "followUpType": "빠진 단계 보완", "guard": "..." },
   "predictedFollowUps": 3,
-  "parts": ["QUESTIONS"] }
+  "parts": ["QUESTIONS"],
+  "questionSetting": { "ban": "공통 금지 질문", "types": [
+    { "name": "지원 동기와 기대", "description": "...", "criteria": "질문 생성 기준", "conditionMode": "AND",
+      "conditions": [ { "source": "지원자 정보의 키", "fields": ["항목의 키"], "condition": "조건 글" } ],
+      "examples": "질문 예시", "fallback": "대체 질문", "ban": "이 유형의 금지 질문" } ] } }
 // 응답
 { "summary": { "headline": "...", "keyPoints": [], "strengths": [], "checkPoints": [], "timeline": [] },
   "questions": [ { "source": "RESUME", "category": "프로젝트", "text": "...", "intent": "...", "followUps": ["예상 꼬리질문"] } ],
@@ -536,6 +540,10 @@
 - `predictedFollowUps`: 질문마다 미리 만들 예상 꼬리질문의 수. 백엔드는 실시간 기능을 쓰지 않는 면접(`liveEnabled: false`)에서 3을 보내고, 그 밖에는 보내지 않는다. Agent는 그 수만큼 `questions[].followUps`에 글을 넣는다. 백엔드는 이것을 그 질문을 부모로 하는 `FOLLOW_UP` 질문으로 저장한다.
 - `parts`(선택): 이번에 필요한 부분. `["SUMMARY"]` 또는 `["QUESTIONS"]`. 없으면 둘 다 만든다. 백엔드는 2.6의 `target`이 `SUMMARY`·`QUESTIONS`일 때만 보낸다. Agent는 필요 없는 부분을 만들지 않아도 된다(그 부분은 비워서 돌려준다). 둘 다 돌려줘도 백엔드는 요청한 부분만 저장한다.
 - 응답의 `summary.checkItems`(선택)는 2.6의 모양이다.
+- `questionSetting`(선택, 2026-11-29 더함. 세 레포 합의 전 제안): 그 면접에 맞는 에이전트(면접 종류)의 질문 유형과 금지 질문이다. 에이전트는 면접의 `track` + 지원자의 유형(`applicantType`) + 면접의 종류(`interviewType`)로 찾는다. 백엔드는 사용 중인 질문 유형만 우선순위 순으로(앞이 먼저) 보낸다. 맞는 에이전트가 없거나, 지원자의 유형을 모르거나, 사용 중인 질문 유형도 공통 금지 질문도 없으면 보내지 않는다(그때는 지금까지와 같이 만든다).
+  - Agent는 `types` 가 있으면 질문을 그 유형에 맞춰 만들고 `questions[].category` 에 유형의 `name` 을 그대로 적는다. 앞 유형부터 채우고, `criteria` 를 따르며, `conditions` 가 있으면 지원자 자료가 그 조건에 맞을 때만(`conditionMode` 가 `AND` 면 모두, `OR` 면 하나라도) 그 유형의 질문을 만든다. `ban`(공통, 유형별)에 해당하는 질문은 만들지 않는다.
+  - 어떤 유형의 질문이 하나도 없고 그 유형에 `fallback` 이 있으면 Agent가 그 글을 질문으로 넣고 `questions[].fallback: true` 로 준다(전체 질문 수 `questionCount` 를 넘지 않는 만큼). 그 밖의 질문은 `fallback: false`.
+  - Agent에 반영했다(2026-11-29). 실제 모델로 확인한 것은 아니다.
 - **Agent에 아직 반영하지 않았다(2026-11-18).** Agent는 모르는 요청 항목을 무시하므로 지금은 이 세 항목이 결과에 영향을 주지 않고, `followUps`와 `checkItems`도 오지 않는다.
 
 ### 4.2 `POST /internal/v1/evaluations`

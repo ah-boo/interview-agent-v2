@@ -54,6 +54,32 @@ class QuestionCount(CamelModel):
     resume: int = Field(default=6, ge=0, le=20)
 
 
+class QuestionTypeCondition(CamelModel):
+    source: str = ""  # 지원자 정보의 키
+    fields: list[str] = Field(default_factory=list)  # 그 정보의 항목 키
+    condition: str = ""  # 조건 글
+
+
+class QuestionTypeSetting(CamelModel):
+    """에이전트 관리에서 정한 질문 유형 하나. 백엔드가 사용 중인 것만 우선순위 순으로 보낸다."""
+
+    name: str
+    description: str = ""
+    criteria: str = ""  # 질문 생성 기준
+    condition_mode: str = "AND"  # 대상 조건을 잇는 방식: AND | OR
+    conditions: list[QuestionTypeCondition] = Field(default_factory=list)
+    examples: str = ""  # 질문 예시
+    fallback: str = ""  # 대체 질문(이 유형의 질문을 만들지 못했을 때 넣는다)
+    ban: str = ""  # 이 유형의 금지 질문
+
+
+class QuestionSetting(CamelModel):
+    """그 면접에 맞는 에이전트의 질문 유형과 공통 금지 질문(API 명세 4.1의 questionSetting)."""
+
+    ban: str = ""
+    types: list[QuestionTypeSetting] = Field(default_factory=list)
+
+
 class BriefingRequest(CamelModel):
     track: Track
     interview_type: InterviewType
@@ -62,6 +88,7 @@ class BriefingRequest(CamelModel):
     candidate: CandidateInput = Field(default_factory=CandidateInput)
     question_bank: list[BankQuestion] = Field(default_factory=list)
     question_count: QuestionCount = Field(default_factory=QuestionCount)
+    question_setting: QuestionSetting | None = None  # 없으면 지금까지와 같이 만든다
 
 
 class GeneratedQuestion(CamelModel):
@@ -69,6 +96,7 @@ class GeneratedQuestion(CamelModel):
     category: str = ""
     text: str
     intent: str = ""
+    fallback: bool = False  # 질문 유형의 대체 질문을 넣은 것인가
 
 
 class BriefingResponse(CamelModel):
