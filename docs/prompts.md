@@ -11,6 +11,7 @@
 | `briefing.summary` | v1 | `app/prompts/briefing.py` | `llm.quality` | `track`, `interview_type`, `job_title`, `jd`, `profile`, (`feedback`) | JSON: headline, keyPoints, strengths, checkPoints, timeline |
 | `briefing.jd_questions` | v1 | 〃 | `llm.quality` | `track`, `interview_type`, `job_title`, `jd`, `question_bank`, `count`, (`feedback`) | JSON: questions[source JD\|BANK] |
 | `briefing.resume_questions` | v1 | 〃 | `llm.quality` | `track`, `interview_type`, `job_title`, `profile`, `summary`, `count`, (`feedback`) | JSON: questions[source RESUME] |
+| `briefing.more_questions` | v1 | 〃 | `llm.quality` | `track`, `interview_type`, `job_title`, `jd`, `profile`, `existing_questions`, `count`, (`question_types`, `banned_questions`) | JSON: questions. 만든 질문이 요청한 수보다 모자랄 때만 한 번 부른다(`app/graphs/briefing.py`의 마무리) |
 | `refine` | v1 | `app/prompts/live.py` | `llm.fast` | `glossary`, `utterance` | 다듬은 문장(글) |
 | `speaker.judge` | v1 | 〃 | `llm.fast` | `recent`, `utterance` | JSON: speaker, confidence |
 | `followup` | v3 | 〃 | `llm.fast` | `job_title`, `candidate_brief`, (`count`, `guideline`, `ban`), `asked`, `qa` | JSON: items[text, rationale] |

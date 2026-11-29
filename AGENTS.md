@@ -125,7 +125,7 @@
 - 면접 종류는 `JOB`, `PERSONALITY` 두 가지다(`app/schemas/common.py`의 `InterviewType`).
 - 신입(`NEW_GRAD`) 면접은 백엔드 기본 설정(`app.live.new-grad-enabled=false`)에서 실시간 기능을 쓰지 않는다. 그런 면접은 방 정보 조회·WebSocket·`finalize` 호출이 오지 않고 사전 리포트 요청(`POST /internal/v1/briefings`)만 온다. 경력(`EXPERIENCED`)은 실시간 기능을 쓴다.
 - **API 명세에 있지만 아직 만들지 않은 것(2026-11-18 회의 반영)**: 사전 리포트 요청의 `applicantType`·`persona`·`predictedFollowUps` 반영과 응답의 `questions[].followUps`·`summary.checkItems`, 방 정보의 `persona`를 꼬리질문 표현에 반영하기, `/health`의 `llmStatus`·`sttStatus`. 백엔드는 보내고 받을 준비가 됐고, Agent는 모르는 항목을 무시한다(`CamelModel`의 `extra="ignore"`). 항목별로 만들 곳은 `docs/open-questions.md` 6장의 표에 있다.
-- 연속으로 실패한 모델을 잠시 부르지 않는 차단기는 있다(`app/providers/base.py`). 다른 서버·모델로 넘어가는 것은 없다.
+- 연속으로 실패한 모델을 잠시 부르지 않는 차단기가 있다(`app/providers/base.py`). 주 모델이 실패하거나 느릴 때 대신 쓸 모델로 넘어가는 것도 있다(`app/providers/failover.py`. 값을 `.env`에 넣어야 돈다. `docs/providers.md`의 "대신 쓸 모델").
 
 ## 10. 문서 위치
 

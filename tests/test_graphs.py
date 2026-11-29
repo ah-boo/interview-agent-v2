@@ -93,11 +93,15 @@ async def test_briefing_scrubs_when_regeneration_still_fails(blind):
     bad_q = json.dumps({"questions": [{"source": "JD", "category": "x", "text": "결혼 계획이 있나요?", "intent": "i"},
                                       {"source": "JD", "category": "x", "text": "RTOS 경험을 설명해 주세요.", "intent": "i"}]})
     ok_q = json.dumps({"questions": [{"source": "JD", "category": "x", "text": "프로젝트 역할은?", "intent": "i"}]})
-    llm = ScriptedLLM([bad_summary, bad_q, ok_q, bad_summary, bad_q, ok_q])  # 두 번 다 금지 항목이 나온다
+    more_q = json.dumps({"questions": [{"source": "MANUAL", "category": "x", "text": "최근에 새로 배운 것을 설명해 주세요.", "intent": "i"}]})
+    llm = ScriptedLLM([bad_summary, bad_q, ok_q, bad_summary, bad_q, ok_q, more_q])  # 두 번 다 금지 항목이 나온다
     out = (await build_briefing_graph(llm, blind).ainvoke({"request": _briefing_request(jd=2, resume=1)}))["response"]
-    assert len(llm.chat.seen) == 6  # 재생성은 한 번까지만
+    assert len(llm.chat.seen) == 7  # 재생성은 한 번까지만. 일곱 번째는 빠진 만큼 더 만드는 호출이다
+    assert "<task>briefing.more_questions</task>" in llm.chat.seen[6][0].content and "<count>\n1\n</count>" in llm.chat.seen[6][1].content
     assert out.summary.key_points == ["[블라인드 처리됨]", "펌웨어 경험"]  # 요약은 문장을 가린다
-    assert [q.text for q in out.questions] == ["RTOS 경험을 설명해 주세요.", "프로젝트 역할은?"]  # 질문은 통째로 뺀다
+    # 금지 질문은 통째로 빼고, 빠진 만큼 더 만든 것으로 채운다
+    assert [q.text for q in out.questions] == ["RTOS 경험을 설명해 주세요.", "프로젝트 역할은?", "최근에 새로 배운 것을 설명해 주세요."]
+    assert out.questions[2].source == "RESUME" and not out.questions[2].fallback
     assert out.questions[1].source == "RESUME"  # 이력서 질문의 source는 서버가 정한다
 
 
@@ -128,9 +132,42 @@ async def test_briefing_adds_fallback_question_for_a_type_without_questions(blin
     only_first = json.dumps({"questions": [{"source": "JD", "category": "프로젝트 경험", "text": "캡스톤에서 맡은 역할은?",
                                             "intent": "i", "fallback": True}]})
     none = json.dumps({"questions": []})
-    out = (await build_briefing_graph(ScriptedLLM([summary, only_first, none]), blind).ainvoke({"request": req}))["response"]
-    assert [(q.category, q.fallback) for q in out.questions] == [("프로젝트 경험", False), ("지원 동기", True)]
-    assert out.questions[1].text == "이 직무에 지원한 이유를 말씀해 주세요."  # 질문이 없는 유형에만 대체 질문이 들어간다
+    llm = ScriptedLLM([summary, only_first, none, none])  # 네 번째는 모자란 만큼 더 만드는 호출: 이번에도 못 만든다
+    out = (await build_briefing_graph(llm, blind).ainvoke({"request": req}))["response"]
+    # 먼저 질문이 없는 유형의 대체 질문, 그래도 모자라면 우선순위 순으로 남은 대체 질문을 넣는다
+    assert [(q.category, q.fallback) for q in out.questions] == [("프로젝트 경험", False), ("지원 동기", True), ("프로젝트 경험", True)]
+    assert out.questions[1].text == "이 직무에 지원한 이유를 말씀해 주세요."
+    assert out.questions[2].text == "가장 기억에 남는 프로젝트를 설명해 주세요."
+
+
+async def test_briefing_tops_up_short_questions_by_type_priority(blind):
+    """자료가 적어 질문이 모자라면 한 번 더 만들고(앞 유형부터), 그래도 모자라면 대체 질문 · 질문 예시를 우선순위 순으로 넣는다."""
+    setting = {"types": [
+        {"name": "직무 기초", "examples": "- 맡은 일의 기본 원리를 설명해 주세요.\n- 가장 자신 있는 기술을 설명해 주세요.", "fallback": "직무의 기초 개념을 하나 골라 설명해 주세요."},
+        {"name": "지원 동기", "examples": "1. 이 회사를 고른 까닭을 말씀해 주세요.", "fallback": "이 직무에 지원한 이유를 말씀해 주세요."}]}
+    req = BriefingRequest.model_validate(_briefing_request(jd=2, resume=3).to_wire() | {"questionSetting": setting, "parts": ["QUESTIONS"]})
+    one = json.dumps({"questions": [{"source": "JD", "category": "직무 기초", "text": "RTOS 를 써 본 경험을 설명해 주세요.", "intent": "i"}]})
+    none = json.dumps({"questions": []})
+    more = json.dumps({"questions": [{"source": "RESUME", "category": "직무 기초", "text": "인터럽트를 다뤄 본 경험을 설명해 주세요.", "intent": "i"},
+                                     {"source": "RESUME", "category": "직무 기초", "text": "RTOS 를 써 본 경험을 설명해 주세요.", "intent": "겹침"}]})
+    llm = ScriptedLLM([one, none, more])
+    out = (await build_briefing_graph(llm, blind).ainvoke({"request": req}))["response"]
+    user = llm.chat.seen[2][1].content
+    assert "<count>\n4\n</count>" in user and "RTOS 를 써 본 경험" in user and "<question_types>" in user  # 모자란 수, 이미 만든 질문, 유형을 알려 준다
+    assert [(q.category, q.text, q.fallback) for q in out.questions] == [
+        ("직무 기초", "RTOS 를 써 본 경험을 설명해 주세요.", False),
+        ("직무 기초", "인터럽트를 다뤄 본 경험을 설명해 주세요.", False),  # 더 만든 것. 겹치는 것은 뺀다
+        ("지원 동기", "이 직무에 지원한 이유를 말씀해 주세요.", True),  # 질문이 없던 유형의 대체 질문
+        ("직무 기초", "직무의 기초 개념을 하나 골라 설명해 주세요.", True),  # 남은 대체 질문(우선순위 순)
+        ("직무 기초", "맡은 일의 기본 원리를 설명해 주세요.", True)]  # 질문 예시의 첫 줄(우선순위 순)
+
+
+async def test_briefing_with_little_material_still_fills_the_count(providers, blind):
+    """이름과 직군만 있는 지원자도 요청한 수만큼 질문이 나온다(2026-11-30: 5개 가운데 3개만 나와 '확인 필요'로 남던 것)."""
+    req = BriefingRequest.model_validate({"track": "NEW_GRAD", "interviewType": "JOB", "jobTitle": "차례확인직군",
+                                          "questionCount": {"jd": 2, "resume": 3}})
+    out = await GraphRunner(providers, blind).briefing(req)
+    assert len(out.questions) == 5 and len({q.text for q in out.questions}) == 5
 
 
 async def test_briefing_without_question_setting_is_unchanged(blind):

@@ -1,12 +1,16 @@
 """브리핑 그래프: 블라인드 필터 → 요약 → JD 질문 → 이력서 질문 → 금지 항목 검사 → (걸리면 1회 재생성) → 마무리.
 
 요청에 질문 유형(questionSetting)이 오면 두 질문 단계의 프롬프트에 싣고, 마무리에서 질문이 하나도 없는 유형의 대체 질문을 넣는다.
+마무리에서 질문이 요청한 수보다 모자라면(자료가 적은 지원자, 겹쳐서 빠진 질문) 모자란 만큼 한 번 더 만들고(우선순위가 높은 유형부터),
+그래도 모자라면 질문 유형에 적어 둔 대체 질문과 질문 예시를 우선순위 순으로 넣는다(2026-11-30 사용자 지시).
 요청의 parts 가 한 부분만이면 나머지 부분의 모델 호출을 건너뛴다(2026-11-29 검토 23번): 질문만이면 요약을 만들지 않고
 요청에 실려 온 저장된 요약을 참고하며, 요약만이면 질문을 만들지 않는다. 건너뛴 부분은 비워서 돌려준다.
 """
 
 from __future__ import annotations
 
+import logging
+import re
 from typing import Any, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -21,6 +25,14 @@ from app.schemas.common import CamelModel
 from app.schemas.internal import BriefingRequest, BriefingResponse, BriefingSummary, GeneratedQuestion
 
 MAX_REGENERATIONS = 1
+log = logging.getLogger(__name__)
+_BULLET = re.compile(r"^[\s\-•·*\d.)]+")
+
+
+def _example_lines(examples: str) -> list[str]:
+    """질문 예시 칸의 글을 줄마다 질문 하나로 나눈다(앞의 글머리표 · 번호는 뗀다)."""
+    lines = [_BULLET.sub("", ln).strip() for ln in (examples or "").splitlines()]
+    return [ln for ln in lines if len(ln) >= 5]
 
 
 class _Questions(CamelModel):
@@ -114,9 +126,35 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
             if any(pair_similarity(q.text, kept.text) >= 0.9 for kept in questions):
                 continue
             questions.append(q)
-        # 질문 유형이 왔는데 어떤 유형의 질문이 하나도 없으면 그 유형의 대체 질문을 넣는다(앞 유형부터, 전체 수를 넘지 않게)
         limit = req.question_count.jd + req.question_count.resume
-        for t in (req.question_setting.types if req.question_setting and req.wants("QUESTIONS") else []):
+        types = req.question_setting.types if req.question_setting and req.wants("QUESTIONS") else []
+
+        def usable(text: str) -> bool:
+            return bool(text.strip()) and not blind.check_obj([text]) and not any(
+                pair_similarity(text, kept.text) >= 0.9 for kept in questions)
+
+        # 요청한 수보다 모자라면 모자란 만큼 한 번 더 만든다(질문 유형이 있으면 우선순위가 높은 유형부터).
+        # 더 만들기가 실패해도 이미 만든 질문은 돌려준다.
+        if req.wants("QUESTIONS") and len(questions) < limit:
+            try:
+                more = (await call_structured(llm, prompts.build_more_questions(
+                    **_common(state), jd_text=req.jd_text, profile=state["profile"],
+                    existing=[q.text for q in questions], count=limit - len(questions),
+                    question_setting=_setting(state)), _Questions)).questions
+            except Exception as e:  # noqa: BLE001 - 모자란 채로 돌려주는 것이 실패보다 낫다
+                log.warning("모자란 질문을 더 만들지 못했습니다: %s", type(e).__name__)
+                more = []
+            for q in more:
+                if len(questions) >= limit:
+                    break
+                if blind.check_obj([q.text, q.intent, q.category]) or not usable(q.text):
+                    continue
+                q.fallback = False
+                if q.source not in ("JD", "BANK", "RESUME"):
+                    q.source = "RESUME"
+                questions.append(q)
+        # 질문 유형이 왔는데 어떤 유형의 질문이 하나도 없으면 그 유형의 대체 질문을 넣는다(앞 유형부터, 전체 수를 넘지 않게)
+        for t in types:
             text = t.fallback.strip()
             if not text or len(questions) >= limit or any(q.category.strip() == t.name.strip() for q in questions):
                 continue
@@ -124,6 +162,16 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
                 continue
             questions.append(GeneratedQuestion(source="RESUME", category=t.name, text=text,
                                                intent="질문 유형의 대체 질문", fallback=True))
+        # 그래도 모자라면 관리자가 적어 둔 글로 채운다: 먼저 유형마다의 대체 질문, 다음에 질문 예시를 한 줄씩. 둘 다 우선순위 순이다
+        examples = [_example_lines(t.examples) for t in types]
+        spare = [(t, t.fallback.strip(), "질문 유형의 대체 질문") for t in types]
+        for i in range(max((len(e) for e in examples), default=0)):
+            spare += [(t, e[i], "질문 유형의 질문 예시") for t, e in zip(types, examples) if i < len(e)]
+        for t, text, intent in spare:
+            if len(questions) >= limit:
+                break
+            if usable(text):
+                questions.append(GeneratedQuestion(source="RESUME", category=t.name, text=text, intent=intent, fallback=True))
         return {"response": BriefingResponse(summary=BriefingSummary.model_validate(summary_dict),
                                              questions=questions, excluded=state["excluded"], model=llm.model)}
 

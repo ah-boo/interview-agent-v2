@@ -14,6 +14,8 @@ JD_TASK = "briefing.jd_questions"
 JD_VERSION = "v2"
 RESUME_TASK = "briefing.resume_questions"
 RESUME_VERSION = "v2"
+MORE_TASK = "briefing.more_questions"
+MORE_VERSION = "v1"
 
 _SUMMARY = f"""
 너는 면접관을 돕는 채용 보조자다. 지원자 자료와 직무 기술서(JD)를 읽고, 면접관이 면접 직전에 1분 안에 읽을 요약을 쓴다.
@@ -38,6 +40,16 @@ _JD = f"""
 _RESUME = f"""
 너는 면접 질문을 준비하는 채용 보조자다. 지원자 자료(학력·과목·자기소개서·프로젝트·경력)를 읽고, 본인이 직접 한 일과 깊이를 확인하는 질문을 만든다.
 - 질문 수는 <count>에 적힌 만큼. 자료의 구체적인 내용(프로젝트 이름, 맡은 역할, 수치)을 짚어서 묻는다.
+- 자료에 없는 내용을 전제로 묻지 않는다. intent에는 무엇을 확인하려는지 짧게 적는다.
+- {FAIRNESS}
+{JSON_ONLY}
+형식: {{"questions": [{{"source": "RESUME", "category": "", "text": "", "intent": ""}}]}}
+"""
+
+_MORE = f"""
+너는 면접 질문을 준비하는 채용 보조자다. 앞에서 만든 질문이 필요한 수보다 모자라서 <count>에 적힌 만큼만 더 만든다.
+- <existing_questions>에 있는 질문과 같은 것을 묻지 않는다. 한 질문은 한 가지만 묻는다. 예/아니오로 끝나지 않게 묻는다.
+- 지원자 자료(<profile>)와 직무 기술서(<jd>)에 있는 내용으로 묻는다. 자료가 적으면 <job_title> 직무의 지원자 누구에게나 물을 수 있는 질문을 만든다.
 - 자료에 없는 내용을 전제로 묻지 않는다. intent에는 무엇을 확인하려는지 짧게 적는다.
 - {FAIRNESS}
 {JSON_ONLY}
@@ -107,4 +119,16 @@ def build_resume_questions(*, track: str, interview_type: str, job_title: str, p
         tag("track", track), tag("interview_type", interview_type), tag("job_title", job_title),
         tag("profile", profile), tag("summary", summary), tag("count", str(count)), *setting,
         feedback_block(violations or []),
+    )
+
+
+def build_more_questions(*, track: str, interview_type: str, job_title: str, jd_text: str, profile: dict[str, Any],
+                         existing: list[str], count: int,
+                         question_setting: dict[str, Any] | None = None) -> list[BaseMessage]:
+    """모자란 수만큼 질문을 더 만든다. 질문 유형이 왔으면 앞(우선순위가 높은) 유형부터 채우게 같은 규칙을 붙인다."""
+    rules, setting = _setting_parts(question_setting)
+    return build_messages(
+        MORE_TASK, MORE_VERSION, _MORE + rules,
+        tag("track", track), tag("interview_type", interview_type), tag("job_title", job_title),
+        tag("jd", jd_text), tag("profile", profile), tag("existing_questions", existing), tag("count", str(count)), *setting,
     )

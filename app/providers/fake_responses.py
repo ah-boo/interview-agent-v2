@@ -142,6 +142,27 @@ def _briefing_resume(tags: dict[str, str]) -> str:
     return _json({"questions": _by_types(tags, questions[:n])})
 
 
+_MORE_QUESTIONS = [
+    "{job} 직무를 준비하면서 가장 공을 들인 경험을 설명해 주세요.",
+    "최근에 새로 배운 것 하나와 그것을 어떻게 익혔는지 말씀해 주세요.",
+    "함께 일하던 사람과 의견이 달랐던 때 어떻게 풀었는지 설명해 주세요.",
+    "일이 계획대로 되지 않았던 때와 그때 내린 판단을 말씀해 주세요.",
+    "입사한 뒤 1년 안에 해 보고 싶은 일을 구체적으로 말씀해 주세요.",
+    "스스로 부족하다고 느끼는 점과 그것을 채우려고 하는 일을 말씀해 주세요.",
+]
+
+
+@responder("briefing.more_questions")
+def _briefing_more(tags: dict[str, str]) -> str:
+    """모자란 수만큼 서로 다른 질문을 낸다(같은 문장을 되풀이하면 마무리의 겹침 검사에서 빠진다)."""
+    n = _count(tags, 2)
+    job = tags.get("job_title", "") or "이"
+    questions = [{"source": "RESUME", "category": "공통", "intent": "모자란 질문 채우기",
+                  "text": _MORE_QUESTIONS[i % len(_MORE_QUESTIONS)].format(job=job) + ("" if i < len(_MORE_QUESTIONS) else f" ({i + 1})")}
+                 for i in range(n)]
+    return _json({"questions": _by_types(tags, questions)})
+
+
 # ---------- 면접 중 ----------
 def refine_text(text: str) -> str:
     out = _FILLERS.sub("", text)
