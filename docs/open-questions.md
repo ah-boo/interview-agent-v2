@@ -90,8 +90,7 @@
 
 | 항목 | API 명세 | 지금 | 만들 곳 |
 | --- | --- | --- | --- |
-| 사전 리포트 요청의 `applicantType`, `persona`를 질문의 표현과 내용에 반영 | 4.1 | 무시한다 | `app/schemas/internal.py`의 `BriefingRequest`, `app/prompts/briefing.py`, `app/graphs/briefing.py`, `app/providers/fake_responses.py` |
-| 사전 리포트 요청의 `predictedFollowUps`(질문마다 미리 만들 예상 꼬리질문 수)와 응답의 `questions[].followUps` | 4.1 | 요청 값을 무시하고 `followUps`를 주지 않는다 | `BriefingRequest`·`GeneratedQuestion`(`app/schemas/internal.py`), `app/prompts/briefing.py`, `app/graphs/briefing.py`(블라인드 검사 포함), `app/providers/fake_responses.py` |
+| 사전 리포트 요청의 `applicantType`을 질문의 표현과 내용에 반영(`persona`는 2026-11-30에 반영했다) | 4.1 | 무시한다 | `app/schemas/internal.py`의 `BriefingRequest`, `app/prompts/briefing.py`, `app/graphs/briefing.py`, `app/providers/fake_responses.py` |
 | 사전 리포트 응답의 `summary.checkItems` | 4.1, 2.6 | 주지 않는다(`checkPoints`만 준다) | `BriefingSummary`(`app/schemas/internal.py`), `app/prompts/briefing.py`, `app/graphs/briefing.py` |
 | 방 정보(context)의 `persona`를 꼬리질문 표현에 반영 | 5장 | 무시한다 | `app/schemas/backend.py`의 `RoomContext`, `app/prompts/live.py`(`followup`), `app/graphs/followup.py`, `app/live/followups.py` |
 | `/health`의 `llmStatus`·`sttStatus`. 있어야 백엔드의 시스템 상태 화면이 LLM과 음성 인식을 따로 보여 준다(없으면 Agent의 상태를 따른다) | 4장, 2.13 | 싣지 않는다(`status`, `llm`, `stt`만 준다) | `app/schemas/internal.py`의 `HealthResponse`, `app/api/internal.py`의 `health` |

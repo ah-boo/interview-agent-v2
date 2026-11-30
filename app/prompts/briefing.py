@@ -11,11 +11,13 @@ from app.prompts.common import FAIRNESS, JSON_ONLY, build_messages, feedback_blo
 SUMMARY_TASK = "briefing.summary"
 SUMMARY_VERSION = "v1"
 JD_TASK = "briefing.jd_questions"
-JD_VERSION = "v2"
+JD_VERSION = "v3"
 RESUME_TASK = "briefing.resume_questions"
-RESUME_VERSION = "v2"
+RESUME_VERSION = "v3"
 MORE_TASK = "briefing.more_questions"
-MORE_VERSION = "v1"
+MORE_VERSION = "v2"
+FOLLOW_UPS_TASK = "briefing.follow_ups"
+FOLLOW_UPS_VERSION = "v1"
 
 _SUMMARY = f"""
 너는 면접관을 돕는 채용 보조자다. 지원자 자료와 직무 기술서(JD)를 읽고, 면접관이 면접 직전에 1분 안에 읽을 요약을 쓴다.
@@ -71,10 +73,38 @@ _BAN_RULE = """
 """
 
 
-def _setting_parts(question_setting: dict[str, Any] | None) -> tuple[str, list[str]]:
-    """질문 유형 · 금지 질문이 왔으면 (지시문에 붙일 글, 자료 태그들). 없으면 빈 값. 대체 질문(fallback)은 모델에 주지 않는다."""
+# 이 면접에 적용할 페르소나가 왔을 때만 지시문 끝에 붙인다(API 명세 4.1의 persona)
+_PERSONA_RULE = """
+추가 규칙(페르소나):
+- <persona>는 이 면접의 면접위원이 고른 질문 방식이다. 질문의 표현과 묻는 각도를 여기에 맞춘다: description의 태도로, questionType의 방식으로 묻는다.
+- 무엇을 확인할지(질문 유형, 지원자 자료, 직무 기술서)는 그대로 둔다. 페르소나는 묻는 방식만 바꾼다.
+- guard에 적힌 선을 넘지 않는다. 페르소나의 이름이나 "페르소나"라는 말을 질문에 적지 않는다.
+"""
+_FOLLOW_UPS = f"""
+너는 면접 질문을 준비하는 채용 보조자다. <questions>의 질문마다, 지원자가 답한 뒤에 이어서 물을 예상 꼬리질문을 <count>에 적힌 수만큼 미리 만든다.
+- 꼬리질문은 그 질문의 답에서 더 확인할 것을 묻는다: 본인이 직접 한 일, 판단의 근거, 구체적인 수치와 결과, 어려웠던 점과 해결.
+- 같은 질문의 꼬리질문끼리 서로 다른 것을 묻는다. 원래 질문을 되풀이하지 않는다. 한 꼬리질문은 한 가지만 묻는다.
+- 지원자의 답을 아직 모르므로 특정한 답을 전제로 묻지 않는다. 지원자 자료(<profile>)에 없는 내용을 전제로 묻지 않는다.
+- {FAIRNESS}
+{JSON_ONLY}
+형식: {{"items": [{{"order": 1, "followUps": [""]}}]}}  (order는 <questions>의 order 그대로)
+"""
+_FOLLOW_UPS_PERSONA_RULE = """
+추가 규칙(페르소나): <persona>는 이 면접의 면접위원이 고른 질문 방식이다. 꼬리질문을 followUpType의 방식과 description의 태도로 묻는다. guard에 적힌 선을 넘지 않는다. 페르소나의 이름을 적지 않는다.
+"""
+
+
+def _persona_parts(persona: dict[str, Any] | None, rule: str = _PERSONA_RULE) -> tuple[str, list[str]]:
+    """페르소나가 왔으면 (지시문에 붙일 글, 자료 태그). 빈 값만 있으면 없는 것으로 본다."""
+    body = {k: v for k, v in (persona or {}).items() if isinstance(v, str) and v.strip()}
+    return (rule, [tag("persona", body)]) if body else ("", [])
+
+
+def _setting_parts(question_setting: dict[str, Any] | None, persona: dict[str, Any] | None = None) -> tuple[str, list[str]]:
+    """질문 유형 · 금지 질문 · 페르소나가 왔으면 (지시문에 붙일 글, 자료 태그들). 없으면 빈 값. 대체 질문(fallback)은 모델에 주지 않는다."""
+    persona_rule, persona_tags = _persona_parts(persona)
     if not question_setting:
-        return "", []
+        return persona_rule, persona_tags
     rules, parts = "", []
     types = [{k: v for k, v in t.items() if k != "fallback" and v not in ("", [], None)}
              for t in question_setting.get("types") or []]
@@ -84,7 +114,7 @@ def _setting_parts(question_setting: dict[str, Any] | None) -> tuple[str, list[s
     if (question_setting.get("ban") or "").strip():
         rules += _BAN_RULE
         parts.append(tag("banned_questions", question_setting["ban"]))
-    return rules, parts
+    return rules + persona_rule, parts + persona_tags
 
 
 def build_summary(*, track: str, interview_type: str, job_title: str, jd_text: str, profile: dict[str, Any],
@@ -99,8 +129,9 @@ def build_summary(*, track: str, interview_type: str, job_title: str, jd_text: s
 def build_jd_questions(*, track: str, interview_type: str, job_title: str, jd_text: str,
                        question_bank: list[dict[str, Any]], count: int,
                        violations: list[str] | None = None,
-                       question_setting: dict[str, Any] | None = None) -> list[BaseMessage]:
-    rules, setting = _setting_parts(question_setting)
+                       question_setting: dict[str, Any] | None = None,
+                      persona: dict[str, Any] | None = None) -> list[BaseMessage]:
+    rules, setting = _setting_parts(question_setting, persona)
     return build_messages(
         JD_TASK, JD_VERSION, _JD + rules,
         tag("track", track), tag("interview_type", interview_type), tag("job_title", job_title),
@@ -112,8 +143,9 @@ def build_jd_questions(*, track: str, interview_type: str, job_title: str, jd_te
 def build_resume_questions(*, track: str, interview_type: str, job_title: str, profile: dict[str, Any],
                            summary: dict[str, Any], count: int,
                            violations: list[str] | None = None,
-                           question_setting: dict[str, Any] | None = None) -> list[BaseMessage]:
-    rules, setting = _setting_parts(question_setting)
+                           question_setting: dict[str, Any] | None = None,
+                      persona: dict[str, Any] | None = None) -> list[BaseMessage]:
+    rules, setting = _setting_parts(question_setting, persona)
     return build_messages(
         RESUME_TASK, RESUME_VERSION, _RESUME + rules,
         tag("track", track), tag("interview_type", interview_type), tag("job_title", job_title),
@@ -124,11 +156,24 @@ def build_resume_questions(*, track: str, interview_type: str, job_title: str, p
 
 def build_more_questions(*, track: str, interview_type: str, job_title: str, jd_text: str, profile: dict[str, Any],
                          existing: list[str], count: int,
-                         question_setting: dict[str, Any] | None = None) -> list[BaseMessage]:
+                         question_setting: dict[str, Any] | None = None,
+                      persona: dict[str, Any] | None = None) -> list[BaseMessage]:
     """모자란 수만큼 질문을 더 만든다. 질문 유형이 왔으면 앞(우선순위가 높은) 유형부터 채우게 같은 규칙을 붙인다."""
-    rules, setting = _setting_parts(question_setting)
+    rules, setting = _setting_parts(question_setting, persona)
     return build_messages(
         MORE_TASK, MORE_VERSION, _MORE + rules,
         tag("track", track), tag("interview_type", interview_type), tag("job_title", job_title),
         tag("jd", jd_text), tag("profile", profile), tag("existing_questions", existing), tag("count", str(count)), *setting,
+    )
+
+
+def build_follow_ups(*, track: str, interview_type: str, job_title: str, profile: dict[str, Any],
+                     questions: list[dict[str, Any]], count: int,
+                     persona: dict[str, Any] | None = None) -> list[BaseMessage]:
+    """다 정해진 질문 목록에 예상 꼬리질문을 붙인다. questions 는 [{order, text, intent}]. 페르소나가 왔으면 꼬리질문의 방식에 반영한다."""
+    rule, persona_tags = _persona_parts(persona, _FOLLOW_UPS_PERSONA_RULE)
+    return build_messages(
+        FOLLOW_UPS_TASK, FOLLOW_UPS_VERSION, _FOLLOW_UPS + rule,
+        tag("track", track), tag("interview_type", interview_type), tag("job_title", job_title),
+        tag("profile", profile), tag("questions", questions), tag("count", str(count)), *persona_tags,
     )

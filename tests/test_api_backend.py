@@ -50,7 +50,7 @@ def test_briefing_contract_shape(client):
     assert set(body) == {"summary", "questions", "excluded", "model"}
     assert set(body["summary"]) == {"headline", "keyPoints", "strengths", "checkPoints", "timeline"}
     assert set(body["summary"]["timeline"][0]) == {"period", "text"}
-    assert all(set(q) == {"source", "category", "text", "intent", "fallback"} for q in body["questions"])
+    assert all(set(q) == {"source", "category", "text", "intent", "fallback", "followUps"} for q in body["questions"])
     assert not any(q["fallback"] for q in body["questions"])  # 질문 유형을 보내지 않으면 대체 질문은 없다
     assert len(body["questions"]) == 10 and body["model"] == "fake-llm"
 

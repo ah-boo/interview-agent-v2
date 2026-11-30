@@ -94,9 +94,38 @@ def _count(tags: dict[str, str], default: int) -> int:
 def _by_types(tags: dict[str, str], questions: list[dict[str, str]]) -> list[dict[str, str]]:
     """질문 유형이 왔으면 category 를 유형 이름으로 돌려 가며 붙인다(앞 유형부터). 없으면 그대로."""
     names = [t.get("name", "") for t in _load(tags, "question_types", []) if t.get("name")]
-    if not names:
-        return questions
-    return [{**q, "category": names[i % len(names)]} for i, q in enumerate(questions)]
+    if names:
+        questions = [{**q, "category": names[i % len(names)]} for i, q in enumerate(questions)]
+    # 페르소나가 왔으면 질문 앞에 그 이름을 붙여, 가짜 모델에서도 페르소나가 반영된 것이 보이게 한다(실제 모델은 이름을 적지 않는다)
+    mark = _persona_mark(tags)
+    return [{**q, "text": mark + q["text"]} for q in questions] if mark else questions
+
+
+def _persona_mark(tags: dict[str, str]) -> str:
+    name = (_load(tags, "persona", {}) or {}).get("name", "")
+    return f"[{name}] " if name else ""
+
+
+_PREDICTED_FOLLOW_UPS = [
+    "그 일에서 본인이 직접 맡은 부분은 어디까지였나요?",
+    "그렇게 판단한 근거는 무엇이었나요?",
+    "결과를 수치로 말하면 어느 정도였나요?",
+    "가장 어려웠던 점과 그것을 어떻게 풀었는지 말씀해 주세요.",
+    "지금 다시 한다면 무엇을 다르게 하시겠습니까?",
+]
+
+
+@responder("briefing.follow_ups")
+def _briefing_follow_ups(tags: dict[str, str]) -> str:
+    """질문마다 count 만큼 서로 다른 예상 꼬리질문을 낸다(질문마다 시작하는 문장을 달리한다)."""
+    n = _count(tags, 2)
+    mark = _persona_mark(tags)
+    items = []
+    for q in _load(tags, "questions", []):
+        order = int(q.get("order", 0))
+        picks = [_PREDICTED_FOLLOW_UPS[(order + i) % len(_PREDICTED_FOLLOW_UPS)] for i in range(min(n, len(_PREDICTED_FOLLOW_UPS)))]
+        items.append({"order": order, "followUps": [mark + p for p in picks]})
+    return _json({"items": items})
 
 
 @responder("briefing.jd_questions")

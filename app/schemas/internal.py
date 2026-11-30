@@ -80,6 +80,16 @@ class QuestionSetting(CamelModel):
     types: list[QuestionTypeSetting] = Field(default_factory=list)
 
 
+class PersonaSetting(CamelModel):
+    """이 면접에 적용할 페르소나(API 명세 4.1의 persona). 질문과 예상 꼬리질문의 표현에 반영한다."""
+
+    name: str = ""
+    description: str = ""
+    question_type: str = ""  # 질문을 묻는 방식
+    follow_up_type: str = ""  # 꼬리질문을 묻는 방식
+    guard: str = ""  # 지켜야 할 선
+
+
 class BriefingRequest(CamelModel):
     track: Track
     interview_type: InterviewType
@@ -93,6 +103,10 @@ class BriefingRequest(CamelModel):
     parts: list[str] | None = None
     # 질문만 만들 때 백엔드가 실어 보내는 저장된 요약(이력서 질문을 만들 때 참고한다). 없으면 요약 없이 만든다
     summary: BriefingSummary | None = None
+    # 이 면접에 적용할 페르소나. 없으면 표현을 바꾸지 않는다
+    persona: PersonaSetting | None = None
+    # 질문마다 미리 만들 예상 꼬리질문의 수. 없거나 0이면 만들지 않는다(백엔드는 실시간 기능을 쓰지 않는 면접에서만 보낸다)
+    predicted_follow_ups: int | None = Field(default=None, ge=0, le=10)
 
     def wants(self, part: str) -> bool:
         """그 부분("SUMMARY" | "QUESTIONS")을 만들어야 하는가."""
@@ -106,6 +120,7 @@ class GeneratedQuestion(CamelModel):
     text: str
     intent: str = ""
     fallback: bool = False  # 질문 유형의 대체 질문을 넣은 것인가
+    follow_ups: list[str] = Field(default_factory=list)  # 예상 꼬리질문(요청의 predictedFollowUps 만큼. 없으면 빈 배열)
 
 
 class BriefingResponse(CamelModel):

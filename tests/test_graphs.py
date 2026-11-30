@@ -119,7 +119,7 @@ async def test_briefing_puts_question_types_in_prompts_and_names_the_type(blind)
     llm = ScriptedLLM([])  # fake 규칙으로 답한다: 유형 이름을 돌려 가며 category 에 붙인다
     out = (await build_briefing_graph(llm, blind).ainvoke({"request": req}))["response"]
     jd_system, jd_user = llm.chat.seen[1][0].content, llm.chat.seen[1][1].content
-    assert "<prompt_version>v2</prompt_version>" in jd_system and "추가 규칙(질문 유형)" in jd_system and "추가 규칙(금지 질문)" in jd_system
+    assert "<prompt_version>v3</prompt_version>" in jd_system and "추가 규칙(질문 유형)" in jd_system and "추가 규칙(금지 질문)" in jd_system
     assert "<question_types>" in jd_user and "프로젝트 경험" in jd_user and "<banned_questions>" in jd_user
     assert "가장 기억에 남는 프로젝트" not in jd_user  # 대체 질문은 모델에 주지 않는다
     assert "<question_types>" in llm.chat.seen[2][1].content  # 이력서 질문에도 같은 유형이 간다
@@ -172,8 +172,54 @@ async def test_briefing_with_little_material_still_fills_the_count(providers, bl
 
 async def test_briefing_without_question_setting_is_unchanged(blind):
     llm = ScriptedLLM([])
-    await build_briefing_graph(llm, blind).ainvoke({"request": _briefing_request(jd=1, resume=1)})
+    out = (await build_briefing_graph(llm, blind).ainvoke({"request": _briefing_request(jd=1, resume=1)}))["response"]
     assert "question_types" not in llm.chat.seen[1][1].content and "추가 규칙(질문 유형)" not in llm.chat.seen[1][0].content
+    # 페르소나와 예상 꼬리질문 수가 오지 않으면 프롬프트에 싣지 않고, 꼬리질문을 만드는 호출도 없다
+    assert not any("persona" in m.content for seen in llm.chat.seen for m in seen)
+    assert not any("briefing.follow_ups" in seen[0].content for seen in llm.chat.seen)
+    assert all(q.follow_ups == [] for q in out.questions) and out.to_wire()["questions"][0]["followUps"] == []
+
+
+_PERSONA = {"name": "경험 행동형", "description": "실제 행동을 묻는다", "questionType": "행동 사례 질문",
+            "followUpType": "빠진 단계 보완", "guard": "압박하지 않는다"}
+
+
+async def test_briefing_puts_persona_in_question_prompts(blind):
+    req = BriefingRequest.model_validate(_briefing_request(jd=1, resume=1).to_wire() | {"persona": _PERSONA})
+    llm = ScriptedLLM([])
+    out = (await build_briefing_graph(llm, blind).ainvoke({"request": req}))["response"]
+    assert "persona" not in llm.chat.seen[0][1].content  # 요약에는 싣지 않는다
+    for seen in llm.chat.seen[1:3]:  # JD 질문, 이력서 질문
+        assert "추가 규칙(페르소나)" in seen[0].content and "<persona>" in seen[1].content and "행동 사례 질문" in seen[1].content
+    assert all(q.text.startswith("[경험 행동형] ") for q in out.questions)  # 가짜 모델은 이름을 앞에 붙여 반영된 것을 보여 준다
+
+
+async def test_briefing_adds_predicted_follow_ups_to_every_question(blind):
+    req = BriefingRequest.model_validate(_briefing_request(jd=1, resume=2).to_wire() | {"predictedFollowUps": 2, "persona": _PERSONA})
+    llm = ScriptedLLM([])
+    out = (await build_briefing_graph(llm, blind).ainvoke({"request": req}))["response"]
+    system, user = llm.chat.seen[-1][0].content, llm.chat.seen[-1][1].content
+    assert "<task>briefing.follow_ups</task>" in system and "followUpType" in system
+    assert "<count>\n2\n</count>" in user and "<questions>" in user and "빠진 단계 보완" in user
+    assert len(out.questions) == 3 and all(len(q.follow_ups) == 2 and len(set(q.follow_ups)) == 2 for q in out.questions)
+    assert blind.check_obj([f for q in out.questions for f in q.follow_ups]) == []
+    assert len(out.to_wire()["questions"][0]["followUps"]) == 2  # 응답의 이름은 followUps
+
+
+async def test_briefing_drops_bad_follow_ups_and_survives_a_failed_call(blind):
+    req = BriefingRequest.model_validate(_briefing_request(jd=1, resume=1).to_wire() | {"predictedFollowUps": 2, "parts": ["QUESTIONS"]})
+    q1 = json.dumps({"questions": [{"source": "JD", "category": "c", "text": "RTOS 경험을 설명해 주세요.", "intent": "i", "followUps": ["모델이 끼워 넣은 것"]}]})
+    q2 = json.dumps({"questions": [{"source": "RESUME", "category": "c", "text": "프로젝트 역할은 무엇이었나요?", "intent": "i"}]})
+    follow = json.dumps({"items": [
+        {"order": 1, "followUps": ["RTOS 경험을 설명해 주세요.", "아버지 직업은 무엇인가요?", "우선순위 역전을 겪은 적이 있나요?", "스택 크기는 어떻게 정했나요?", "넘치는 것"]},
+        {"order": 9, "followUps": ["없는 질문의 것"]}]})
+    out = (await build_briefing_graph(ScriptedLLM([q1, q2, follow]), blind).ainvoke({"request": req}))["response"]
+    # 원래 질문과 같은 것, 금지 항목이 있는 것, 수를 넘는 것, 없는 질문의 것은 뺀다
+    assert out.questions[0].follow_ups == ["우선순위 역전을 겪은 적이 있나요?", "스택 크기는 어떻게 정했나요?"]
+    assert out.questions[1].follow_ups == []
+    # 꼬리질문을 만들지 못해도(형식이 틀린 답 두 번) 질문은 그대로 돌려준다
+    failed = (await build_briefing_graph(ScriptedLLM([q1, q2, "x", "y"]), blind).ainvoke({"request": req}))["response"]
+    assert len(failed.questions) == 2 and all(q.follow_ups == [] for q in failed.questions)
 
 
 async def test_briefing_questions_only_skips_the_summary_call(blind):

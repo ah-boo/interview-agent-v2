@@ -5,6 +5,8 @@
 그래도 모자라면 질문 유형에 적어 둔 대체 질문과 질문 예시를 우선순위 순으로 넣는다(2026-11-30 사용자 지시).
 요청의 parts 가 한 부분만이면 나머지 부분의 모델 호출을 건너뛴다(2026-11-29 검토 23번): 질문만이면 요약을 만들지 않고
 요청에 실려 온 저장된 요약을 참고하며, 요약만이면 질문을 만들지 않는다. 건너뛴 부분은 비워서 돌려준다.
+요청에 페르소나(persona)가 오면 질문을 만드는 프롬프트에 싣고, predictedFollowUps 가 오면 마무리에서 질문마다 그 수만큼
+예상 꼬리질문을 붙인다(2026-11-30. 한 번의 호출로 모든 질문의 것을 만든다).
 """
 
 from __future__ import annotations
@@ -39,6 +41,15 @@ class _Questions(CamelModel):
     questions: list[GeneratedQuestion] = Field(default_factory=list)
 
 
+class _FollowUpItem(CamelModel):
+    order: int = 0
+    follow_ups: list[str] = Field(default_factory=list)
+
+
+class _FollowUps(CamelModel):
+    items: list[_FollowUpItem] = Field(default_factory=list)
+
+
 class BriefingState(TypedDict, total=False):
     request: BriefingRequest
     profile: dict[str, Any]
@@ -59,6 +70,42 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
     def _setting(state: BriefingState) -> dict | None:
         setting = state["request"].question_setting
         return setting.to_wire() if setting else None
+
+    def _persona(state: BriefingState) -> dict | None:
+        persona = state["request"].persona
+        return persona.to_wire() if persona else None
+
+    async def add_follow_ups(state: BriefingState, questions: list[GeneratedQuestion]) -> None:
+        """다 정해진 질문마다 예상 꼬리질문을 붙인다(요청의 predictedFollowUps 만큼. 한 번의 호출로 모든 질문의 것을 만든다).
+
+        만들지 못해도 질문은 그대로 돌려준다. 금지 항목이 있거나 원래 질문과 겹치는 꼬리질문은 뺀다.
+        """
+        req = state["request"]
+        count = req.predicted_follow_ups or 0
+        for q in questions:
+            q.follow_ups = []  # 질문을 만든 모델이 끼워 넣은 것은 쓰지 않는다
+        if count <= 0 or not questions:
+            return
+        try:
+            out = await call_structured(llm, prompts.build_follow_ups(
+                **_common(state), profile=state["profile"], count=count, persona=_persona(state),
+                questions=[{"order": i, "text": q.text, "intent": q.intent} for i, q in enumerate(questions, 1)]), _FollowUps)
+        except Exception as e:  # noqa: BLE001 - 꼬리질문이 없어도 질문은 쓸 수 있다
+            log.warning("예상 꼬리질문을 만들지 못했습니다: %s", type(e).__name__)
+            return
+        for item in out.items:
+            if not 1 <= item.order <= len(questions):
+                continue
+            q = questions[item.order - 1]
+            for text in item.follow_ups:
+                text = (text or "").strip()
+                if len(q.follow_ups) >= count:
+                    break
+                if not text or blind.check_obj([text]):
+                    continue
+                if any(pair_similarity(text, other) >= 0.9 for other in [q.text, *q.follow_ups]):
+                    continue
+                q.follow_ups.append(text)
 
     def _common(state: BriefingState) -> dict:
         req = state["request"]
@@ -81,7 +128,7 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
         out = await call_structured(llm, prompts.build_jd_questions(
             **_common(state), jd_text=req.jd_text, question_bank=[q.to_wire() for q in req.question_bank],
             count=req.question_count.jd, violations=state.get("violations"),
-            question_setting=_setting(state)), _Questions)
+            question_setting=_setting(state), persona=_persona(state)), _Questions)
         for q in out.questions:
             q.fallback = False  # 대체 질문은 마무리에서만 넣는다
             if q.source not in ("JD", "BANK"):
@@ -95,7 +142,7 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
         out = await call_structured(llm, prompts.build_resume_questions(
             **_common(state), profile=state["profile"], summary=state["summary"].to_wire(),
             count=req.question_count.resume, violations=state.get("violations"),
-            question_setting=_setting(state)), _Questions)
+            question_setting=_setting(state), persona=_persona(state)), _Questions)
         for q in out.questions:
             q.fallback = False
             q.source = "RESUME"
@@ -140,7 +187,7 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
                 more = (await call_structured(llm, prompts.build_more_questions(
                     **_common(state), jd_text=req.jd_text, profile=state["profile"],
                     existing=[q.text for q in questions], count=limit - len(questions),
-                    question_setting=_setting(state)), _Questions)).questions
+                    question_setting=_setting(state), persona=_persona(state)), _Questions)).questions
             except Exception as e:  # noqa: BLE001 - 모자란 채로 돌려주는 것이 실패보다 낫다
                 log.warning("모자란 질문을 더 만들지 못했습니다: %s", type(e).__name__)
                 more = []
@@ -172,6 +219,7 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
                 break
             if usable(text):
                 questions.append(GeneratedQuestion(source="RESUME", category=t.name, text=text, intent=intent, fallback=True))
+        await add_follow_ups(state, questions)
         return {"response": BriefingResponse(summary=BriefingSummary.model_validate(summary_dict),
                                              questions=questions, excluded=state["excluded"], model=llm.model)}
 
