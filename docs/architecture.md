@@ -49,7 +49,7 @@ blind_filter ─▶ summarize ─▶ jd_questions ─▶ resume_questions ─▶
 
 `finalize`는 재생성 뒤에도 남은 금지 항목을 지운다(요약은 문장을 가리고, 질문은 통째로 뺀다). 응답의 `excluded`는 입력에서 걸러진 주제 코드다.
 
-요청의 `applicantType`·`persona`·`predictedFollowUps`는 지금 무시하고, 응답의 `questions[].followUps`·`summary.checkItems`는 아직 주지 않는다([open-questions.md](open-questions.md) 6장).
+요청의 `persona`는 질문을 만드는 프롬프트에 싣고, `predictedFollowUps`가 1 이상이면 질문이 다 정해진 뒤 한 번의 호출로 `questions[].followUps`를 만든다(2026-11-30. `app/graphs/briefing.py`의 `add_follow_ups`). `applicantType`은 지금 무시하고 `summary.checkItems`는 아직 주지 않는다([open-questions.md](open-questions.md) 6장).
 
 ## 4. 면접 중: 방 파이프라인
 
