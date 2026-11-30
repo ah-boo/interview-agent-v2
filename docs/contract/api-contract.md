@@ -1050,7 +1050,7 @@
 - `closed`: 면접일이 지났다(면접일 다음 날부터). `lastInterviewDate`: 지원자 일정 파일의 면접일(없으면 null).
 - `questions[]`: 그 유형에 등록된 면접 종류(사용 여부가 Y이거나 켰다가 끈 것)마다 하나, 순서대로.
 - `status`: `OK`(정상) · `SHORT`(개수 부족) · `FALLBACK`(대체 질문이 섞임) · `FAILED`(실패) · `NONE`(만들기 전) · `RUNNING`(만드는 중).
-- `locked`: 면접일이 오늘이거나 지났다(다시 만들 수 없다). 일정이 없는 지원자는 잠기지 않는다. `kindOff`: 쓰다가 끈 면접 종류(다시 만들 수 없다).
+- `locked`: 면접일이 오늘이거나 지났다(다시 만들 수 없다). 일정이 없는 지원자는 잠기지 않는다. 면접일이 오늘인데 질문이 하나도 없으면(`NONE`, 또는 질문이 0개인 `FAILED`) 잠기지 않는다: `check` 가 되고 바로 만들 수 있다. 질문이 생기면 잠긴다(2026-11-30). `kindOff`: 쓰다가 끈 면접 종류(다시 만들 수 없다).
 - `check`: 확인이 필요하다 = `SHORT` · `FALLBACK` · `FAILED` · `NONE` 이고 잠기지 않았고 `kindOff` 가 아니다.
 - `questionState`: `RUNNING`(만드는 중인 것이 있다) · `CHECK`(확인이 필요한 것이 있다) · `OK`. 쿼리 `questionState=CHECK` 는 확인이 필요한 지원자만 남긴다.
 - `questionSummary`(거르기 전 전체): `{ total, ok, check, running, byStatus: { OK, SHORT, FALLBACK, FAILED, NONE, RUNNING, SKIPPED }, locked, lastBatchAt, nextBatchAt }`.
@@ -1156,7 +1156,7 @@
 | 404 | `SCHEDULE_DAY_NOT_FOUND` | 그 날의 면접 일정(지원자)이 없다 |
 | 409 | `SCHEDULE_LOCKED` | 면접일이 지난 조를 고치거나, 지난 조의 지원자를 옮기려 했다 |
 | 409 | `SCHEDULE_CHANGED` | 조를 고치려는데 화면이 읽은 뒤에 다른 사람이 일정을 먼저 고쳤다(보낸 `version` 이 지금과 다르다). 일정을 다시 읽는다 |
-| 409 | `QUESTION_LOCKED` | 면접일부터는 질문을 다시 만들 수 없다 |
+| 409 | `QUESTION_LOCKED` | 면접일부터는 질문을 다시 만들 수 없다(면접일이 오늘이고 질문이 하나도 없을 때는 만들 수 있다) |
 | 409 | `QUESTION_NO_AGENT` | 쓰지 않는 면접 종류이거나 코드가 `JOB` · `PERSONALITY` 가 아니다 |
 | 409 | `QUESTION_RUNNING` | 이미 만드는 중이다 |
 | 409 | `QUESTION_NOTHING` | 다시 만들 질문이 없다 |
@@ -1252,7 +1252,7 @@
 
 - **다시 가져오기**: 종류마다 줄 전체가 새로 받은 것으로 바뀐다. 면접일이 지난 지원자(마지막 면접일 다음 날부터)의 줄 · 면접 · 첨부파일 추출 결과는 그대로 둔다. 시작했거나 끝난 면접은 일정과 면접위원을 바꾸지 않는다. 가져온 것에 없어진 일정의 면접은 시작 전이면 취소(`CANCELED`)로 둔다.
 - **질문 만들기**: 가져올 때 아직 만든 적이 없는 것을 접수한다(`app.experienced.generate-on-sync`, 기본 true). 정해진 때에 한꺼번에 만드는 자동 생성은 없다(`lastBatchAt` · `nextBatchAt` 은 `null`).
-- **질문 잠금**: 그 면접 종류의 면접일이 오늘이거나 지났거나, 면접을 시작했거나, 지원자의 마지막 면접일이 지났으면 다시 만들 수 없다. 일정이 없는 지원자는 잠기지 않는다.
+- **질문 잠금**: 그 면접 종류의 면접일이 오늘이거나 지났거나, 면접을 시작했거나, 지원자의 마지막 면접일이 지났으면 다시 만들 수 없다. 일정이 없는 지원자는 잠기지 않는다. 면접일이 오늘이고 면접을 시작하지 않았는데 질문이 하나도 없으면 잠기지 않는다(신입과 같다. 가져올 때도 만든다).
 - 지금 질문을 만들 수 있는 면접 종류는 코드가 `JOB` · `PERSONALITY` 인 것뿐이다. 그 밖의 코드는 `FAILED`("맞는 면접 종류가 없습니다")로 보이고, 그 코드의 일정은 면접을 만들지 않는다.
 - **첨부파일 추출**: 가져올 때 모든 파일(면접일이 지난 지원자 빼고)의 추출을 접수하고, 다시 추출한 기록은 비운다. 추출은 요청 스레드 밖에서 돈다(`app.experienced.extract-async`). 뽑힌 글자가 `app.experienced.low-chars`(기본 50)보다 적으면 `LOW` 다.
 
@@ -1262,7 +1262,7 @@
 | 404 | `APPLICANT_NOT_FOUND` | 가져온 지원자가 아니다 |
 | 404 | `ATTACHMENT_NOT_FOUND` | 그 지원자에게 그 순번의 첨부파일이 없다 |
 | 404 | `EXP_REPORT_NOT_FOUND` | 끝난 면접이 아니다 |
-| 409 | `QUESTION_LOCKED` | 면접일부터는 질문을 다시 만들 수 없다 |
+| 409 | `QUESTION_LOCKED` | 면접일부터는 질문을 다시 만들 수 없다(면접일이 오늘이고 질문이 하나도 없을 때는 만들 수 있다) |
 | 409 | `QUESTION_NO_AGENT` | 없거나 쓰지 않는 면접 종류다 |
 | 409 | `QUESTION_RUNNING` | 이미 만드는 중이다 |
 | 409 | `QUESTION_NOTHING` | 다시 만들 질문이 없다 |
