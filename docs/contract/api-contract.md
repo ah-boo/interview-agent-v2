@@ -1055,7 +1055,7 @@
 - `check`: 확인이 필요하다 = `SHORT` · `FALLBACK` · `FAILED` · `NONE` 이고 잠기지 않았고 `kindOff` 가 아니다.
 - `questionState`: `RUNNING`(만드는 중인 것이 있다) · `CHECK`(확인이 필요한 것이 있다) · `OK`. 쿼리 `questionState=CHECK` 는 확인이 필요한 지원자만 남긴다.
 - `questionSummary`(거르기 전 전체): `{ total, ok, check, running, byStatus: { OK, SHORT, FALLBACK, FAILED, NONE, RUNNING, SKIPPED }, locked, lastBatchAt, nextBatchAt }`.
-  `lastBatchAt` · `nextBatchAt` 는 지금 항상 null 이다(정해진 때에 한꺼번에 만드는 자동 생성은 아직 없다). `byStatus.SKIPPED` 는 지금 항상 0 이다.
+  `lastBatchAt` · `nextBatchAt` 는 항상 null 이고 화면이 쓰지 않는다(저녁 자동 생성의 때는 14장의 `GET /admin/night-batch` 가 준다. 2026-11-30). `byStatus.SKIPPED` 는 지금 항상 0 이다.
 
 지원자 한 명 `GET /new-grad/applicants/{applicantNo}`(다시 만들기의 응답도 같은 모양) → `{ applicant, brief, briefInfo, interviews, questionState }`.
 
@@ -1382,8 +1382,9 @@ Agent `/health` 응답에 더한 값(4장):
 
 ```json
 { "enabled": true, "start": "21:00", "end": "06:00", "parallel": 1, "inWindow": false,
-  "pending": 30, "active": 0, "pausedAfterFailure": false,
-  "window": { "from": "2026-11-28T21:00+09:00", "to": "2026-11-29T06:00+09:00", "succeeded": 120, "failed": 3, "running": 0 } }
+  "pending": 30, "active": 0, "pausedAfterFailure": false, "nextStart": "2026-11-29T21:00+09:00",
+  "window": { "from": "2026-11-28T21:00+09:00", "to": "2026-11-29T06:00+09:00", "succeeded": 120, "failed": 3, "running": 0,
+              "lastSucceededAt": "2026-11-29T02:14:08+09:00" } }
 ```
 
 - `enabled` · `start` · `end` · `parallel`: 설정값(`app.briefing.night.*`). 시각은 업무 시간대다. `parallel` 은 동시에 만드는 수(1 또는 2).
@@ -1392,6 +1393,9 @@ Agent `/health` 응답에 더한 값(4장):
 - `active`: 지금 기다리거나 돌고 있는 사전 리포트 작업 수.
 - `pausedAfterFailure`: 방금 끝난 작업이 실패여서 잠깐 쉬는 중이다(`failure-pause-minutes`).
 - `window`: 가장 최근의 시간대. 지금이 시간대 안이면 이번 시간대(`to` 는 지금), 밖이면 방금 끝난 시간대다. `succeeded` · `failed` · `running` 은 그 시간대에 접수된 사전 리포트 작업의 수다. 저녁 자동 생성이 접수한 것만 따로 세지 않으므로, 그 시간에 화면에서 누른 것과 경력의 것도 들어간다.
+- `window.lastSucceededAt`(2026-11-30): 그 시간대에 접수되어 성공한 사전 리포트 작업 가운데 가장 늦게 끝난 시각. 없으면 null.
+- `nextStart`(2026-11-30): 다음 시간대가 시작하는 시각. 지금이 시간대 안이거나 꺼져 있으면 null.
+- 관리자 > 신입 > 지원자 · 질문의 "면접 질문" 카드도 이 API 를 읽어 도는 시간, 지난밤(마지막으로 만든 때와 건수), 다음(시작 시각과 `pending`)을 보여 준다(2026-11-30). 경력 화면은 읽지 않는다.
 - 예약해 둔 "모두 다시 만들기"는 10장의 `GET /new-grad/questions/regenerate-plan` 으로 읽는다.
 
 ---
