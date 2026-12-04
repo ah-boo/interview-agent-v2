@@ -33,6 +33,7 @@ description: DSInterview(면접 지원 서비스) 프로젝트에서 하려는 �
 | --- | --- |
 | API 경로 더하기 | `add-api-endpoint` |
 | 표(엔티티)를 더하거나 바꾸기 | `add-entity-and-migration` |
+| 여러 표를 묶는 목록 · 검색 · 집계 조회 만들기(MyBatis) | `add-query-mapper` |
 | 지원자 정보를 가져오는 곳 더하기 | `add-candidate-source` |
 
 ### AI · 음성 (interview-agent)
