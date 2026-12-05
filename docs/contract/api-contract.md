@@ -1023,7 +1023,12 @@
 | 400 | `BANK_AGENT` | 에이전트를 골라 주세요. (없는 에이전트) |
 | 400 | `BANK_AGENT_OFF` | 면접 AI를 쓰는 에이전트만 고를 수 있습니다. (사용 여부나 면접 AI 사용 여부가 꺼져 있음) |
 | 400 | `BANK_TEXT` | 질문을 적어 주세요. (`text` 가 비어 있음) |
+| 400 | `BANK_FIELD` | 분야를 골라 주세요. (`jobCode` 가 코드 그룹 `QUESTION_BANK_FIELD` 의 쓰는 코드가 아님. 2026-12-06 더함) |
+| 400 | `BANK_CATEGORY` | 분류는 50자까지 적을 수 있습니다. (2026-12-06 더함) |
 
+- **분야(2026-12-06 더함)**: `GET /question-bank/fields` → `{ items: [{ code, name }] }`. 코드 그룹 `QUESTION_BANK_FIELD`(16장)의 쓰는 코드(순서대로)다. 관리자 화면은 분야를 여기서 고른다. 로그인한 사용자 모두 읽는다.
+- `BANK_FIELD` · `BANK_CATEGORY` 는 `agentId` 를 보낼 때만 본다(아래의 예전 방식은 그대로).
+- 질문 은행의 질문에 `jobName`(분야 이름. `QUESTION_BANK_FIELD` 에서 `jobCode` 의 이름, 없으면 `jobCode` 그대로, `jobCode` 가 없으면 `null`)을 더했다.
 - `agentId` 를 **보내지 않으면** 예전 그대로다(보낸 `interviewType` 을 넣고, `text` 가 비면 400 `VALIDATION_FAILED`). 면접에서 쓴 질문을 담는 것(`POST /question-bank/from-question/{questionId}`)도 그대로이고 `agentId` 는 `null` 이다.
 - 에이전트의 `use.bank`(7.2)가 그 에이전트에 달린 질문 수가 된다. 질문이 달린 에이전트는 지우기(`DELETE /agents/{id}`)와 코드 바꾸기(`PATCH /agents/{id}` 의 `code`)가 409 `AGENT_IN_USE` 다. `use.applicants` · `use.interviews` 는 아직 0 이다.
 
@@ -1344,8 +1349,8 @@
 ```json
 { "items": [{ "table": "exp_applicant", "name": "지원자 기본", "rows": 24 }],
   "lastSync": { "importId": "EXI2026120500000002", "at": "2026-12-05T09:00:00+09:00", "by": "김서연",
-                "applicants": 24, "added": 2, "existing": 22, "untyped": 0, "attachments": 4, "interviews": 46, "scheduleAlerts": 0, "kept": 8 },
-  "applicantCount": 24,
+                "applicants": 24, "added": 2, "existing": 22, "skipped": 22, "untyped": 0, "attachments": 4, "interviews": 46, "scheduleAlerts": 0, "kept": 8 },
+  "applicantCount": 24, "untypedCount": 1, "hiddenCount": 0,
   "results": [{ "applicantId": "EX-2026-0023", "name": "류소민", "result": "NEW", "applicantType": "CAREER" },
               { "applicantId": "EX-2026-0001", "name": "김도현", "result": "EXISTS", "applicantType": null }],
   "lastFailure": null,
@@ -1356,15 +1361,18 @@
 - `lastSync` 는 성공한 가장 최근의 불러오기다. 불러온 적이 없으면 `null`.
   - `importId`: 불러오기 기록의 ID(`EXI` + 날짜 8자리 + 번호 8자리). `by`: 불러오기를 누른 관리자의 이름(작업이 불러왔으면 `시스템`, 사용자 표에 없으면 `-`).
   - `applicants`: 이번에 받은 지원자 수(2026-12-05 부터. 앞에는 가져온 뒤의 지원자 수였다. 우리 쪽 지원자 수는 `applicantCount`).
-  - `added`: 새로 받은 지원자 수. `existing`: 우리 쪽에 이미 있어 건너뛴 지원자 수. `untyped`: 새로 받은 지원자 가운데 유형을 정할 수 없는 지원자 수. `attachments`: 새로 받은 지원자의 첨부파일 수. `interviews`: 받은 면접 일정 수.
+  - `added`: 새로 받은 지원자 수. `existing`: 우리 쪽에 이미 있어 건너뛴 지원자 수. `skipped`(2026-12-06 더함): `existing` 과 같은 값의 새 이름(목업이 쓰는 이름. `existing` 은 프런트가 옮긴 뒤 지운다). `untyped`: 새로 받은 지원자 가운데 유형을 정할 수 없는 지원자 수. `attachments`: 새로 받은 지원자의 첨부파일 수. `interviews`: 받은 면접 일정 수.
   - `scheduleAlerts`(2026-12-05 더함): 그 불러오기가 끝났을 때 맞춘 결과가 `MATCHED` 가 아닌 면접 일정 수(아래 `matchStatus`).
   - `kept`: 면접일이 지나 면접 일정을 그대로 두는 지원자 수(지금 기준으로 센다).
+- `untypedCount`(2026-12-06 더함): 지금 목록에 보이는 지원자 가운데 유형이 없는 지원자 수(유형이 없으면 질문을 만들지 않는다. 화면이 알린다). `hiddenCount`(2026-12-06 더함): 아래 "30일 뒤 숨기기"로 목록에서 빠진 지원자 수. `applicantCount` · `items[].rows` 는 숨긴 지원자를 빼고 센다.
+- **30일 뒤 숨기기(2026-12-06. 목업과 같다)**: 유형이 있는 지원자 가운데 마지막 면접일 + 30일이 지난 지원자는 경력의 목록 · 면접 일정 · AI 리포트 · 면접위원 화면 어디에도 나오지 않는다(지원자 한 명 · 면접 하나를 주소로 열어도 404). 줄은 지우지 않고 읽을 때 뺀다. 날 수는 백엔드 설정 `app.experienced.hide-days`(기본 30). 유형이 없는 지원자는 숨기지 않는다(유형이 없음을 확인해야 해서).
 - `results[]`: 그 불러오기에서 받은 지원자마다 한 줄. 새로 받은 지원자(`NEW`)가 먼저, 그다음 건너뛴 지원자(`EXISTS`), 각각 지원자 ID 순. `applicantType` 은 `NEW` 일 때 그때 정한 유형 코드(유형이 없으면 `null`), `EXISTS` 이면 `null`. 불러온 적이 없으면 빈 배열.
 - `lastFailure`: 가장 최근의 불러오기가 실패했으면 `{ importId, at, by, reason }`, 아니면 `null`. 실패한 불러오기는 아무것도 바꾸지 않는다(모두 되돌린다).
 - `running`: 지금 불러오는 중인가.
 
 지원자 목록 `GET /experienced/applicants` → `{ items, page, size, total, questionSummary, attachmentSummary, checkCount }`.
 
+- `applicantType=NONE`(2026-12-06 더함): 유형이 없는 지원자만. 그 밖의 값은 그 유형의 지원자만(앞과 같다).
 - `items[]`: `{ closed, lastInterviewDate, applicantId, name, applicantType(서버가 정한 유형 코드. 유형이 없으면 빈 글), applyDeptCode, applyDeptName, finalEducation{ level, majorName, integratedPhd } | null, mainCareer{ companyName, jobDuty, employed } | null, counts{ education, work, research, certificate, activity, attachment }, attachments, questions[], questionState }`
 - `closed`: 마지막 면접일이 지났는가(다음 날부터). 일정이 없으면 `false`.
 - `questions[]` · `questionState` · `questionSummary` 는 10.2 와 같은 모양이다(2026-12-05 부터 경력도 `RETRY` 상태와 `attempts` · `maxAttempts` · `nextRetryAt` · `showingPrevious` 를 쓴다. `needsRegeneration` 은 늘 `false`, `regenerationCause` 는 늘 `null` 이다: 경력은 "다시 만들 것" 표시를 두지 않고 다시 추출이 끝나면 바로 다시 만든다).
