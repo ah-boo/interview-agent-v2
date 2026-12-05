@@ -1043,6 +1043,12 @@
 
 ---
 
+### 9.7 꼬리 질문을 채택한 방법 `method` (2.7 방)
+
+- `POST /follow-ups/{id}/use` 에 본문(선택)을 **더했다**: `{ "method": "CLICK" | "SPOKEN" }`(2026-12-05). `CLICK` 은 면접위원이 눌러서(숫자 키 포함), `SPOKEN` 은 말로 물어 저절로(`followup.matched` 를 받은 프런트가 올릴 때) 채택한 것이다.
+- 본문이나 `method` 가 없으면 `CLICK` 으로 본다(앞의 프런트가 그대로 돈다). 다른 값이면 `400 VALIDATION_FAILED`.
+- 응답은 그대로다(Question). 백엔드는 경력 면접이면 채택 기록(`experienced_follow_up_adoption.adoption_method`)에 그 값을 남긴다. 같은 사람이 같은 후보를 다시 채택하면 처음의 값을 그대로 둔다.
+
 ## 10. 관리자 신입 (제안. 새 목업 v2 기준, 세 레포 합의 전)
 
 관리자 > 신입 화면의 API 다. 새 목업(v2)의 가짜 서버가 쓰던 경로와 응답 모양을 그대로 옮겼다. 원본 API 명세(`docs/03-api-contract.md`)에는 아직 없다.
@@ -1467,6 +1473,8 @@
 | GET | `/me/new-grad/seasons/{seasonId}/groups/{type}/{code}/applicants/{applicantNo}` | 그 조의 지원자 한 명의 사전 리포트와 그 조의 면접 종류의 질문 |
 | POST | `/me/new-grad/seasons/{seasonId}/groups/{type}/{code}/applicants/{applicantNo}/questions/regenerate` | 그 지원자 · 그 조의 면접 종류의 질문을 나만 다시 만든다 |
 | POST | `/me/new-grad/seasons/{seasonId}/groups/{type}/{code}/applicants/{applicantNo}/questions/reset` | 다시 만든 것을 버리고 처음 질문으로 |
+| GET | `/me/new-grad/seasons/{seasonId}/groups/{type}/{code}/asked` | 그 조에서 내가 해 둔 "물었음" 표시(2026-12-05 더함) |
+| PUT | `/me/new-grad/seasons/{seasonId}/groups/{type}/{code}/applicants/{applicantNo}/asked` | 표시 하나를 켜고 끈다(2026-12-05 더함) → 그 조의 내 표시 |
 
 - **조는 시즌 · 면접 종류 · 조 코드로 가린다(2026-12-05)**: `{type}` 은 면접 종류 코드(`PERSONALITY` · `JOB`)다. 같은 조 코드라도 인성 A1 과 직무 A1 은 다른 조이고, 시즌이 다르면 다른 조다.
   - 면접위원은 **진행 중(`OPEN`)인 시즌의 조만** 본다. 준비 중 · 마감 · 지운 시즌이면 404 `SEASON_NOT_OPEN`. 목록에도 진행 중인 시즌의 조만 온다.
@@ -1476,7 +1484,7 @@
   - `applicant`: 조의 지원자 한 줄 + `{ applicantType, finalEducation }`. 지원자 정보(기본사항)가 올라오지 않았으면 유형은 `OPEN`, `brief` 는 `null` 이다.
   - `brief`: 관리자 신입(10장)의 사전 리포트와 같다.
   - `interviews[]`: **그 조의 면접 종류 하나**(인성 조에서는 인성 면접, 직무 조에서는 직무 면접. 그 유형에 그 면접 종류가 없으면 빈 배열) `{ interviewType, interviewTypeName, agent, questions[], regen, note, defaultPersona }`.
-    - `questions[]`: `{ id, order, text, followUps[], typeName, priority, basis[], fallback }`. 다시 만들지 않았으면 관리자 화면(10장)의 생성 결과와 같은 것이다.
+    - `questions[]`: `{ id, order, text, followUps[], typeName, priority, basis[], fallback, regenerated }`. `regenerated`(2026-12-05 더함)는 고른 질문만 다시 만든 묶음에서 새로 만든 질문이면 `true`(그대로 둔 질문과 그 밖의 묶음은 `false`). 다시 만들지 않았으면 관리자 화면(10장)의 생성 결과와 같은 것이다.
       id 는 어느 쪽이든 글자다(`NGI` + 날짜 8자리 + 번호 8자리. 2026-12-05. 앞에는 처음 질문이 숫자, 다시 만든 질문이 `{에이전트 id}-r{회차}-{순서}` 였다).
     - `regen`: 내가 다시 만든 기록 `{ personaId, personaName, personaTone, reasons[], note, at, round }`. 없으면 `null`. `reasons` · `note` 는 2026-12-05 부터 저장하지 않아 늘 `[]` · `""` 이다(요청에서는 받기만 한다). `round` 는 내가 다시 만든 횟수.
     - `note`: 질문이 없을 때의 까닭(만들기 전 · 만드는 중 · 실패). 있으면 빈 글.
@@ -1486,8 +1494,20 @@
   - `reasons`: `NOT_FIT` · `TOO_GENERAL` · `ALREADY_KNOWN` · `GO_DEEPER` · `TONE`. 모르는 값은 버린다. `note` 는 200자까지.
   - 질문 수는 그 에이전트의 최대 질문 수, 예상 꼬리 질문 수는 그 에이전트의 설정을 따른다.
   - 관리자 화면에서 아직 만들지 않은 지원자도 내 질문은 만들 수 있다(처음 질문은 여전히 "만들기 전"이다).
+  - **고른 질문만 다시 만들기(2026-12-05 더함)**: 요청에 `questionIds: ["질문 id", …]` 를 주면 지금 내게 보이는 질문 가운데 그 질문(과 그 질문의 예상 꼬리 질문)만 새로 만들고 나머지는 그대로 둔다. 없거나 비어 있으면 앞과 같이 모두 다시 만든다.
+    - 페르소나는 지금 내 질문에 적용된 것을 그대로 쓴다(내가 다시 만든 적이 없으면 페르소나 없이). 이때 요청의 `personaId` 는 보지 않는다.
+    - 지금 내게 보이는 질문의 id 가 아닌 것이 하나라도 있으면 409 `QUESTION_CHANGED`(화면은 지원자를 새로 읽는다). **예상 꼬리 질문만 고르는 것은 아직 받지 않는다**(Agent 에 그 요청이 없다. 꼬리 질문의 열쇠를 보내면 같은 409).
+    - 질문의 순서와 수는 그대로다. 새 질문은 Agent 가 새로 만든 묶음에서 가져온다(같은 질문 유형의 것을 먼저, 없으면 남은 것. 4.1 은 그대로다). 가져올 것이 하나도 없으면 502 `REGEN_FAILED`.
+    - 그대로 둔 질문에 한 내 물었음 표시는 남고, 새로 만든 질문의 표시는 지운다. `regen.round` 는 1 오른다.
 - 처음 질문으로 요청: `{ interviewType }`(보내지 않으면 그 조의 면접 종류).
 - 내가 다시 만든 질문은 시즌 · 지원자 · 면접 종류 · 나(사번)마다 하나다(`new_grad_question_set` 의 면접위원 묶음). 조를 옮겨도 따라간다.
+- **물었음 표시(2026-12-05 더함. 새 DB 구상 `new-grad-generation-db.md` 3.5절의 `new_grad_question_asked_mark`)**: 면접위원마다 따로다(같은 조의 다른 면접위원 · 관리자에게 보이지 않는다). 앞에는 화면이 브라우저에만 두었다.
+  - 응답(읽기 · 바꾸기 모두): `{ items: { "접수번호": ["질문 id", "질문 id#꼬리 순번", …] } }`. 지금 내게 보이는 질문(12.1 의 `questions[]`)에 한 표시만 온다. 예상 꼬리 질문은 `질문 id#순번`(순번은 그 질문의 `followUps[]` 에서 0부터). 표시가 없는 지원자는 빠진다.
+  - 바꾸기 요청: `{ interviewType, questionId, followUp, asked }`. `followUp` 은 예상 꼬리 질문이면 0부터의 순번, 질문이면 `null`(또는 없음). `asked` 는 켜면 `true`, 끄면 `false`. `interviewType` 은 보내지 않으면 그 조의 면접 종류로 본다(다르면 400 `INTERVIEW_TYPE_INVALID`).
+  - 꼬리 질문을 켜면 위 질문도 함께 켜고, 질문을 끄면 그 꼬리 질문의 표시도 함께 끈다.
+  - 지금 내게 보이는 질문이 아니거나(그 사이 다시 만들었다) 없는 꼬리 순번이면 409 `QUESTION_CHANGED`. 화면은 지원자와 표시를 새로 읽는다.
+  - 질문을 다시 만들거나 처음 질문으로 돌아가면 그 지원자의 그때 보이던 질문에 한 내 표시를 지운다.
+  - 면접일이 지난 조에서도 표시는 읽고 바꿀 수 있다(질문을 바꾸는 것만 막는다).
 
 ### 12.2 경력: 내 면접
 
@@ -1533,6 +1553,7 @@
 | 404 | `GROUP_APPLICANT_NOT_FOUND` | 그 조의 지원자가 아니다 |
 | 404 | `MY_INTERVIEW_NOT_FOUND` | 내가 면접위원인 면접이 아니다 |
 | 409 | `GROUP_CLOSED` | 면접일이 지난 조에서는 질문을 바꿀 수 없다 |
+| 409 | `QUESTION_CHANGED` | (신입) 물었음 표시를 하려는 질문 · 다시 만들려고 고른 질문이 지금 내게 보이는 질문이 아니다 |
 | 409 | `REGEN_LOCKED` | (경력) 면접이 시작된 뒤에는 질문을 바꿀 수 없다 |
 | 409 | `EVAL_NOT_DONE` | (경력) 면접이 끝난 뒤에 평가를 적을 수 있다 |
 | 409 | `REGEN_NO_AGENT` | 면접 종류가 없거나 꺼져 있다. 신입은 코드가 `JOB` · `PERSONALITY` 가 아니거나 지원자 정보(기본사항)가 없을 때도 |
