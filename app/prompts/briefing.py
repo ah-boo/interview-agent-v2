@@ -11,11 +11,11 @@ from app.prompts.common import FAIRNESS, JSON_ONLY, build_messages, feedback_blo
 SUMMARY_TASK = "briefing.summary"
 SUMMARY_VERSION = "v1"
 JD_TASK = "briefing.jd_questions"
-JD_VERSION = "v3"
+JD_VERSION = "v4"  # v4: 질문 유형의 대상 조건이 글 한 덩이(target · rule · unsure)
 RESUME_TASK = "briefing.resume_questions"
-RESUME_VERSION = "v3"
+RESUME_VERSION = "v4"
 MORE_TASK = "briefing.more_questions"
-MORE_VERSION = "v2"
+MORE_VERSION = "v3"
 FOLLOW_UPS_TASK = "briefing.follow_ups"
 FOLLOW_UPS_VERSION = "v1"
 
@@ -65,7 +65,8 @@ _TYPES_RULE = """
 - <question_types>는 관리자가 정한 질문 유형이다. 앞에 있는 유형일수록 먼저 채운다. 질문 수가 모자라면 뒤 유형은 건너뛴다.
 - 질문마다 어느 유형의 질문인지 정하고 category에 그 유형의 name을 글자 그대로 적는다. 유형에 맞지 않는 질문은 만들지 않는다.
 - 유형의 criteria(질문 생성 기준)를 따르고 examples(질문 예시)의 결을 참고한다. 예시를 그대로 베끼지 않는다.
-- 유형에 conditions(대상 조건)가 있으면 지원자 자료가 그 조건에 맞을 때만 그 유형의 질문을 만든다(conditionMode가 AND면 모두, OR면 하나라도).
+- 유형의 target이 RULE이면 지원자 자료가 rule(대상 조건)에 해당할 때만 그 유형의 질문을 만든다. rule의 「지원자 정보.항목」은 지원자 자료의 항목을 가리킨다.
+  해당하는지 판단하기 어려우면 unsure를 따른다: SKIP이면 만들지 않고 ASK면 만든다. target이 ALL이면 모든 지원자에게 만든다.
 - 유형의 ban에 해당하는 질문은 만들지 않는다.
 """
 _BAN_RULE = """

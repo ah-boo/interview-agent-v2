@@ -286,6 +286,22 @@ def _followup_test(tags: dict[str, str]) -> str:
     return _json({"items": items[:count]})
 
 
+# ---------- 대상 조건 테스트 ----------
+@responder("question_type.rule_test")
+def _rule_test(tags: dict[str, str]) -> str:
+    """지원자마다 키와 조건 글의 길이로 결과를 정한다(같은 입력에 같은 출력). 근거에는 첫 값을 붙인다."""
+    salt = len(tags.get("rule", ""))
+    items = []
+    for a in _load(tags, "applicants", []):
+        key = str(a.get("key", ""))
+        first = next((v for v in a.get("data") or [] if v.get("values")), None)
+        hit = (sum(ord(ch) for ch in key) * 7 + salt) % 5 < 2
+        shown = f" · {first.get('field', '')} {str(first['values'][0])[:24]}" if first else ""
+        items.append({"key": key, "result": "HIT" if hit else "MISS",
+                      "reason": ("조건에 맞는 내용이 확인됨" if hit else "조건에 맞는 내용이 없음") + shown})
+    return _json({"items": items})
+
+
 # ---------- 평가 ----------
 @responder("evaluation")
 def _evaluation(tags: dict[str, str]) -> str:

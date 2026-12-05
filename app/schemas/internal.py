@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field, field_validator
 
@@ -54,20 +54,15 @@ class QuestionCount(CamelModel):
     resume: int = Field(default=6, ge=0, le=20)
 
 
-class QuestionTypeCondition(CamelModel):
-    source: str = ""  # 지원자 정보의 키
-    fields: list[str] = Field(default_factory=list)  # 그 정보의 항목 키
-    condition: str = ""  # 조건 글
-
-
 class QuestionTypeSetting(CamelModel):
     """에이전트 관리에서 정한 질문 유형 하나. 백엔드가 사용 중인 것만 우선순위 순으로 보낸다."""
 
     name: str
     description: str = ""
     criteria: str = ""  # 질문 생성 기준
-    condition_mode: str = "AND"  # 대상 조건을 잇는 방식: AND | OR
-    conditions: list[QuestionTypeCondition] = Field(default_factory=list)
+    target: str = "ALL"  # RULE(대상 조건에 해당하는 지원자) | ALL(모든 지원자)
+    rule: str = ""  # 「지원자 정보.항목」을 넣은 대상 조건 글. ALL 이면 ""
+    unsure: str = "SKIP"  # 해당하는지 판단하기 어려울 때: SKIP(질문을 만들지 않음) | ASK(만듦)
     examples: str = ""  # 질문 예시
     fallback: str = ""  # 대체 질문(이 유형의 질문을 만들지 못했을 때 넣는다)
     ban: str = ""  # 이 유형의 금지 질문
@@ -276,6 +271,41 @@ class FollowUpTestRequest(CamelModel):
 
 class FollowUpTestResponse(CamelModel):
     items: list[str] = Field(default_factory=list)  # 꼬리 질문 문장. 많아야 count 개
+
+
+# ---------- question-types/rule-test (에이전트 관리 > 질문 유형의 대상 조건 "테스트") ----------
+class RuleTestValue(CamelModel):
+    source: str = Field(default="", max_length=100)  # 지원자 정보의 이름(예: 학력사항)
+    field: str = Field(default="", max_length=100)  # 항목의 이름(예: 환산학점)
+    values: list[str] = Field(default_factory=list, max_length=50)  # 그 항목의 값. 여러 줄이면 여럿
+
+
+class RuleTestApplicant(CamelModel):
+    key: str = Field(min_length=1, max_length=20)  # 백엔드가 붙인 임시 키. 이름·번호가 아니다
+    data: list[RuleTestValue] = Field(default_factory=list, max_length=200)
+
+
+class RuleTestRequest(CamelModel):
+    rule: str = Field(min_length=1, max_length=1000)  # 저장하기 전의 대상 조건 글
+    track: Track
+    applicants: list[RuleTestApplicant] = Field(min_length=1, max_length=30)
+
+    @field_validator("rule")
+    @classmethod
+    def _rule_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("대상 조건이 비어 있습니다.")
+        return value
+
+
+class RuleTestItem(CamelModel):
+    key: str
+    result: Literal["HIT", "MISS", "UNKNOWN"]  # 해당 | 해당 없음 | 판단 불가
+    reason: str = ""  # 판단의 근거 한 줄
+
+
+class RuleTestResponse(CamelModel):
+    items: list[RuleTestItem] = Field(default_factory=list)  # 요청의 지원자마다 하나, 같은 순서
 
 
 class HealthModel(CamelModel):

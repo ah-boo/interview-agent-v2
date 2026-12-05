@@ -10,6 +10,7 @@ from app.graphs.evaluation import build_evaluation_graph
 from app.graphs.followup import FollowUpCandidate, build_followup_graph, build_followup_test_graph
 from app.graphs.refine import build_refine_graph
 from app.graphs.report import build_report_graph
+from app.graphs.rule_test import build_rule_test_graph
 from app.providers.registry import ProviderSet
 from app.schemas.internal import (
     BriefingRequest,
@@ -20,6 +21,8 @@ from app.schemas.internal import (
     FollowUpTestResponse,
     ReportRequest,
     ReportResponse,
+    RuleTestRequest,
+    RuleTestResponse,
 )
 
 
@@ -34,6 +37,8 @@ class GraphRunner:
         self._followup = build_followup_graph(providers.llm_fast, blind, dedupe_threshold)
         # 테스트는 실시간 꼬리 질문과 같은 모델(llm.fast)로 만들어야 면접 중의 결과와 가깝다
         self._followup_test = build_followup_test_graph(providers.llm_fast, blind, dedupe_threshold)
+        # 대상 조건은 사전 리포트의 질문을 만들 때 쓰이므로 같은 모델(llm.quality)로 판단해 본다
+        self._rule_test = build_rule_test_graph(providers.llm_quality, blind)
 
     async def briefing(self, request: BriefingRequest) -> BriefingResponse:
         return (await self._briefing.ainvoke({"request": request}))["response"]
@@ -64,3 +69,10 @@ class GraphRunner:
             "answer": request.answer, "guideline": request.prompt, "ban": request.ban, "count": request.count,
             "track": request.track, "interview_type_name": request.interview_type_name})
         return FollowUpTestResponse(items=[item.text for item in out["items"]])
+
+    async def rule_test(self, request: RuleTestRequest) -> RuleTestResponse:
+        """저장하기 전의 대상 조건 글에 지원자가 해당하는지 판단한다. 아무것도 남기지 않는다."""
+        out = await self._rule_test.ainvoke({
+            "rule": request.rule, "track": request.track,
+            "applicants": [a.to_wire() for a in request.applicants]})
+        return RuleTestResponse(items=out["items"])
