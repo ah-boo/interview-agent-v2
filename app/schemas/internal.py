@@ -84,10 +84,11 @@ class PersonaSetting(CamelModel):
     """이 면접에 적용할 페르소나(API 명세 4.1의 persona). 질문과 예상 꼬리질문의 표현에 반영한다."""
 
     name: str = ""
-    description: str = ""
-    question_type: str = ""  # 질문을 묻는 방식
-    follow_up_type: str = ""  # 꼬리질문을 묻는 방식
-    guard: str = ""  # 지켜야 할 선
+    description: str = ""  # 면접위원이 고를 때 보는 한 줄 설명
+    interview_style: str = ""  # 면접 스타일: 질문을 어떻게 묻는지에 대한 지시문
+    question_length: str = ""  # SHORT · MEDIUM · LONG
+    follow_up_guide: str = ""  # 꼬리 질문 가이드(경우별 여러 줄)
+    guard: str = ""  # 이 페르소나만의 지침(지켜야 할 선)
 
 
 class BriefingRequest(CamelModel):

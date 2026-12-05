@@ -180,8 +180,8 @@ async def test_briefing_without_question_setting_is_unchanged(blind):
     assert all(q.follow_ups == [] for q in out.questions) and out.to_wire()["questions"][0]["followUps"] == []
 
 
-_PERSONA = {"name": "경험 행동형", "description": "실제 행동을 묻는다", "questionType": "행동 사례 질문",
-            "followUpType": "빠진 단계 보완", "guard": "압박하지 않는다"}
+_PERSONA = {"name": "행동 탐색형", "description": "실제 사례를 끝까지 묻는다", "interviewStyle": "행동 사례 질문으로 묻는다",
+            "questionLength": "LONG", "followUpGuide": "빠진 단계를 다시 묻는다", "guard": "압박하지 않는다"}
 
 
 async def test_briefing_puts_persona_in_question_prompts(blind):
@@ -191,7 +191,8 @@ async def test_briefing_puts_persona_in_question_prompts(blind):
     assert "persona" not in llm.chat.seen[0][1].content  # 요약에는 싣지 않는다
     for seen in llm.chat.seen[1:3]:  # JD 질문, 이력서 질문
         assert "추가 규칙(페르소나)" in seen[0].content and "<persona>" in seen[1].content and "행동 사례 질문" in seen[1].content
-    assert all(q.text.startswith("[경험 행동형] ") for q in out.questions)  # 가짜 모델은 이름을 앞에 붙여 반영된 것을 보여 준다
+        assert "LONG" in seen[1].content and "questionLength" in seen[0].content
+    assert all(q.text.startswith("[행동 탐색형] ") for q in out.questions)  # 가짜 모델은 이름을 앞에 붙여 반영된 것을 보여 준다
 
 
 async def test_briefing_adds_predicted_follow_ups_to_every_question(blind):
@@ -199,8 +200,8 @@ async def test_briefing_adds_predicted_follow_ups_to_every_question(blind):
     llm = ScriptedLLM([])
     out = (await build_briefing_graph(llm, blind).ainvoke({"request": req}))["response"]
     system, user = llm.chat.seen[-1][0].content, llm.chat.seen[-1][1].content
-    assert "<task>briefing.follow_ups</task>" in system and "followUpType" in system
-    assert "<count>\n2\n</count>" in user and "<questions>" in user and "빠진 단계 보완" in user
+    assert "<task>briefing.follow_ups</task>" in system and "followUpGuide" in system
+    assert "<count>\n2\n</count>" in user and "<questions>" in user and "빠진 단계를 다시 묻는다" in user
     assert len(out.questions) == 3 and all(len(q.follow_ups) == 2 and len(set(q.follow_ups)) == 2 for q in out.questions)
     assert blind.check_obj([f for q in out.questions for f in q.follow_ups]) == []
     assert len(out.to_wire()["questions"][0]["followUps"]) == 2  # 응답의 이름은 followUps

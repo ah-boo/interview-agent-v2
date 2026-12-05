@@ -153,7 +153,7 @@
 | POST | `/candidates/{id}/interviews` | `{ "type", "mode", "scheduledAt", "durationMinutes" }` 면접 등록(1인당 여러 건) (ADMIN) |
 | GET | `/interviews/{id}` | 상세 |
 | PATCH | `/interviews/{id}` | 일정·상태 수정 |
-| PUT | `/interviews/{id}/persona` | `{ "personaId": 3 }` 이 면접의 페르소나를 고른다(2.12). 배정된 면접관 또는 ADMIN. 적용되는 페르소나가 실제로 바뀌고 사전 리포트가 이미 있으면 새 페르소나로 준비된 질문을 다시 만드는 작업을 시작한다(2.6의 `target: QUESTIONS`와 같다. 요약은 그대로 둔다. 그동안 `briefingStatus`는 `PENDING` 또는 `RUNNING`. 이미 돌고 있는 브리핑 작업이 있으면 그 작업이 끝난 뒤 페르소나가 달라졌을 때 한 번 더 만든다). `personaId`가 없으면 `400 VALIDATION_FAILED`, 방이 `LIVE`·`ENDED`면 `409 PERSONA_LOCKED`, 없는 id면 `404 PERSONA_NOT_FOUND`, 쓰지 않는 페르소나면 `400 PERSONA_NOT_AVAILABLE`. 응답은 Interview |
+| PUT | `/interviews/{id}/persona` | `{ "personaId": "PSN2026120400000002" }` 이 면접의 페르소나를 고른다(2.12). 배정된 면접관 또는 ADMIN. 적용되는 페르소나가 실제로 바뀌고 사전 리포트가 이미 있으면 새 페르소나로 준비된 질문을 다시 만드는 작업을 시작한다(2.6의 `target: QUESTIONS`와 같다. 요약은 그대로 둔다. 그동안 `briefingStatus`는 `PENDING` 또는 `RUNNING`. 이미 돌고 있는 브리핑 작업이 있으면 그 작업이 끝난 뒤 페르소나가 달라졌을 때 한 번 더 만든다). `personaId`가 없으면 `400 VALIDATION_FAILED`, 방이 `LIVE`·`ENDED`면 `409 PERSONA_LOCKED`, 없는 id면 `404 PERSONA_NOT_FOUND`, 쓰지 않는 페르소나면 `400 PERSONA_NOT_AVAILABLE`. 응답은 Interview |
 
 ```json
 // Interview
@@ -164,11 +164,11 @@
   "roomId": 9001, "roomStatus": "CREATED",
   "briefingStatus": "SUCCEEDED", "reportStatus": null, "reportBasis": null,
   "liveEnabled": false,
-  "persona": { "id": 3, "name": "경험 행동형", "tone": "ok", "questionType": "행동 사례 질문", "followUpType": "빠진 단계 보완" } }
+  "persona": { "id": 3, "name": "행동 탐색형", "tone": "GREEN" } }
 ```
 
 - `liveEnabled`: 이 면접에서 실시간 기능(녹음, 전사, 꼬리질문 제안, 면접 뒤 보고서)을 쓰는가. 트랙으로 정한다: 신입은 기본이 `false`(2026-11-18 회의. 백엔드 설정 `app.live.new-grad-enabled`), 경력은 기본이 `true`(`app.live.experienced-enabled`). 면접 방식(대면·화상)이나 면접 한 건 단위로는 나누지 않는다. `false`인 면접은 방을 열고 시작·종료할 수 있지만 입장권을 주지 않고(2.7), 종료해도 AI 평가와 보고서를 만들지 않는다.
-- `persona`: 이 면접에 적용되는 페르소나의 요약. 고른 것이 없으면 기본 선택(2.12). 쓰는 페르소나가 하나도 없으면 null이다(마지막 하나는 끄거나 지울 수 없어 보통은 생기지 않는다).
+- `persona`: 이 면접에 적용되는 페르소나의 요약 `{ id, name, tone }`. 고른 것이 없으면 기본 선택(2.12). 쓰는 페르소나가 하나도 없으면 null이다.
 
 ### 2.6 사전 리포트(브리핑)와 질문
 
@@ -405,30 +405,41 @@
 
 ### 2.12 면접 페르소나
 
-면접관이 면접 전에 고르는 진행 방식이다. 페르소나는 준비된 질문과 꼬리질문의 표현만 바꾼다. 평가 항목과 금지 질문 검사는 모든 페르소나에서 같다.
+면접위원이 질문을 다시 만들 때 고르는, **이미 만든 질문을 어떻게 물을지 바꾸는 규칙**이다. 질문을 만드는 기준(질문 유형)은 바꾸지 않는다. 말투는 모든 페르소나가 정중한 존댓말로 같고, 리포트 항목과 금지 질문 검사도 모든 페르소나에서 같다. 관리자가 페르소나 메뉴에서 만들고 고친다(2026-12-04 새 목업에 맞춰 칸을 바꿈).
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| GET | `/personas` | 전체 목록(쓰지 않는 것 포함), 만든 순서 |
-| POST | `/admin/personas` | `{ "name", "description"?, "questionType"?, "followUpType"?, "fit"?, "guard"?, "tone"? }` 새 페르소나. 이름만 필수다. `enabled: true`, `recommended: false`, `custom: true`로 만든다 (ADMIN) |
-| PATCH | `/admin/personas/{id}` | `{ "name"?, "description"?, "questionType"?, "followUpType"?, "fit"?, "guard"?, "tone"?, "recommended"?, "enabled"? }` 보낸 것만 바꾼다 (ADMIN) |
-| DELETE | `/admin/personas/{id}` | 직접 만든 것(`custom: true`)만 지울 수 있다 (ADMIN) |
-| PUT | `/interviews/{id}/persona` | 면접에 페르소나 고르기(2.5) |
+| GET | `/personas` | 전체 목록(쓰지 않는 것 포함. 지운 것은 빠진다), 만든 순서 |
+| GET | `/admin/personas/badge-colors` | `{ "items": [{ "code", "name", "light", "dark" }], "next" }` 고를 수 있는 배지 색(코드 관리의 "배지 색"에서 사용 중인 것, 순서대로)과 새로 만들 때 미리 골라 둘 색. `light` · `dark` 는 밝은 화면 · 어두운 화면의 색(RGB "20 40 160") (ADMIN) |
+| POST | `/admin/personas` | `{ "name", "description", "tone", "interviewStyle", "questionLength"?, "followUpGuide"?, "guard"?, "enabled"? }` 새 페르소나. 목록 맨 아래에 들어간다 (ADMIN) |
+| PATCH | `/admin/personas/{id}` | `{ "enabled" }` 만 보내면 사용만 바꾼다. `name` 을 보내면 글 칸과 `tone` 을 모두 바꾼다(POST 와 같은 검사. `tone` 을 빼면 지금 색) (ADMIN) |
+| DELETE | `/admin/personas/{id}` | 지운다(목록에서 사라지고 고를 수 없다. 같은 이름을 다시 쓸 수 있다). 면접위원이 이 페르소나로 다시 만든 질문이 있으면 지우지 못한다 (ADMIN) |
+| PUT | `/interviews/{id}/persona` | 면접에 페르소나 고르기(2.5). 질문 다시 만들기 작업 때 없앨 예정 |
 
 ```json
 // Persona
-{ "id": 3, "name": "경험 행동형", "description": "상황, 과제, 행동, 결과 순서로 실제 사례를 끌어냅니다.",
-  "questionType": "행동 사례 질문", "followUpType": "빠진 단계 보완",
-  "fit": "본인 역할과 실행의 구체성을 확인할 때", "guard": "가정이 아니라 실제로 있었던 일만 묻습니다.",
-  "tone": "ok", "recommended": true, "enabled": true, "custom": false }
+{ "id": "PSN2026120400000002", "name": "행동 탐색형", "tone": "GREEN",
+  "description": "\"~했던 경험을 말해 주세요\"로 실제 사례를 끝까지 파고듭니다.",
+  "interviewStyle": "질문 주제를 실제로 있었던 사례로 바꿔 묻고, 상황 · 과제 · 행동 · 결과 중 빠진 단계를 다시 묻는다.",
+  "questionLength": "LONG",
+  "followUpGuide": "답변이 모호하면 …
+성과가 과해 보이면 …
+답변이 충분하면 …",
+  "guard": "가정이 아니라 실제로 있었던 일만 묻는다.",
+  "enabled": true }
 ```
 
-- `tone`은 화면의 표시 색 이름이다: `brand`, `ok`, `warn`, `bad`, `neutral`(기본).
-- `recommended: true`로 바꾸면 `enabled`도 `true`가 되고, `enabled: false`로 바꾸면 `recommended`도 `false`가 된다.
-- 기본 선택: 추천이면서 쓰는 페르소나 가운데 만든 순서가 가장 앞선 것. 추천이 없으면 쓰는 것 가운데 가장 앞선 것.
-- 면접에 고른 페르소나가 나중에 꺼지거나 지워지면 그 면접은 기본 선택을 따른다. 방이 `LIVE`·`ENDED`인 면접은 고른 것이 꺼졌어도 그대로 보여 준다(지워졌으면 기본 선택). 고른 것이 없는 면접은 방 상태와 상관없이 그때의 기본 선택을 보여 준다.
-- 기본 페르소나 다섯 가지(기술 심층형, 압박 검증형, 경험 행동형, 표준 구조화형, 편안한 대화형)는 표가 비어 있을 때 백엔드가 넣는다.
-- 오류: `PERSONA_NOT_FOUND`(404), `PERSONA_NAME_REQUIRED`(400), `PERSONA_NAME_TAKEN`(409), `PERSONA_LAST_ONE`(409, 쓰는 페르소나가 하나뿐일 때 끄거나 지우려 함), `PERSONA_BUILT_IN`(409, 기본 페르소나를 지우려 함), `VALIDATION_FAILED`(400, 모르는 `tone`, `recommended: true`와 `enabled: false`를 함께 보냄). 면접에 고를 때의 오류(`PERSONA_LOCKED`, `PERSONA_NOT_AVAILABLE`)는 2.5.
+- `id`: 페르소나 ID. 숫자가 아니라 글자다(2026-12-05): `PSN` + 만든 날짜 8자리(YYYYMMDD) + 번호 8자리, 19자. 서버가 붙이고 바꾸지 못한다. 페르소나를 가리키는 값(`personaId`, 페르소나 요약의 `id`)도 모두 이 글자다(2.5 · 7장 · 12장). 뜻을 읽거나 셈하지 않고 그대로 주고받는다.
+- 필수: `name`(20자까지), `description`(120자까지), `tone`, `interviewStyle`. `followUpGuide` · `guard` 는 비워도 된다. `enabled` 는 `false` 를 보내지 않으면 `true`.
+- `interviewStyle`: 면접 스타일. AI 에게 그대로 주는 지시문이다("~를 묻고, ~하면 ~를 다시 묻는다").
+- `questionLength`: 질문 길이 `SHORT`(짧게) · `MEDIUM`(보통) · `LONG`(자세히). 그 밖의 값이나 없으면 `MEDIUM`.
+- `followUpGuide`: 꼬리 질문 가이드(경우별 여러 줄). `guard`: 이 페르소나만의 지침.
+- `tone`: 이름 배지의 색 코드. `NAVY` 남색 · `GREEN` 초록 · `GRAY` 회색 · `TEAL` 청록 · `SKY` 하늘 · `VIOLET` 보라 · `PLUM` 자주 · `OLIVE` 올리브 · `BROWN` 갈색 · `SLATE` 청회색. 관리자가 고르고, 같은 색을 여러 페르소나가 써도 된다. 이 열 가지는 처음 값이고, 고를 수 있는 색은 코드 관리(16장)의 "배지 색"(`BADGE_COLOR`) 그룹에서 사용 중인 코드다(2026-12-04). 관리자가 그 그룹에 코드를 더하면 색이 늘고, 사용을 끄면 새로 고를 수 없다(이미 그 색인 페르소나는 그대로 보인다). 화면은 색 값을 `GET /code-groups/BADGE_COLOR/codes` 의 추가 내용 1 · 2 에서 읽어 그린다. `badge-colors` 의 `next` 는 고를 수 있는 색 가운데 지금 페르소나 수 번째 색이다(끝나면 처음부터. 고를 수 있는 색이 없으면 `null`).
+- 어느 페르소나든 지울 수 있다(견본도). 지운 페르소나는 어느 목록에도 나오지 않고, 그 `id` 로 읽거나 고치면 404 `PERSONA_NOT_FOUND` 다. 이름이 겹치는지는 지우지 않은 것끼리만 본다(지운 이름은 다시 쓸 수 있다). 사용 중인 페르소나를 하나 이상 남겨야 한다는 규칙은 없다. 모두 끄면 면접위원은 페르소나 없이만 다시 만든다.
+- 처음 값: 견본 다섯(전통형, 행동 탐색형, 상황 가정형, 기술 심층형, 컬처핏형)을 표가 비어 있을 때 백엔드가 넣는다.
+- 오류: `PERSONA_NOT_FOUND`(404), `PERSONA_NAME_REQUIRED`(400) "페르소나명을 적어 주세요.", `PERSONA_DESCRIPTION_REQUIRED`(400) "설명을 적어 주세요.", `PERSONA_STYLE_REQUIRED`(400) "면접 스타일을 적어 주세요.", `TEXT_TOO_LONG`(400) "페르소나명은 20자까지 적을 수 있습니다." / "설명은 120자까지 적을 수 있습니다.", `BADGE_COLOR_INVALID`(400) "쓸 수 없는 배지 색입니다."(PATCH 에서 지금 색과 같으면 검사하지 않는다), `PERSONA_NAME_TAKEN`(409), `PERSONA_IN_USE`(409) "면접위원이 이 페르소나로 만든 질문이 있어 삭제할 수 없습니다. 더 쓰지 않으려면 사용을 꺼 주세요." 면접에 고를 때의 오류(`PERSONA_LOCKED`, `PERSONA_NOT_AVAILABLE`)는 2.5.
+- 없앤 것(2026-12-04): `questionType` · `followUpType` · `fit` · `recommended` · `custom`, `PERSONA_LAST_ONE` · `PERSONA_BUILT_IN`. 면접의 기본 선택은 질문 다시 만들기 작업 때 정리할 때까지 "쓰는 것 가운데 만든 순서가 가장 앞선 것"이다.
+- **반영 상태**(2026-12-05): frontend(모의 서버 포함), backend(새 DB 구상의 표 `persona`. 글자 ID · 지움 표시), Agent 로 가는 `persona`(4.1 · 4.3) 모두 이 모양이다. PERSONA_IN_USE 는 면접위원이 다시 만든 질문이 있을 때와, 이 페르소나를 고른 면접이 시작 · 끝났을 때(2.5 의 고르기가 남아 있는 동안) 난다.
 
 ### 2.13 시스템 상태
 
@@ -523,7 +534,7 @@
   "questionBank": [ { "id": 31, "category": "CS기초", "text": "..." } ],
   "questionCount": { "jd": 4, "resume": 6 },
   "applicantType": "OPEN",
-  "persona": { "name": "경험 행동형", "description": "...", "questionType": "행동 사례 질문", "followUpType": "빠진 단계 보완", "guard": "..." },
+  "persona": { "name": "행동 탐색형", "description": "...", "interviewStyle": "...", "questionLength": "LONG", "followUpGuide": "...", "guard": "..." },
   "predictedFollowUps": 3,
   "parts": ["QUESTIONS"],
   "summary": { "headline": "...", "keyPoints": [], "strengths": [], "checkPoints": [], "timeline": [] },
@@ -537,7 +548,7 @@
   "excluded": ["family"], "model": "..." }
 ```
 
-- `applicantType`, `persona`, `predictedFollowUps`는 선택 항목이다(없으면 지금까지와 같다). `applicantType`은 면접자 유형, `persona`는 이 면접에 적용할 페르소나다. Agent는 둘을 질문의 표현과 내용에 반영한다.
+- `applicantType`, `persona`, `predictedFollowUps`는 선택 항목이다(없으면 지금까지와 같다). `applicantType`은 면접자 유형, `persona`는 이 면접에 적용할 페르소나다(2.12 의 칸 가운데 `name` · `description` · `interviewStyle` · `questionLength` · `followUpGuide` · `guard`. 색과 사용 여부는 보내지 않는다). Agent는 둘을 질문의 표현과 내용에 반영한다.
 - `predictedFollowUps`: 질문마다 미리 만들 예상 꼬리질문의 수. 백엔드는 실시간 기능을 쓰지 않는 면접(`liveEnabled: false`)에서 3을 보내고, 그 밖에는 보내지 않는다. Agent는 그 수만큼 `questions[].followUps`에 글을 넣는다. 백엔드는 이것을 그 질문을 부모로 하는 `FOLLOW_UP` 질문으로 저장한다.
 - `summary`(선택, 2026-11-29 더함. 세 레포 합의 전 제안): 저장된 요약(응답의 `summary` 와 같은 모양). 백엔드는 질문만 만들 때(`parts: ["QUESTIONS"]`) 싣는다. Agent 는 요약을 새로 만들지 않고 이것을 이력서 질문의 참고 자료로 쓴다. 없으면 요약 없이 만든다.
 - Agent 에 반영했다(2026-11-29): `parts` 가 한 부분만이면 나머지 부분의 모델 호출을 건너뛰고 그 부분은 비워서 돌려준다(질문만이면 요약 호출이 빠져 모델 호출이 세 번에서 두 번으로 준다).
@@ -548,7 +559,7 @@
   - 어떤 유형의 질문이 하나도 없고 그 유형에 `fallback` 이 있으면 Agent가 그 글을 질문으로 넣고 `questions[].fallback: true` 로 준다(전체 질문 수 `questionCount` 를 넘지 않는 만큼). 그 밖의 질문은 `fallback: false`.
   - 만든 질문이 `questionCount`(jd + resume)보다 모자라면(자료가 적은 지원자, 서로 겹치거나 금지 항목에 걸려 빠진 질문) Agent가 모자란 만큼 채운다(2026-11-30 더함). ① 모자란 수만큼 한 번 더 만든다: 이미 만든 질문과 겹치지 않게, 질문 유형이 있으면 앞(우선순위가 높은) 유형부터. 이 질문은 `fallback: false` 다. ② 위의 "질문이 하나도 없는 유형의 `fallback`"을 넣는다. ③ 그래도 모자라면 관리자가 적어 둔 글을 우선순위 순으로 넣는다: 먼저 유형마다의 `fallback`, 다음에 `examples` 의 줄을 한 줄씩(첫 줄을 모든 유형에서, 그다음 둘째 줄). 이 질문은 `fallback: true` 다. 질문 유형이 없으면 ①만 한다. 다 해도 모자라면 모자란 채로 준다(백엔드는 그 면접을 "질문 수 부족"으로 보여 준다).
   - Agent에 반영했다(2026-11-29). 실제 모델로 확인한 것은 아니다.
-- **Agent에 `persona`와 `predictedFollowUps`를 반영했다(2026-11-30. 실제 모델로 확인한 것은 아니다).** `persona`는 질문을 만드는 프롬프트에 싣는다(요약에는 싣지 않는다). `predictedFollowUps`가 1 이상이면 질문이 다 정해진 뒤 한 번의 호출로 질문마다 그 수만큼 `followUps`를 만든다(`persona.followUpType`을 반영한다. 대체 질문에도 붙인다). 금지 항목이 있거나 원래 질문과 겹치는 것은 빼므로 그 수보다 적을 수 있고, 만들지 못하면 `followUps`는 빈 배열이다(질문은 그대로 준다). `predictedFollowUps`가 없거나 0이면 `followUps`는 빈 배열이다.
+- **Agent에 `persona`와 `predictedFollowUps`를 반영했다(2026-11-30. 실제 모델로 확인한 것은 아니다).** `persona`는 질문을 만드는 프롬프트에 싣는다(요약에는 싣지 않는다). `predictedFollowUps`가 1 이상이면 질문이 다 정해진 뒤 한 번의 호출로 질문마다 그 수만큼 `followUps`를 만든다(`persona.followUpGuide`를 반영한다. 대체 질문에도 붙인다). 금지 항목이 있거나 원래 질문과 겹치는 것은 빼므로 그 수보다 적을 수 있고, 만들지 못하면 `followUps`는 빈 배열이다(질문은 그대로 준다). `predictedFollowUps`가 없거나 0이면 `followUps`는 빈 배열이다.
 - **`applicantType`과 `summary.checkItems`는 아직 반영하지 않았다(2026-11-18).** Agent는 `applicantType`을 무시하고 `checkItems`를 주지 않는다.
 
 ### 4.2 `POST /internal/v1/evaluations`
@@ -618,7 +629,7 @@
   "candidateBrief": "블라인드 처리된 지원자 요약 텍스트 (사전 리포트 headline + keyPoints)",
   "questions": [ { "id": 7001, "source": "RESUME", "category": "프로젝트", "text": "..." } ],
   "questionBank": [ { "id": 31, "category": "CS기초", "text": "..." } ],
-  "persona": { "name": "경험 행동형", "description": "...", "questionType": "행동 사례 질문", "followUpType": "빠진 단계 보완", "guard": "..." } }
+  "persona": { "name": "행동 탐색형", "description": "...", "interviewStyle": "...", "questionLength": "LONG", "followUpGuide": "...", "guard": "..." } }
 ```
 
 `persona`(선택)는 이 면접에 적용되는 페르소나다. Agent는 꼬리질문의 표현에 반영한다(Agent에 아직 반영하지 않았다).
@@ -1485,3 +1496,42 @@ Agent `/health` 응답에 더한 값(4장):
 - `impl`: 설정(`config/providers.yaml`)의 구현 이름. `fake`면 가짜 모델이다.
 - `model`: 설정의 모델 이름. 비어 있으면 `impl`과 같은 값.
 - 모델의 주소, 키, 옵션은 넣지 않는다.
+
+## 16. 시스템 관리 > 코드 관리 (제안. 새 목업 v2 · 새 DB 설계 기준, 세 레포 합의 전)
+
+화면과 프로그램에 박혀 있던 값(고르는 목록)을 코드로 꺼내 한곳에서 관리한다. 코드 그룹 하나가 값 목록 하나다. 표는 새 DB 설계의 `common_code_group` · `common_code` 다(백엔드 `docs/db-v2/db-design.md` 3.59 · 3.60). 지금 처음 값으로 들어가는 그룹은 "배지 색"(`BADGE_COLOR`) 하나다. 나머지 그룹은 그 값을 쓰는 표를 새 설계로 옮길 때 함께 넣는다.
+
+### 16.1 경로
+
+| 메서드 | 경로 | 요청 | 응답 |
+| --- | --- | --- | --- |
+| GET | `/code-groups/{groupCode}/codes` | | `{ "items": [Code] }` 그 그룹의 코드(쓰지 않는 것 포함), 순서대로. 로그인한 사용자 모두 |
+| GET | `/admin/code-groups` | | `{ "items": [CodeGroup] }` 순서대로 (ADMIN) |
+| POST | `/admin/code-groups` | `{ "groupCode", "name", "description"? }` | 더한 `CodeGroup`(`codes` 는 빈 목록). 목록 맨 아래에 들어간다 (ADMIN) |
+| POST | `/admin/code-groups/{groupCode}/codes` | `{ "code", "name", "description"?, "extras"? }` | 고친 `CodeGroup`. 코드는 그룹의 맨 아래에 들어간다 (ADMIN) |
+| PATCH | `/admin/code-groups/{groupCode}/codes/{code}` | `{ "name"?, "description"?, "extras"?, "enabled"? }` 보낸 것만 바꾼다 | 고친 `CodeGroup` (ADMIN) |
+| PUT | `/admin/code-groups/{groupCode}/codes/order` | `{ "codes": ["코드 값", ...] }` 새 순서대로 모두 | 고친 `CodeGroup` (ADMIN) |
+
+### 16.2 응답 모양
+
+```json
+// CodeGroup
+{ "groupCode": "BADGE_COLOR", "name": "배지 색", "description": "페르소나 이름 배지의 색입니다. ...", "sortOrder": 1,
+  "codes": [ /* Code */ ] }
+
+// Code
+{ "code": "NAVY", "name": "남색", "description": "", "extras": ["20 40 160", "116 148 255", ""], "tone": null,
+  "sortOrder": 1, "enabled": true, "updatedAt": null, "updatedBy": null }
+```
+
+- `extras`: 추가 내용 1 · 2 · 3. 늘 세 칸이고 쓰지 않는 칸은 빈 글이다. 칸마다 무엇을 적는지는 그룹의 `description` 에 적는다. "배지 색"은 1 = 밝은 화면의 색, 2 = 어두운 화면의 색(둘 다 RGB 세 수를 빈칸으로 띄운 글, 예 `20 40 160`)이다.
+- `tone`: 배지의 점 색(`brand` · `ok` · `warn` · `bad` · `live` · `idle` · `neutral`) 또는 `null`. 설치할 때 넣는 값이고 화면에서 고치지 않는다.
+- `description` 은 비어 있으면 빈 글이다. `updatedAt` · `updatedBy`(사번)는 화면에서 고친 적이 없으면 `null`.
+
+### 16.3 규칙과 오류
+
+- 그룹 코드: 영문 대문자로 시작하고 영문 대문자 · 숫자 · 밑줄만, 30자까지. 코드 값: 영문 대문자나 숫자로 시작하고 영문 대문자 · 숫자 · 밑줄만, 30자까지. 둘 다 정한 뒤에는 바꾸지 못한다.
+- 그룹은 화면에서 고치거나 지우지 않는다. 코드는 지우지 않고 사용을 끈다(`enabled: false`). 끈 코드는 새로 고르는 목록에서 빠지고, 이미 저장된 값의 이름은 그대로 보인다.
+- 이름은 100자, 설명과 추가 내용은 칸마다 1,000자까지다.
+- "배지 색" 그룹의 추가 내용 1 · 2 는 비우거나 `0`~`255` 의 수 셋을 빈칸으로 띄워 적는다. 아니면 400 `CODE_EXTRA_INVALID` "색은 0~255 의 수 셋을 빈칸으로 띄워 적어 주세요(예: 20 40 160)." 비운 색은 회색으로 그린다.
+- 오류: `CODE_GROUP_NOT_FOUND`(404), `CODE_NOT_FOUND`(404), `CODE_GROUP_CODE_REQUIRED`(400) "그룹 코드를 적어 주세요.", `CODE_GROUP_CODE_INVALID`(400) "그룹 코드는 영문 대문자로 시작하고 영문 대문자 · 숫자 · 밑줄(_)만 쓸 수 있습니다.", `CODE_GROUP_NAME_REQUIRED`(400) "그룹 이름을 적어 주세요.", `CODE_GROUP_CODE_TAKEN`(409) "이미 있는 그룹 코드입니다.", `CODE_GROUP_NAME_TAKEN`(409) "같은 이름의 코드 그룹이 이미 있습니다.", `CODE_REQUIRED`(400) "코드 값을 적어 주세요.", `CODE_INVALID`(400) "코드 값은 영문 대문자나 숫자로 시작하고 영문 대문자 · 숫자 · 밑줄(_)만 쓸 수 있습니다.", `CODE_TAKEN`(409) "같은 코드 값이 이 그룹에 이미 있습니다.", `CODE_NAME_REQUIRED`(400) "이름을 적어 주세요.", `CODE_NAME_TAKEN`(409) "같은 이름의 코드가 이 그룹에 이미 있습니다.", `CODE_ORDER_INVALID`(400) "코드 순서가 맞지 않습니다. 다시 읽어 주세요.", `TEXT_TOO_LONG`(400).

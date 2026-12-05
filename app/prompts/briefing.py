@@ -76,7 +76,8 @@ _BAN_RULE = """
 # 이 면접에 적용할 페르소나가 왔을 때만 지시문 끝에 붙인다(API 명세 4.1의 persona)
 _PERSONA_RULE = """
 추가 규칙(페르소나):
-- <persona>는 이 면접의 면접위원이 고른 질문 방식이다. 질문의 표현과 묻는 각도를 여기에 맞춘다: description의 태도로, questionType의 방식으로 묻는다.
+- <persona>는 이 면접의 면접위원이 고른 질문 방식이다. 질문의 표현과 묻는 각도를 여기에 맞춘다: interviewStyle의 지시대로 묻는다.
+- questionLength가 있으면 질문 길이를 맞춘다: SHORT는 한 문장, MEDIUM은 두 문장 안팎, LONG은 상황 설명을 붙여 세 문장 안팎.
 - 무엇을 확인할지(질문 유형, 지원자 자료, 직무 기술서)는 그대로 둔다. 페르소나는 묻는 방식만 바꾼다.
 - guard에 적힌 선을 넘지 않는다. 페르소나의 이름이나 "페르소나"라는 말을 질문에 적지 않는다.
 """
@@ -90,7 +91,7 @@ _FOLLOW_UPS = f"""
 형식: {{"items": [{{"order": 1, "followUps": [""]}}]}}  (order는 <questions>의 order 그대로)
 """
 _FOLLOW_UPS_PERSONA_RULE = """
-추가 규칙(페르소나): <persona>는 이 면접의 면접위원이 고른 질문 방식이다. 꼬리질문을 followUpType의 방식과 description의 태도로 묻는다. guard에 적힌 선을 넘지 않는다. 페르소나의 이름을 적지 않는다.
+추가 규칙(페르소나): <persona>는 이 면접의 면접위원이 고른 질문 방식이다. 꼬리질문을 followUpGuide의 경우별 방식과 interviewStyle의 지시대로 묻는다. guard에 적힌 선을 넘지 않는다. 페르소나의 이름을 적지 않는다.
 """
 
 
