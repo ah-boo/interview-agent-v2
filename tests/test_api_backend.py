@@ -245,3 +245,15 @@ def test_rule_test_auth_and_validation(client):
         body = r.json()
         assert r.status_code == 400 and body["code"] == "VALIDATION_FAILED"
         assert body["details"]["errors"][0]["field"] == next(iter(bad))
+
+
+def test_null_fields_are_read_as_absent(client):
+    """백엔드(Jackson)는 값이 없는 칸을 null 로 보낸다. null 은 오지 않은 것으로 보고 기본값을 쓴다(2026-12-06 실제 연결에서 400 이 났다)."""
+    body = {"track": "EXPERIENCED", "interviewType": "JOB", "jobTitle": None, "jdText": None, "questionCount": None,
+            "questionBank": None, "persona": None, "parts": None, "summary": None, "applicantType": None,
+            "candidate": {"profile": {"projects": [{"title": "제어기", "text": "펌웨어를 맡았다"}]}}}
+    r = client.post("/internal/v1/briefings", json=body, headers=INTERNAL)
+    assert r.status_code == 200 and r.json()["questions"]
+    # 꼭 있어야 하는 칸이 null 이면 형식 오류다(어느 칸인지 알려 준다)
+    bad = client.post("/internal/v1/briefings", json={**body, "track": None}, headers=INTERNAL)
+    assert bad.status_code == 400 and bad.json()["details"]["errors"][0]["field"] == "track"

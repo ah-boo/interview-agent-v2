@@ -34,6 +34,9 @@ def install_error_handlers(app: FastAPI) -> None:
     async def _validation(_: Request, exc: RequestValidationError) -> JSONResponse:
         errors = [{"field": ".".join(str(p) for p in e.get("loc", ())[1:]), "message": e.get("msg", "")}
                   for e in exc.errors()]
+        # 어느 칸이 어긋났는지만 남긴다(값은 남기지 않는다: 지원자 자료가 들어 있을 수 있다)
+        log.warning("요청 형식 오류 %s %s: %s", _.method, _.url.path,
+                    "; ".join(f"{e['field']}({e['message']})" for e in errors)[:500])
         return JSONResponse(_body("VALIDATION_FAILED", "입력 형식이 올바르지 않습니다.", {"errors": errors}),
                             status_code=400)
 

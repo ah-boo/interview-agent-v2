@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from enum import Enum
 
-from pydantic import BaseModel, ConfigDict
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, model_validator
 from pydantic.alias_generators import to_camel
 
 
@@ -17,6 +19,18 @@ class CamelModel(BaseModel):
         extra="ignore",
         use_enum_values=True,
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _null_means_absent(cls, data: Any) -> Any:
+        """null 로 온 칸은 오지 않은 것으로 본다(기본값을 쓴다).
+
+        백엔드(Jackson)는 값이 없는 칸을 null 로 보낸다(예: 사전 리포트 요청의 jdText). 글자 칸이 null 을 받지 못해
+        요청 전체가 400 이 되던 것을 막는다(2026-12-06. 실제 백엔드와 붙여 보고 찾았다). 꼭 있어야 하는 칸이 null 이면 "없다"는 오류가 난다.
+        """
+        if isinstance(data, dict):
+            return {k: v for k, v in data.items() if v is not None}
+        return data
 
     def to_wire(self) -> dict:
         return self.model_dump(by_alias=True, mode="json")
