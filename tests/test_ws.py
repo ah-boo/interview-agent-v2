@@ -103,9 +103,9 @@ def test_full_flow_auth_audio_partial_final_matched_followup(client, container):
     for seq in (1, 2, 3, 4):
         assert order.index(("transcript.partial", seq)) < order.index(("transcript.final", seq))
     assert by_type["transcript.partial"][0] == {"type": "transcript.partial", "seq": 1, "text": DEMO_SCRIPT[0][1]}
-    # 준비된 질문(7001)과 자동 매칭
+    # 준비된 질문(첫째, 글자 ID)과 자동 매칭
     matched = by_type["question.matched"]
-    assert len(matched) == 1 and matched[0]["seq"] == 3 and matched[0]["questionId"] == 7001
+    assert len(matched) == 1 and matched[0]["seq"] == 3 and matched[0]["questionId"] == "EQI2026120600007001"
     assert 0.55 <= matched[0]["similarity"] <= 1.0
     # 꼬리질문
     followup = events[-1]
@@ -120,7 +120,7 @@ def test_full_flow_auth_audio_partial_final_matched_followup(client, container):
     # 백엔드 저장(5장)
     wait_for(lambda: len(container.backend.of("follow-ups", ROOM)) >= 1)
     saved = [b["items"][0] for b in container.backend.of("utterances", ROOM)]
-    assert [u["seq"] for u in saved] == [1, 2, 3, 4] and saved[2]["matchedQuestionId"] == 7001
+    assert [u["seq"] for u in saved] == [1, 2, 3, 4] and saved[2]["matchedQuestionId"] == "EQI2026120600007001"
     assert set(saved[0]) == {"seq", "speaker", "speakerMethod", "rawText", "refinedText", "startMs", "endMs",
                              "matchedQuestionId"}
     fu = container.backend.of("follow-ups", ROOM)[-1]
@@ -145,7 +145,7 @@ def test_spoken_followup_is_matched_once(client, container):
     # 대본의 다음 면접관 말(3번째 줄)과 조사만 다른 꼬리질문이 제안돼 있었다고 둔다
     session = container.rooms.sessions[str(ROOM)]
     session.matcher.add([MatchCandidate(KIND_FOLLOWUP, "캡스톤 프로젝트에서 맡으신 역할은 무엇이었나요?", ref="f-2-9")])
-    # 준비된 질문(7001)도 이 말과 비슷하다. 꼬리질문 쪽이 더 비슷할 때만 꼬리질문으로 잡히는지 보려고 뺀다
+    # 준비된 질문(첫째)도 이 말과 비슷하다. 꼬리질문 쪽이 더 비슷할 때만 꼬리질문으로 잡히는지 보려고 뺀다
     session.matcher.replace([], keep_kinds=(KIND_FOLLOWUP,))
 
     send_audio(mic, [(2.0, 1.0)])
@@ -177,10 +177,10 @@ def test_client_commands_role_fix_asked_request_ping(client, container):
     wait_for(lambda: container.backend.of("utterances", ROOM)[-1]["items"][0]["speaker"] == "INTERVIEWER")
 
     mic.send_json({"type": "role", "role": "AUTO"})
-    mic.send_json({"type": "question.asked", "questionId": 7002})
+    mic.send_json({"type": "question.asked", "questionId": "EQI2026120600007002"})
     wait_for(lambda: len(container.backend.of("events", ROOM)) == 1)
     assert container.backend.of("events", ROOM)[0] == {
-        "type": "QUESTION_ASKED", "message": "면접관이 질문을 했다고 표시함", "data": {"questionId": 7002, "seq": 1}}
+        "type": "QUESTION_ASKED", "message": "면접관이 질문을 했다고 표시함", "data": {"questionId": "EQI2026120600007002", "seq": 1}}
 
     mic.send_json({"type": "followup.request"})  # 지원자 답이 없어도 바로 요청할 수 있다
     followup = recv_until(mic, lambda e: e["type"] == "followup.suggested")[-1]

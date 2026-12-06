@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from app.demo.data import DEMO_QUESTIONS
 from tests.test_ws import ROOM, _close_sockets, connect, recv_until, send_audio, wait_for  # noqa: F401 - 소켓 정리 픽스처
 
 
@@ -38,3 +39,27 @@ def test_room_follow_up_settings_limit_live_suggestions(client, container, caplo
         mic.close()
     # 지침 글과 금지 질문 글은 로그에 남기지 않는다
     assert guideline not in caplog.text and ban not in caplog.text
+
+
+def test_asked_text_question_ids_are_passed_as_already_asked(client, container):
+    """손으로 누른 '물었음'(글자 ID `EQI…`)과 말로 맞춘 질문은 꼬리 질문을 만들 때 "이미 물은 것"으로 넘긴다(같은 질문을 다시 추천하지 않게)."""
+    seen: list[dict] = []
+    real = container.graphs.followup
+
+    async def spy(**kwargs):
+        seen.append(kwargs)
+        return await real(**kwargs)
+
+    container.graphs.followup = spy
+    pressed = DEMO_QUESTIONS[3]  # 대본에 없는 질문: 손으로만 표시한다
+    mic = connect(client, audio=True)
+    recv_until(mic, lambda e: e["type"] == "status")
+    mic.send_json({"type": "question.asked", "questionId": pressed["id"]})
+    wait_for(lambda: pressed["id"] in container.rooms.sessions[str(ROOM)].asked_question_ids)
+    send_audio(mic, [(2.0, 1.0), (4.0, 1.0), (2.0, 1.0), (4.0, 2.0)])  # 질문 · 답 · (준비된 질문과 비슷한) 질문 · 답
+    recv_until(mic, lambda e: e["type"] == "followup.suggested" and e["basedOnSeq"] == 4)
+    session = container.rooms.sessions[str(ROOM)]
+    assert DEMO_QUESTIONS[0]["id"] in session.asked_question_ids  # 말로 맞춘 질문도 글자 ID 그대로
+    assert pressed["text"] in seen[-1]["asked"] and DEMO_QUESTIONS[0]["text"] in seen[-1]["asked"]
+    assert DEMO_QUESTIONS[4]["text"] not in seen[-1]["asked"]  # 묻지 않은 질문은 넘기지 않는다
+    mic.close()

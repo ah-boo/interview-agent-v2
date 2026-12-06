@@ -41,7 +41,7 @@ def test_finalize_flushes_then_post_stt_calls_back_and_discards_audio(client, co
     assert [i["seq"] for i in items] == [1, 2, 3, 4]
     assert [i["rawText"] for i in items] == [t for _, t in DEMO_SCRIPT[:4]]
     assert (items[1]["speaker"], items[1]["speakerMethod"]) == ("INTERVIEWER", "MANUAL")
-    assert items[2]["matchedQuestionId"] == 7001 and items[2]["speakerMethod"] == "QUESTION_MATCH"
+    assert items[2]["matchedQuestionId"] == "EQI2026120600007001" and items[2]["speakerMethod"] == "QUESTION_MATCH"
     assert set(items[0]) == {"seq", "speaker", "speakerMethod", "rawText", "refinedText", "startMs", "endMs",
                              "matchedQuestionId"}
     # 사후 STT가 끝나면 음성과 방 상태를 버린다

@@ -9,12 +9,13 @@ DEMO_JD = (
     "코드 리뷰와 단위 테스트, 하드웨어 팀과의 협업"
 )
 
+# 준비된 질문의 ID 는 백엔드와 같은 글자(`EQI` + 날짜 8자리 + 번호 8자리. 2026-12-06 부터. 앞에는 숫자 7001~ 이었다)
 DEMO_QUESTIONS: list[dict[str, Any]] = [
-    {"id": 7001, "source": "RESUME", "category": "프로젝트", "text": "캡스톤 프로젝트에서 맡은 역할은 무엇이었나요?"},
-    {"id": 7002, "source": "RESUME", "category": "프로젝트", "text": "프로젝트에서 가장 어려웠던 문제와 해결 방법을 설명해 주세요."},
-    {"id": 7003, "source": "JD", "category": "직무", "text": "RTOS 환경에서 태스크 간 동기화는 어떻게 처리하나요?"},
-    {"id": 7004, "source": "JD", "category": "직무", "text": "코드 리뷰에서 받은 피드백 중 기억에 남는 것은 무엇인가요?"},
-    {"id": 7005, "source": "RESUME", "category": "경력", "text": "인턴 기간에 맡았던 업무를 소개해 주세요."},
+    {"id": "EQI2026120600007001", "source": "RESUME", "category": "프로젝트", "text": "캡스톤 프로젝트에서 맡은 역할은 무엇이었나요?"},
+    {"id": "EQI2026120600007002", "source": "RESUME", "category": "프로젝트", "text": "프로젝트에서 가장 어려웠던 문제와 해결 방법을 설명해 주세요."},
+    {"id": "EQI2026120600007003", "source": "JD", "category": "직무", "text": "RTOS 환경에서 태스크 간 동기화는 어떻게 처리하나요?"},
+    {"id": "EQI2026120600007004", "source": "JD", "category": "직무", "text": "코드 리뷰에서 받은 피드백 중 기억에 남는 것은 무엇인가요?"},
+    {"id": "EQI2026120600007005", "source": "RESUME", "category": "경력", "text": "인턴 기간에 맡았던 업무를 소개해 주세요."},
 ]
 
 DEMO_BANK: list[dict[str, Any]] = [
