@@ -951,15 +951,15 @@
 - `excluded`: 정상이 아니라 빠진 지원자 수(확인 필요 · 만드는 중 · 그 밖). 줄 순서: 면접일 → 조 → 순번 → 면접 종류 → 질문 순서. 일정이 없는 지원자는 맨 뒤에 접수번호 순.
 - "유형" 열은 `ApplicantType` 의 한국어 이름이다(공채, 인턴 전환, 장학생). "참고한 지원자 정보" 열은 항상 빈칸이다.
 
-면접 일정 `GET /new-grad/schedule` → `{ interviewType, kinds, grantedInterviewers, items, unassigned, summary, version }`. `interviewType`: 본 면접 종류(`ALL` 포함). `kinds[]`: 면접 종류마다 조의 수 `{ interviewType, name, groups }`. `grantedInterviewers`: 두 면접 종류의 조에 든 면접위원 수(사번마다 한 번). `version` 은 일정이 바뀔 때마다(조 고치기, 일정 파일 올리기) 달라지는 글자다. 값의 모양에는 뜻이 없고, 조 고치기에 그대로 실어 보낸다. 조 하나(`PUT /new-grad/schedule/groups/{interviewType}/{groupCode}` 의 응답도 같다):
+면접 일정 `GET /new-grad/schedule` → `{ interviewType, kinds, grantedInterviewers, items, unassigned, summary }`. `interviewType`: 본 면접 종류(`ALL` 포함). `kinds[]`: 면접 종류마다 조의 수 `{ interviewType, name, groups }`. `grantedInterviewers`: 두 면접 종류의 조에 든 면접위원 수(사번마다 한 번). 2026-12-06 에 `version` 을 없앴다(동시에 고치기는 조마다의 `updatedAt` 으로 본다. 아래 조 고치기). 조 하나(`PUT /new-grad/schedule/groups/{interviewType}/{groupCode}` 의 응답도 같다):
 
 ```json
-{ "interviewType": "PERSONALITY", "interviewTypeName": "인성 면접", "groupCode": "C1", "date": "2026-11-30", "locked": false, "updatedAt": "2026-11-28T10:00:00+09:00",
+{ "interviewType": "PERSONALITY", "interviewTypeName": "인성 면접", "groupCode": "C1", "date": "2026-11-30", "locked": false, "updatedAt": "2026-11-28T10:00:00+09:00", "updatedBy": "김서연",
   "applicants": [ { "order": 1, "applicantNo": "NG-2026-0021", "name": "…", "applyDivision": "가상사업부", "jobCategory": "회로설계", "majorField": "전기전자", "known": true } ],
   "interviewers": [ { "memberNo": 1, "employeeNo": "E1002", "name": "박준호", "company": "", "department": "SW개발1팀", "knoxId": "" } ] }
 ```
 
-- 조의 `date` 는 조마다 하나다(평가위원조 표의 면접일). 지원자 일정 파일의 면접일자에서 오고, 화면에서 지원자를 모두 빼도 그 조와 날짜는 남는다. 면접위원 파일에만 있는 조는 `null` 이다. `locked`: 면접일이 지난 조(고칠 수 없다. 오늘의 조는 고칠 수 있다). `updatedAt`: 그 조의 내용을 마지막으로 고친 때.
+- 조의 `date` 는 조마다 하나다(평가위원조 표의 면접일). 지원자 일정 파일의 면접일자에서 오고, 화면에서 지원자를 모두 빼도 그 조와 날짜는 남는다. 면접위원 파일에만 있는 조는 `null` 이다. `locked`: 면접일이 지난 조(고칠 수 없다. 오늘의 조는 고칠 수 있다). `updatedAt` · `updatedBy`: 그 조를 마지막으로 고친 때 · 사람(이름. 조 고치기, 또는 일정 파일을 올려 그 조의 줄이 바뀐 때. 사용자 목록에 없는 사번이면 `"-"`, 서버가 고쳤으면 `null`). 조 고치기에 `updatedAt` 을 그대로 실어 보낸다(견주는 값이라 밀리초까지 준다. 예: `2026-11-28T10:00:00.123+09:00`).
 - `known`: 그 지원자가 지원자 목록(기본사항)에 있는가. 순서: 날짜(없는 조는 맨 뒤) → 면접 종류(인성 → 직무) → 조 코드(숫자는 숫자로 견준다. `A2` 가 `A10` 보다 앞). 지원자의 이름 · 지원부문 · 지원직군 · 전공계열은 지원자 목록에서 읽는다(목록에 없는 접수번호는 일정 파일에 적혔던 이름만 있고 나머지는 빈칸). `interviewers[]` 의 이름 · 부서는 사용자 목록에서 읽고(없는 사번은 이름 `"-"`), `memberNo` 는 조 안에서 사번 순으로 매긴 번호, `company` 는 `app.new-grad.default-company` 다(파일의 평가위원번호 · 회사명 · 이름은 저장하지 않는다).
 - `unassigned[]`: 지원자 목록에는 있는데 그 면접 종류의 어느 조에도 없는 지원자 `{ applicantNo, name, applyDivision, jobCategory, majorField, missingKinds: [{ interviewType, name }] }`. `missingKinds`: 그 사람이 조가 없는 면접 종류. `ALL` 로 볼 때는 조가 하나라도 있는 면접 종류만 본다(아직 올리지 않은 면접 종류 때문에 모두가 "조 없음"이 되지 않게).
 - `summary`: `{ days, groups, applicants, interviewers, unknownApplicants, unassignedApplicants, lockedGroups }`. 본 면접 종류의 것이고, 지원자 · 면접위원은 접수번호 · 사번마다 한 번만 센다.
@@ -1004,7 +1004,7 @@
 - **저녁 자동 생성**: 마감하지 않은 모든 채용 시즌에서 아직 만들지 않은 것(`NONE`)과 다시 만들 것(`needsRegeneration`)을 면접일이 가까운 것부터 만든다. 실패한 것(`FAILED`)은 다시 만들지 않는다(화면의 "다시 만들기"로 만든다).
 - 지금 질문을 만들 수 있는 면접 종류는 코드가 `JOB` · `PERSONALITY` 인 것뿐이다(기존 면접의 `interviewType`). 신입에 새로 더한 면접 종류(코드 `KIND_` + 번호)는 `FAILED`("맞는 면접 종류가 없습니다…")로 보이고 다시 만들 수 없다.
 - Agent 가 설정의 질문 수보다 많이 주면 앞에서부터 그 수까지만 저장한다. 적게 주면 `SHORT` 다.
-- **조 고치기**: body `{ version, interviewers: [{ employeeNo }], applicants: ["접수번호"](순번대로) }`. `version`(선택)은 화면이 `GET /new-grad/schedule` 에서 읽은 값이다(그 시즌의 두 면접 종류를 합친 값). 지금의 값과 다르면(그 사이에 다른 사람이 조를 고쳤거나 일정 파일을 올렸다) 저장하지 않고 `SCHEDULE_CHANGED` 로 답한다. 화면은 일정을 다시 읽은 뒤 다시 고친다. 일정은 조 하나가 아니라 전체가 한 버전이다(다른 조를 고쳐도 버전이 바뀐다). `version` 을 보내지 않으면 확인하지 않는다. 그 조를 통째로 바꾼다. 같은 면접 종류의 다른 조에 있던 지원자를 넣으면 그 조에서 빠지고 그 조의 순번을 다시 매긴다(다른 면접 종류의 조는 건드리지 않는다). 그 조의 지원자 일정 · 면접위원 일정 줄을 지우고 새로 넣는다. 지원자의 시간(오전 · 오후)은 있던 값을 그대로 둔다.
+- **조 고치기**: body `{ updatedAt, sourceUpdatedAt: { "조 코드": "수정일" }, interviewers: [{ employeeNo }], applicants: ["접수번호"](순번대로) }`(2026-12-06. 앞의 `version` 을 바꿨다). `updatedAt`(선택)은 화면이 `GET /new-grad/schedule` 에서 읽은 **그 조의** `updatedAt` 이다. `sourceUpdatedAt` 은 다른 조에서 지원자를 데려올 때 **데려오는 조마다** 화면이 읽은 그 조의 `updatedAt` 이다. 하나라도 지금과 다르면(데려오는 조의 값을 보내지 않은 것도) 저장하지 않고 409 `SCHEDULE_CHANGED` "다른 사람이 먼저 고쳤습니다. 다시 읽어 주세요."로 답한다. 화면은 일정을 다시 읽은 뒤 다시 고친다. 조마다 따로 보므로 다른 조를 고친 것은 걸리지 않는다. 저장하면 이 조와 데려온 조의 `updatedAt` 이 바뀐다. `updatedAt` 을 보내지 않으면 확인하지 않는다. 그 조를 통째로 바꾼다. 같은 면접 종류의 다른 조에 있던 지원자를 넣으면 그 조에서 빠지고 그 조의 순번을 다시 매긴다(다른 면접 종류의 조는 건드리지 않는다). 그 조의 지원자 일정 · 면접위원 일정 줄을 지우고 새로 넣는다. 지원자의 시간(오전 · 오후)은 있던 값을 그대로 둔다.
 - 일정에 든 면접위원(사번)이 사용자로 없으면 면접위원으로 더한다(일정 파일을 올릴 때, 조를 고칠 때). 면접위원 권한(8장)의 근거에 신입 조의 면접일이 더해진다(`app.new-grad.grant-source`). 마감하지 않고 지우지 않은 채용 시즌의 조만 읽는다(두 면접 종류 모두).
 
 | 상태 | code | 언제 |
@@ -1027,7 +1027,7 @@
 | 404 | `GROUP_NOT_FOUND` | 없는 조 |
 | 404 | `SCHEDULE_DAY_NOT_FOUND` | 그 날의 면접 일정(지원자)이 없다 |
 | 409 | `SCHEDULE_LOCKED` | 면접일이 지난 조를 고치거나, 지난 조의 지원자를 옮기려 했다 |
-| 409 | `SCHEDULE_CHANGED` | 조를 고치려는데 화면이 읽은 뒤에 다른 사람이 일정을 먼저 고쳤다(보낸 `version` 이 지금과 다르다). 일정을 다시 읽는다 |
+| 409 | `SCHEDULE_CHANGED` | 조를 고치려는데 화면이 읽은 뒤에 다른 사람이 그 조나 지원자를 데려오는 조를 먼저 고쳤다(보낸 `updatedAt` · `sourceUpdatedAt` 이 지금과 다르다). "다른 사람이 먼저 고쳤습니다. 다시 읽어 주세요." 일정을 다시 읽는다 |
 | 409 | `QUESTION_LOCKED` | 면접일부터는 질문을 다시 만들 수 없다(면접일이 오늘이고 질문이 하나도 없을 때는 만들 수 있다) |
 | 409 | `QUESTION_NO_AGENT` | 쓰지 않는 면접 종류이거나 코드가 `JOB` · `PERSONALITY` 가 아니다 |
 | 409 | `QUESTION_RUNNING` | 이미 만드는 중이거나 다시 시도를 기다리는 중이다 |
