@@ -1556,7 +1556,7 @@ Agent `/health` 응답에 더한 값(4장):
 | GET | `/rooms/{ERM}/follow-ups` | `{ items[FollowUp] }` |
 | POST | `/follow-ups/{EFR}/use` | `{ "method": "CLICK" \| "SPOKEN" }`(선택. 기본 `CLICK`) → Question. 나만 채택한다 |
 | GET | `/interviews/{EIV}/questions` | `{ items[Question] }` 내게 보이는 질문 |
-| PATCH | `/questions/{EQI 또는 EFR}` | `{ "asked": true \| false, "askedAtSeq"?: 12 }` → Question. 내 물었음만 바꾼다 |
+| PATCH | `/questions/{EQI 또는 EFR}` | `{ "interviewId": "EIV…", "asked": true \| false, "askedAtSeq"?: 12 }` → Question. 내 물었음만 바꾼다. `interviewId` 는 꼭 |
 | GET · PUT | `/interviews/{EIV}/my-memo` | 8장 |
 
 ```json
@@ -1592,7 +1592,7 @@ Agent `/health` 응답에 더한 값(4장):
 - **질문 목록**: 내가 다시 만든 질문 묶음(12.2)이 있으면 그 질문, 없으면 그 지원자 × 면접 종류의 기본 질문 묶음. 질문 id 는 12.2 의 `questions[].id` 와 같다.
 - **예상 꼬리 질문**: 실시간 기능을 쓰는 면접에서는 처음에 숨겨 둔다(`hidden: true`). Agent 가 그것을 `PREPARED` 추천으로 보내고 내가 채택하면 내 목록에서 보인다. 실시간 기능을 쓰지 않으면 처음부터 보인다.
 - **채택**: `POST /follow-ups/{EFR}/use` 는 나의 채택만 남긴다(같은 추천을 다시 채택하면 그대로). `ANSWER` 추천을 채택하면 내 질문 목록 끝에 `EFR` id 의 질문으로 나온다.
-- **물었음**: `PATCH /questions/{id}` 의 `asked` 는 나의 표시만 바꾼다. `false` 면 표시를 지운다. `askedAtSeq` 가 없으면 지금까지의 마지막 `seq` 로 남긴다. Agent 의 `matchedQuestionId`(확정 전사)와 `QUESTION_ASKED` 이벤트는 메인 면접위원의 물었음으로 남는다(이미 있으면 그대로).
+- **물었음**: `PATCH /questions/{id}` 는 `interviewId`(그 질문이 나오는 면접의 키 `EIV…`)를 꼭 보낸다(2026-12-06. 같은 질문이 여러 면접에 나올 수 있어서다). 없으면 400 `VALIDATION`, 내가 면접위원인 면접이 아니면 404 `MY_INTERVIEW_NOT_FOUND`, 그 면접의 내 질문 목록에 없는 id 면 404 `QUESTION_NOT_FOUND`. `asked` 는 나의 표시만 바꾼다. `false` 면 표시를 지운다. `askedAtSeq` 가 없으면 지금까지의 마지막 `seq` 로 남긴다. Agent 의 `matchedQuestionId`(확정 전사)와 `QUESTION_ASKED` 이벤트는 메인 면접위원의 물었음으로 남는다(이미 있으면 그대로).
 
 ### 17.4 면접 뒤의 AI 리포트와 메일
 
@@ -1607,8 +1607,10 @@ Agent `/health` 응답에 더한 값(4장):
 | 상태 | code | 언제 |
 | --- | --- | --- |
 | 400 | `VALIDATION_FAILED` | 채택 방법이 `CLICK` · `SPOKEN` 이 아니다 |
+| 400 | `VALIDATION` | 물었음 표시(`PATCH /questions/{id}`)에 `interviewId` 가 없다 |
 | 403 | `FORBIDDEN` | 그 면접의 면접위원이 아니다 |
 | 404 | `INTERVIEW_NOT_FOUND` · `ROOM_NOT_FOUND` · `QUESTION_NOT_FOUND` · `FOLLOW_UP_NOT_FOUND` | 대상이 없다 |
+| 404 | `MY_INTERVIEW_NOT_FOUND` | 물었음 표시 · 내 메모에서 내가 면접위원인 면접이 아니다(없는 면접 포함) |
 | 409 | `INTERVIEW_NOT_TODAY` | 면접일이 아닌 날 시작하려 했다(백엔드 설정 `app.room.start-only-on-interview-day`) |
 | 409 | `ROOM_ALREADY_LIVE` · `ROOM_NOT_LIVE` · `ROOM_ALREADY_ENDED` | 방의 상태가 맞지 않는다 |
 | 409 | `LIVE_DISABLED` | 실시간 기능을 쓰지 않는 면접 종류에 입장권을 달라고 했다 |
