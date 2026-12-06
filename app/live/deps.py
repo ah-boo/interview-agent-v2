@@ -41,7 +41,7 @@ class Utterance:
     refined_text: str
     start_ms: int
     end_ms: int
-    matched_question_id: int | None = None
+    matched_question_id: int | str | None = None
 
     def wire_method(self, rule_as: str) -> str:
         return wire_speaker_method(self.method, rule_as)

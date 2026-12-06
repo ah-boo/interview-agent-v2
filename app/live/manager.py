@@ -55,7 +55,7 @@ class RoomManager:
             self.sessions[room_id] = session
             await self.deps.state.set_owner(room_id, self.deps.instance_id)
 
-            async def on_control(msg: dict[str, Any], rid: int = room_id) -> None:
+            async def on_control(msg: dict[str, Any], rid: str = room_id) -> None:
                 await self._on_control(rid, msg)
 
             self._control[room_id] = await self.deps.bus.subscribe(control_channel(self._prefix, room_id), on_control)

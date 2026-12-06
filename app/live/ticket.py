@@ -21,7 +21,7 @@ class TicketError(Exception):
 class Ticket:
     user_id: str
     name: str
-    room_id: int | str  # 입장권에 든 모양 그대로(지금은 숫자, 새 DB 구상에서는 글자 `ERM…`)
+    room_id: int | str  # 입장권에 든 모양 그대로(글자 `ERM…`. 예전 숫자도 받는다)
     audio: bool
 
 

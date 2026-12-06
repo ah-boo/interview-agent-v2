@@ -66,7 +66,7 @@ class LocalHub:
         async with self._lock:
             self._rooms.setdefault(room_id, set()).add(conn)
             if room_id not in self._subs:
-                async def handler(event: dict[str, Any], rid: int = room_id) -> None:
+                async def handler(event: dict[str, Any], rid: str = room_id) -> None:
                     await self._fanout(rid, event)
 
                 self._subs[room_id] = await self._bus.subscribe(events_channel(self._prefix, room_id), handler)

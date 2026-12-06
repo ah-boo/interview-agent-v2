@@ -49,7 +49,7 @@ class RoomSession:
         self.chunker = SpeechChunker.from_settings(s.audio)
         self.role_override: str | None = None
         self.utterances: dict[int, Utterance] = {}
-        self.asked_question_ids: set[int] = set()
+        self.asked_question_ids: set[int | str] = set()  # 질문 ID 는 백엔드가 준 모양 그대로(글자 `EQI…` · `EFR…`)
         self.audio_connected = False
         self.last_audio_at = time.monotonic()
         self.closed = False
@@ -350,7 +350,10 @@ class RoomSession:
             await self._fix_speaker(msg.get("seq"), msg.get("speaker"))
 
     async def _question_asked(self, question_id: Any) -> None:
-        if not isinstance(question_id, int):
+        # 질문 ID 는 글자(`EQI…` · 채택한 추천의 `EFR…`)다. 예전 숫자도 받는다. 그 밖의 모양(빈 글자 · 참거짓 · 없음)은 버린다
+        if isinstance(question_id, str):
+            question_id = question_id.strip()
+        if isinstance(question_id, bool) or not isinstance(question_id, (int, str)) or question_id == "":
             return
         self.asked_question_ids.add(question_id)
         last_seq = max(self.utterances) if self.utterances else 0
