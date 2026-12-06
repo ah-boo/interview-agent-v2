@@ -58,7 +58,7 @@
 | `InterviewStatus` | `WAITING`(일정 전), `SCHEDULED`, `IN_PROGRESS`, `EVALUATING`, `DONE`, `CANCELED` |
 | `RoomStatus` | `CREATED`, `LIVE`, `ENDED` |
 | `Speaker` | `INTERVIEWER`, `CANDIDATE`, `UNKNOWN` |
-| `SpeakerMethod` | `MANUAL`(면접관이 지정), `QUESTION_MATCH`(질문 유사도), `RULE`(말투·문형 규칙), `LLM`(문맥 판정), `CHANNEL`(마이크·트랙 분리), `NONE` |
+| `SpeakerMethod` | `MANUAL`(면접관이 지정), `QUESTION_MATCH`(질문 유사도), `RULE`(말투·문형 규칙), `LLM`(문맥 판정), `CHANNEL`(마이크·트랙 분리), `NONE`(판정하지 못함. 2026-12-06: 코드 표의 값이 아니다. 저장할 때는 비우고, 화면은 방법을 붙이지 않는다) |
 | `QuestionSource` | `QUESTION_TYPE`(에이전트의 질문 유형으로 만든 준비된 질문. 17장), `FOLLOW_UP`(예상 꼬리 질문 · 채택한 답변 추천). `JD` · `RESUME` · `BANK` · `MANUAL` 은 없앤 예전 면접(2.6)의 값이라 17장의 질문에는 나오지 않는다 |
 | `JobStatus` | `PENDING`, `RUNNING`, `SUCCEEDED`, `FAILED` |
 | `JobType` | `BRIEFING`, `AI_EVALUATION`, `REPORT` |
@@ -211,7 +211,7 @@
 | 텍스트(JSON) | `{ "type": "auth", "ticket": "<JWT>" }` 연결 후 5초 안에 첫 메시지로 보낸다 |
 | 바이너리 | 오디오 프레임. **PCM 16비트 리틀엔디언, 모노, 16kHz.** 프레임 길이는 자유(권장 100ms = 3200바이트). `audio: true` 단말만 |
 | 텍스트 | `{ "type": "role", "role": "INTERVIEWER" \| "CANDIDATE" \| "AUTO" }` 지금부터의 말을 누구 것으로 볼지. `AUTO`면 자동 판정으로 돌아간다 |
-| 텍스트 | `{ "type": "question.asked", "questionId": "EQI2026120600000001" }` 면접관이 화면에서 "이 질문 했음"을 누름 |
+| 텍스트 | `{ "type": "question.asked", "questionId": "EQI2026120600000001" }` 면접관이 화면에서 "이 질문 했음"을 누름. 마이크 단말만 보낸다. 마이크 단말이 아닌 연결이 보낸 것은 Agent 가 버린다(2026-12-06. 17.3) |
 | 텍스트 | `{ "type": "question.added", "questionId": "EFR2026120600000003" }` 면접 중에 질문을 더했음(꼬리질문 채택). Agent가 질문 목록을 다시 읽어 이 질문도 말로 인식한다 |
 | 텍스트 | `{ "type": "followup.request" }` 지금까지의 대화로 꼬리질문을 바로 요청 |
 | 텍스트 | `{ "type": "utterance.fix", "seq": 12, "speaker": "CANDIDATE" }` 화자를 사람이 고침 |
@@ -1191,6 +1191,7 @@
 끝난 면접 한 건 `GET /experienced/reports/{interviewId}` → 일정의 한 줄 + `{ state, mail, agent, report, mails[] }`.
 
 - `report`: 위의 작업 상태 + `{ model, content }`. `content` 는 만들어진 뒤에만 있다: `{ headline, overall, items[{ name, description, good, weak, quote, unknown }], basis{ interviewers, questions, asked } }`.
+  - `basis`(2026-12-06 뜻을 적음): `interviewers` 는 그 면접의 면접위원 수, `questions` 는 면접위원마다의 질문 목록(17.3: 준비된 질문 + 채택한 꼬리 질문)에 나온 서로 다른 질문 수(같은 질문은 한 번), `asked` 는 그 가운데 면접위원이 자기 목록에서 물었음으로 표시한 질문 수다.
   기존 리포트(2.8)의 내용을 옮긴 것이다: `overall` = `overallComment`, `items` = `competencies`(`good` = `assessment`, `quote` = `evidence` 의 첫 줄). `weak` · `unknown` · `description` 은 기존 리포트에 없어 `null` · 빈 글이다.
 - `mails[]`: 면접위원 한 줄 + 작업 상태(`report` 와 같은 모양).
   - `status`: `PENDING`(다시 받아 적은 전사로 리포트가 만들어지기를 기다리거나, 보낼 차례를 기다린다) · `RUNNING`(보내는 중) · `RETRY`(실패해 `nextRetryAt` 에 다시 보낸다) · `SUCCEEDED`(`doneAt` 에 보냈다) · `FAILED`(`maxAttempts` 번 모두 실패했거나 받는 사람의 녹스 아이디가 없다. `error` 에 까닭) · `SKIPPED`.
@@ -1605,7 +1606,7 @@ Agent `/health` 응답에 더한 값(4장):
 - **질문 목록**: 내가 다시 만든 질문 묶음(12.2)이 있으면 그 질문, 없으면 그 지원자 × 면접 종류의 기본 질문 묶음. 질문 id 는 12.2 의 `questions[].id` 와 같다.
 - **예상 꼬리 질문**: 실시간 기능을 쓰는 면접에서는 처음에 숨겨 둔다(`hidden: true`). Agent 가 그것을 `PREPARED` 추천으로 보내고 내가 채택하면 내 목록에서 보인다. 실시간 기능을 쓰지 않으면 처음부터 보인다.
 - **채택**: `POST /follow-ups/{EFR}/use` 는 나의 채택만 남긴다(같은 추천을 다시 채택하면 그대로). `ANSWER` 추천을 채택하면 내 질문 목록 끝에 `EFR` id 의 질문으로 나온다.
-- **물었음**: `PATCH /questions/{id}` 는 `interviewId`(그 질문이 나오는 면접의 키 `EIV…`)를 꼭 보낸다(2026-12-06. 같은 질문이 여러 면접에 나올 수 있어서다). 없으면 400 `VALIDATION`, 내가 면접위원인 면접이 아니면 404 `MY_INTERVIEW_NOT_FOUND`, 그 면접의 내 질문 목록에 없는 id 면 404 `QUESTION_NOT_FOUND`. `asked` 는 나의 표시만 바꾼다. `false` 면 표시를 지운다. `askedAtSeq` 가 없으면 지금까지의 마지막 `seq` 로 남긴다. Agent 의 `matchedQuestionId`(확정 전사)와 `QUESTION_ASKED` 이벤트는 메인 면접위원의 물었음으로 남는다(이미 있으면 그대로).
+- **물었음**: `PATCH /questions/{id}` 는 `interviewId`(그 질문이 나오는 면접의 키 `EIV…`)를 꼭 보낸다(2026-12-06. 같은 질문이 여러 면접에 나올 수 있어서다). 없으면 400 `VALIDATION`, 내가 면접위원인 면접이 아니면 404 `MY_INTERVIEW_NOT_FOUND`, 그 면접의 내 질문 목록에 없는 id 면 404 `QUESTION_NOT_FOUND`. `asked` 는 나의 표시만 바꾼다. `false` 면 표시를 지운다. `askedAtSeq` 가 없으면 지금까지의 마지막 `seq` 로 남긴다. Agent 의 `matchedQuestionId`(확정 전사)와 `QUESTION_ASKED` 이벤트는 메인 면접위원의 물었음으로 남는다(이미 있으면 그대로). 그래서 WS `question.asked` 는 마이크 단말(마이크 입장권을 받은 메인 면접위원)만 보내고, Agent 도 마이크 단말이 보낸 것만 받는다(2026-12-06). 듣기만 하는 면접위원의 표시는 그 사람의 PATCH 로 그 사람 것만 남는다.
 
 ### 17.4 면접 뒤의 AI 리포트와 메일
 
