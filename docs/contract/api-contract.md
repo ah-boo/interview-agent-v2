@@ -66,7 +66,7 @@
 | `ReportDetail` | `BRIEF`(신입), `DETAILED`(경력) |
 | `UserRole` | `ADMIN`, `INTERVIEWER` |
 | `MatchedBy` | `JD`(JD 기반 자동), `MANUAL`, `IMPORT`(엑셀로 들어옴) |
-| `ApplicantType` | 면접자 유형. 신입: `SCHOLARSHIP`(장학생), `OPEN`(공채), `INTERN`(인턴 전환). 경력: `CAREER`(일반 경력), `PHD`(박사), `CAREER_MASTER`(경력 석사). 모르면 null |
+| `ApplicantType` | 면접자 유형의 코드(코드 그룹 `APPLICANT_TYPE`. 16장). 처음 값 — 신입: `SCHOLARSHIP`(장학생), `OPEN`(공채), `INTERN`(인턴 전환). 경력: `CAREER`(일반 경력), `PHD`(박사), `CAREER_MASTER`(경력 석사), `CAREER_PHD`(기업경력+박사). 관리자가 코드 관리에서 늘릴 수 있으므로 받는 쪽은 모르는 코드도 받는다. 모르면 null |
 | `FeedbackOverall` | `GOOD`(도움이 됐다), `SOSO`(보통), `BAD`(도움이 안 됐다) |
 | `QuestionVote` | `UP`, `DOWN` |
 | `ServiceStatus` | `OK`, `DEGRADED`(느리거나 일부 실패), `DOWN` |
@@ -253,7 +253,7 @@
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| GET | `/health` (접두사 없음) | `{ "status": "UP", "llm": "fake", "stt": "fake" }`. 선택 항목 `llmStatus`·`sttStatus`(`ServiceStatus`)가 있으면 백엔드의 시스템 상태(2.13)가 그 값을 쓴다(Agent에 아직 반영하지 않았다) |
+| GET | `/health` (접두사 없음) | `{ "status": "UP", "llm": "fake", "stt": "fake" }`. 선택 항목 `llmStatus`·`sttStatus`(`ServiceStatus`)가 있으면 백엔드의 시스템 상태(2.13)가 그 값을 쓴다. Agent 는 모델을 불러 본 결과로 싣는다(2026-12-06): 연달아 실패한 횟수로 `OK` · `DEGRADED` · `DOWN` 을 정하고, LLM 은 빠른 모델 · 품질 모델, 음성 인식은 실시간 · 사후 가운데 나쁜 쪽이다. 아직 한 번도 부르지 않은 모델은 `OK` 다 |
 | POST | `/internal/v1/briefings` | 사전 리포트와 질문 생성 |
 | POST | `/internal/v1/evaluations` | AI 참고 평가. 2026-12-06 부터 백엔드는 부르지 않는다(AI 참고 평가를 없앴다. Agent 의 경로는 남아 있다) |
 | POST | `/internal/v1/reports` | 면접 후 보고서 |
@@ -269,7 +269,7 @@
   "candidate": { "profile": { /* 2.3의 profile, 블라인드 제외본 */ } },
   "questionBank": [ { "id": "QBK2026120600000001", "category": "CS기초", "text": "..." } ],
   "questionCount": { "jd": 4, "resume": 6 },
-  "applicantType": "OPEN",
+  "applicantType": "OPEN", "applicantTypeName": "공채",
   "persona": { "name": "행동 탐색형", "description": "...", "interviewStyle": "...", "questionLength": "LONG", "followUpGuide": "...", "guard": "..." },
   "predictedFollowUps": 3,
   "parts": ["QUESTIONS"],
@@ -284,19 +284,18 @@
   "excluded": ["family"], "model": "..." }
 ```
 
-- `applicantType`, `persona`, `predictedFollowUps`는 선택 항목이다(없으면 지금까지와 같다). `applicantType`은 면접자 유형, `persona`는 이 면접에 적용할 페르소나다(2.12 의 칸 가운데 `name` · `description` · `interviewStyle` · `questionLength` · `followUpGuide` · `guard`. 색과 사용 여부는 보내지 않는다). Agent는 둘을 질문의 표현과 내용에 반영한다.
+- `applicantType`, `applicantTypeName`, `persona`, `predictedFollowUps`는 선택 항목이다(없으면 지금까지와 같다). `applicantType`은 지원자의 유형 코드(코드 그룹 `APPLICANT_TYPE` 의 코드 그대로. `CAREER_PHD` 와 관리자가 더한 코드도 온다), `applicantTypeName`(2026-12-06 더함)은 그 유형의 이름(코드 관리의 코드 이름. 예 `공채`, `기업경력+박사`)이다. Agent 는 유형을 요약과 질문의 참고 정보로만 쓴다(이름이 있으면 이름, 없으면 코드. 유형마다 다른 규칙은 그 유형의 에이전트가 가진 `questionSetting` 으로 온다). `persona`는 이 면접에 적용할 페르소나다(2.12 의 칸 가운데 `name` · `description` · `interviewStyle` · `questionLength` · `followUpGuide` · `guard`. 색과 사용 여부는 보내지 않는다). Agent는 `persona` 를 질문의 표현과 묻는 각도에 반영한다.
 - `predictedFollowUps`: 질문마다 미리 만들 예상 꼬리질문의 수. 백엔드는 실시간 기능을 쓰지 않는 면접(`liveEnabled: false`)에서 3을 보내고, 그 밖에는 보내지 않는다. Agent는 그 수만큼 `questions[].followUps`에 글을 넣는다. 백엔드는 이것을 그 질문을 부모로 하는 `FOLLOW_UP` 질문으로 저장한다.
 - `summary`(선택, 2026-11-29 더함. 세 레포 합의 전 제안): 저장된 요약(응답의 `summary` 와 같은 모양). 백엔드는 질문만 만들 때(`parts: ["QUESTIONS"]`) 싣는다. Agent 는 요약을 새로 만들지 않고 이것을 이력서 질문의 참고 자료로 쓴다. 없으면 요약 없이 만든다.
 - Agent 에 반영했다(2026-11-29): `parts` 가 한 부분만이면 나머지 부분의 모델 호출을 건너뛰고 그 부분은 비워서 돌려준다(질문만이면 요약 호출이 빠져 모델 호출이 세 번에서 두 번으로 준다).
 - `parts`(선택): 이번에 필요한 부분. `["SUMMARY"]` 또는 `["QUESTIONS"]`. 없으면 둘 다 만든다. 백엔드는 2.6의 `target`이 `SUMMARY`·`QUESTIONS`일 때만 보낸다. Agent는 필요 없는 부분을 만들지 않아도 된다(그 부분은 비워서 돌려준다). 둘 다 돌려줘도 백엔드는 요청한 부분만 저장한다.
-- 응답의 `summary.checkItems`(선택)는 2.6의 모양이다.
 - `questionSetting`(선택, 2026-11-29 더함. 세 레포 합의 전 제안): 그 면접에 맞는 에이전트(면접 종류)의 질문 유형과 금지 질문이다. 에이전트는 면접의 `track` + 지원자의 유형(`applicantType`) + 면접의 종류(`interviewType`)로 찾는다. 백엔드는 사용 중인 질문 유형만 우선순위 순으로(앞이 먼저) 보낸다. 맞는 에이전트가 없거나, 지원자의 유형을 모르거나, 사용 중인 질문 유형도 공통 금지 질문도 없으면 보내지 않는다(그때는 지금까지와 같이 만든다).
   - Agent는 `types` 가 있으면 질문을 그 유형에 맞춰 만들고 `questions[].category` 에 유형의 `name` 을 그대로 적는다. 앞 유형부터 채우고, `criteria` 를 따른다. `target` 이 `RULE` 이면 지원자 자료가 대상 조건 글(`rule`)에 맞을 때만 그 유형의 질문을 만들고, 맞는지 판단하기 애매하면 `unsure` 가 `SKIP` 이면 만들지 않고 `ASK` 면 만든다. `target` 이 `ALL` 이면 모든 지원자에게 만든다(`rule` 은 `""`). `rule` 안의 「지원자 정보.항목」은 관리자가 고른 지원자 정보의 항목 이름이다(2026-12-05. 전에는 `conditionMode` · `conditions[{ source, fields, condition }]` 였다). `ban`(공통, 유형별)에 해당하는 질문은 만들지 않는다.
   - 어떤 유형의 질문이 하나도 없고 그 유형에 `fallback` 이 있으면 Agent가 그 글을 질문으로 넣고 `questions[].fallback: true` 로 준다(전체 질문 수 `questionCount` 를 넘지 않는 만큼). 그 밖의 질문은 `fallback: false`.
   - 만든 질문이 `questionCount`(jd + resume)보다 모자라면(자료가 적은 지원자, 서로 겹치거나 금지 항목에 걸려 빠진 질문) Agent가 모자란 만큼 채운다(2026-11-30 더함). ① 모자란 수만큼 한 번 더 만든다: 이미 만든 질문과 겹치지 않게, 질문 유형이 있으면 앞(우선순위가 높은) 유형부터. 이 질문은 `fallback: false` 다. ② 위의 "질문이 하나도 없는 유형의 `fallback`"을 넣는다. ③ 그래도 모자라면 관리자가 적어 둔 글을 우선순위 순으로 넣는다: 먼저 유형마다의 `fallback`, 다음에 `examples` 의 줄을 한 줄씩(첫 줄을 모든 유형에서, 그다음 둘째 줄). 이 질문은 `fallback: true` 다. 질문 유형이 없으면 ①만 한다. 다 해도 모자라면 모자란 채로 준다(백엔드는 그 면접을 "질문 수 부족"으로 보여 준다).
   - Agent에 반영했다(2026-11-29). 실제 모델로 확인한 것은 아니다.
 - **Agent에 `persona`와 `predictedFollowUps`를 반영했다(2026-11-30. 실제 모델로 확인한 것은 아니다).** `persona`는 질문을 만드는 프롬프트에 싣는다(요약에는 싣지 않는다). `predictedFollowUps`가 1 이상이면 질문이 다 정해진 뒤 한 번의 호출로 질문마다 그 수만큼 `followUps`를 만든다(`persona.followUpGuide`를 반영한다. 대체 질문에도 붙인다). 금지 항목이 있거나 원래 질문과 겹치는 것은 빼므로 그 수보다 적을 수 있고, 만들지 못하면 `followUps`는 빈 배열이다(질문은 그대로 준다). `predictedFollowUps`가 없거나 0이면 `followUps`는 빈 배열이다.
-- **`applicantType`과 `summary.checkItems`는 아직 반영하지 않았다(2026-11-18).** Agent는 `applicantType`을 무시하고 `checkItems`를 주지 않는다.
+- **Agent에 `applicantType` · `applicantTypeName` 을 반영했다(2026-12-06. 실제 모델로 확인한 것은 아니다).** 요약과 질문을 만드는 프롬프트에 유형을 참고 정보로 싣는다(예상 꼬리질문에는 싣지 않는다). 응답의 `summary.checkItems` 는 없앴다(2026-12-06): 그 모양을 정한 2.6절을 없앴고 백엔드 · 화면 어디에서도 읽지 않는다. 확인할 점은 `summary.checkPoints` 다.
 
 ### 4.2 `POST /internal/v1/evaluations`
 
@@ -371,7 +370,7 @@
 
 `questionBank` 는 그 면접의 에이전트에 달린 질문 은행의 질문(지우지 않은 것, 먼저 넣은 순서로 백엔드 설정 `app.briefing.question-bank-limit` 개까지)이다. 에이전트가 없는 면접은 `[]`. `id` 는 글자(`QBK…`)다(9.5).
 
-`persona`(선택)는 이 면접에 적용되는 페르소나다. Agent는 꼬리질문의 표현에 반영한다(Agent에 아직 반영하지 않았다).
+`persona`(선택)는 이 면접에 적용되는 페르소나다. Agent는 면접 중에 추천하는 꼬리질문의 묻는 방식에 반영한다(2026-12-06 반영. 실제 모델로 확인한 것은 아니다): `followUpGuide` 와 `interviewStyle` 을 따르고 `guard` 를 넘지 않는다. 한 질문은 한 문장으로 두고(`questionLength` 는 따르지 않는다), 관리자가 정한 `followUp` 의 지침 · 금지 질문과 어긋나면 그것을 따른다. 모양이 어긋난 `persona` 는 없는 것으로 본다.
 
 - 2026-12-06 부터 `roomId` · `interviewId` · `questions[].id` · `matchedQuestionId` 는 글자다(17장). `questions` 는 그 방의 메인 면접위원(17.2)에게 보이는 질문 가운데 숨기지 않은 것이다. 저장 응답은 utterances · follow-ups `{ saved }`, refined-transcript `{ saved, jobId }`(`jobId` 는 늘 null), events `{ ok }`. follow-ups 는 방 안에서 이미 받은 `clientId` 를 다시 받으면 새로 저장하지 않고 `saved` 에 세지 않는다(2026-12-06). 받아 적은 말의 `matchedQuestionId` 가 준비된 질문(`EQI…`)이 아니면(채택한 추천 `EFR…` 등) 말에는 남기지 않는다. 메인 면접위원의 물었음 표시는 준비된 질문과 그 방의 꼬리 질문 추천(`EFR…`)에만 남기고, 모르는 ID 는 버린다(2026-12-06).
 - `matchedQuestionId` 가 있는 확정 전사와 `QUESTION_ASKED` 이벤트(`data: { questionId, seq }`)는 메인 면접위원의 "물었음"으로 남는다(17.3).
