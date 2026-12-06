@@ -13,7 +13,7 @@ from app.demo.data import demo_briefing_request
 from app.schemas.backend import BackendEvent, FollowUpItem, FollowUpsRequest, UtteranceItem, UtterancesRequest
 from app.settings import BackendSettings
 from tests.conftest import INTERNAL
-from tests.test_graphs import CRITERIA, TRANSCRIPT
+from tests.test_graphs_live import CRITERIA, TRANSCRIPT
 
 
 def test_health_needs_no_key(client):
