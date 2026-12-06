@@ -722,7 +722,7 @@
 
 - 면접 한 건에 면접위원마다 하나다. 적은 사람만 읽고 쓴다(다른 면접위원 · 관리자가 남의 메모를 읽는 경로는 없다).
 - 내가 배정된 면접이 아니면 `404 MY_INTERVIEW_NOT_FOUND` "내가 면접위원인 면접이 아닙니다." 없는 면접도, 배정되지 않은 관리자도 같다.
-- 4,000자까지다. 넘는 부분은 잘라서 저장한다(오류가 아니다. 백엔드 설정 `app.memo.max-length`). 앞뒤 공백은 떼지 않는다. `memo` 를 보내지 않으면 빈 메모로 저장한다.
+- 보낸 글을 **자르지 않고** 그대로 저장한다(2026-12-06. 앞에는 4,000자에서 잘랐다. 경력 메모 칸은 CLOB). 앞뒤 공백은 떼지 않는다. `memo` 를 보내지 않거나 빈 글이면 빈 메모로 저장한다.
 
 ## 9. 기존 API에 더한 값 (제안. 새 목업 v2 기준, 세 레포 합의 전)
 
@@ -736,6 +736,7 @@
 
 - `Room` 응답(`POST /interviews/{id}/room`, `GET /rooms/{id}`, `POST /rooms/{id}/start`, `POST /rooms/{id}/end`)에 `endedBy`: 면접을 끝낸 사용자의 이름. 끝나지 않았으면 `null`.
 - `POST /rooms/{id}/end` 를 부른 사용자를 저장한다. 이 값이 생기기 전에 끝난 방과 끝낸 사용자를 찾을 수 없는 방도 `null`.
+- 2026-12-06: 같은 방식으로 `startedBy`(면접을 시작한 사용자의 이름. 시작 전이면 `null`)를 더했다. 둘 다 DB 에는 **사번**으로 저장하고 응답에서 이름으로 바꾼다(17장).
 
 ```json
 { "id": 21, "interviewId": 301, "status": "ENDED", "createdAt": "...", "startedAt": "...", "endedAt": "...",
@@ -1559,7 +1560,7 @@ Agent `/health` 응답에 더한 값(4장):
 ```json
 // Room
 { "id": "ERM2026120600000001", "interviewId": "EIV2026120600000001", "status": "LIVE",
-  "createdAt": "...", "startedAt": "...", "endedAt": null, "endedBy": null, "lastSeq": 12, "refined": false }
+  "createdAt": "...", "startedAt": "...", "startedBy": "가상이름", "endedAt": null, "endedBy": null, "lastSeq": 12, "refined": false }
 // Ticket
 { "ticket": "<JWT, 5분>", "agentWsUrl": "ws://localhost:8000/ws/v1/rooms/ERM2026120600000001", "expiresIn": 300 }
 // Utterance
@@ -1575,7 +1576,7 @@ Agent `/health` 응답에 더한 값(4장):
 ```
 
 - 입장권 JWT(HS256, 비밀키 `ROOM_TICKET_SECRET` 은 백엔드와 Agent 가 공유) 클레임: `sub`(사용자 id), `name`, `roomId`(글자 `ERM…`), `audio`(boolean), `exp`.
-- `endedBy`: 방을 끝낸 사람의 이름(9.1). `refined`: 보정 전사가 들어왔는가.
+- `startedBy` · `endedBy`: 방을 시작한 · 끝낸 사람의 이름(9.1). DB 에는 사번으로 저장하고 응답에서 이름으로 바꾼다. 시작 · 끝나기 전, 그 사번의 사용자를 찾을 수 없을 때, 시간이 지나 서버가 끝냈을 때는 `null`. `refined`: 보정 전사가 들어왔는가.
 - FollowUp 의 `origin`: `ANSWER`(답을 듣고 Agent 가 추천) · `PREPARED`(준비된 질문의 예상 꼬리 질문을 Agent 가 골라 추천. 15.2). `used` · `questionId` 는 **나의** 채택이다: 채택했으면 `true` 와, 질문 목록에 나오는 id(`PREPARED` 는 그 예상 꼬리 질문의 `EQI`, `ANSWER` 는 추천 자체의 `EFR`).
 - Question 의 `source`: `QUESTION_TYPE`(준비된 질문) · `FOLLOW_UP`(예상 꼬리 질문, 또는 채택한 `ANSWER` 추천. 둘 다 `parentQuestionId` 에 부모 질문 id). `expected`: 준비된 예상 꼬리 질문인가. `hidden`: 화면에 보이지 않는 것(아래).
 
