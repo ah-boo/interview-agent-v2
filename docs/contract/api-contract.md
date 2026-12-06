@@ -855,17 +855,16 @@
 
 ### 10.2 응답 모양
 
-올린 기록(`upload`): 올린 적이 없으면 `null`.
+올린 기록(`upload`): 올린 때와 올린 사람만이다. 올린 적이 없으면 `null`.
 
 ```json
-{ "fileName": "기본사항.xlsx", "rows": 450, "uploadedAt": "2026-11-28T09:00:00+09:00", "uploadedBy": "김서연",
-  "edits": 0, "editedAt": null, "editedBy": "", "kept": 0 }
+{ "uploadedAt": "2026-11-28T09:00:00+09:00", "uploadedBy": "김서연" }
 ```
 
-- `edits` · `editedAt` · `editedBy`: 올린 뒤 화면(면접 일정)에서 고친 횟수와 마지막으로 고친 때 · 사람. `kept`: 다시 올릴 때 면접일이 지나 앞의 내용을 그대로 둔 지원자 수.
-- **지원자 파일 8종은 올린 기록을 따로 저장하지 않는다(2026-12-05)**: `GET …/applicant-files` 의 `upload` 는 그 시즌 · 그 정보의 줄에서 읽는다. `rows` = 줄 수, `uploadedAt` · `uploadedBy` = 가장 늦게 넣은 줄의 때 · 사람(이름. 사용자 목록에 없는 사번이면 `"-"`, 서버가 넣은 줄이면 `null`). `fileName` 은 `null`, `kept` · `edits` 는 0 이다. 파일 이름과 `kept` 는 올린 직후의 응답(`POST`)에만 있다. 일정 파일 네 칸도 같다(그 시즌 · 그 면접 종류의 지원자 일정 · 면접위원 일정 줄에서 읽는다. 조 고치기로 넣은 줄도 센다).
+- **올린 기록을 따로 저장하지 않는다(2026-12-05)**: `GET …/applicant-files` 의 `upload` 는 그 시즌 · 그 정보의 줄에서 읽는다. `uploadedAt` · `uploadedBy` = 가장 늦게 넣은 줄의 때 · 사람(이름. 사용자 목록에 없는 사번이면 `"-"`, 서버가 넣은 줄이면 `null`). 일정 파일 네 칸도 같다(그 시즌 · 그 면접 종류의 지원자 일정 · 면접위원 일정 줄에서 읽는다. 조 고치기로 넣은 줄도 센다).
+- 2026-12-06: `upload` 에서 `fileName` · `rows`(줄 수) · `kept` · `edits` · `editedAt` · `editedBy` 를 뺐다(새 DB 구상에 올린 기록 표가 없다). 파일 이름 · 줄 수 · 그대로 둔 수는 **올린 직후의 응답(`POST`)에만** 있다: `fileName`, `rows`(올린 뒤 그 정보의 줄 수), `kept`(면접일이 지나 앞의 내용을 그대로 둔 지원자 수. 일정 파일은 0). 화면에서 고친 횟수는 남기지 않는다.
 - `GET /new-grad/applicant-files` → `{ items: [{ table, name, upload }], applicantCount, orphanRows }`. `orphanRows` 는 기본사항에 없는 접수번호의 줄 수(다른 일곱 정보를 합쳐서).
-- `POST /new-grad/applicant-files` → `{ table, name, ...upload, applicantType, applicantTypes, keptOtherRows }`. `applicantType`: 고른 유형 코드(고르지 않았으면 `null`). `applicantTypes`: 이번에 줄을 바꾼 유형 코드들(고른 유형, 고르지 않았으면 파일에 든 유형). `keptOtherRows`: 바꾼 유형이 아니라서 건드리지 않고 그대로 둔 앞 줄 수(다른 유형인 지원자의 줄 + 기본사항에 없는 접수번호의 줄. 세 유형이 모두 든 파일이면 0). `POST /new-grad/schedule-files` → `{ interviewType, interviewTypeName, kind, name, ...upload, applicantType, applicantTypes, keptOtherRows, keptGroups }`(뜻은 지원자 파일과 같다. `keptOtherRows` 는 다른 유형의 줄이라 그대로 둔 앞 줄 수, `keptGroups` 는 면접일이 지나 그대로 둔 조 수. `kept` 는 0).
+- `POST /new-grad/applicant-files` → `{ table, name, uploadedAt, uploadedBy, fileName, rows, kept, applicantType, applicantTypes, keptOtherRows }`. `applicantType`: 고른 유형 코드(고르지 않았으면 `null`). `applicantTypes`: 이번에 줄을 바꾼 유형 코드들(고른 유형, 고르지 않았으면 파일에 든 유형). `keptOtherRows`: 바꾼 유형이 아니라서 건드리지 않고 그대로 둔 앞 줄 수(다른 유형인 지원자의 줄 + 기본사항에 없는 접수번호의 줄. 세 유형이 모두 든 파일이면 0). `POST /new-grad/schedule-files` → `{ interviewType, interviewTypeName, kind, name, uploadedAt, uploadedBy, fileName, rows, kept, applicantType, applicantTypes, keptOtherRows, keptGroups }`(뜻은 지원자 파일과 같다. `keptOtherRows` 는 다른 유형의 줄이라 그대로 둔 앞 줄 수, `keptGroups` 는 면접일이 지나 그대로 둔 조 수. `kept` 는 0).
 - `GET /new-grad/schedule-files` → `{ items: [{ interviewType, interviewTypeName, kind, name, upload }] }`. 네 칸이 인성(지원자 일정 · 면접위원) → 직무 순서로 온다.
 - **면접 일정은 채용 시즌 · 면접 종류마다 따로다(2026-12-05. 새 DB 구상 `new-grad-schedule-db.md`)**: 면접 종류는 인성 면접(`PERSONALITY`) · 직무 면접(`JOB`)이고, 파일 안의 열이 아니라 파일을 넣은 칸(`interviewType`)이 정한다. 같은 조 코드라도 인성 A1 과 직무 A1 은 다른 조다. 일정 경로의 `interviewType` 을 주지 않으면 `PERSONALITY` 로 본다(조회의 `ALL` 은 두 면접 종류를 함께). 모르는 값이면 400 `INTERVIEW_TYPE_INVALID`. 앞 판의 `PUT /new-grad/schedule/groups/{groupCode}`(면접 종류 없음)는 인성 면접의 조로 처리하고, 프런트가 새 경로로 바뀌면 없앤다.
 
