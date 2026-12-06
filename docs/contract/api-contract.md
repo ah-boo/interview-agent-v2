@@ -59,7 +59,7 @@
 | `RoomStatus` | `CREATED`, `LIVE`, `ENDED` |
 | `Speaker` | `INTERVIEWER`, `CANDIDATE`, `UNKNOWN` |
 | `SpeakerMethod` | `MANUAL`(면접관이 지정), `QUESTION_MATCH`(질문 유사도), `RULE`(말투·문형 규칙), `LLM`(문맥 판정), `CHANNEL`(마이크·트랙 분리), `NONE` |
-| `QuestionSource` | `JD`, `RESUME`, `BANK`, `FOLLOW_UP`, `MANUAL` |
+| `QuestionSource` | `QUESTION_TYPE`(에이전트의 질문 유형으로 만든 준비된 질문. 17장), `FOLLOW_UP`(예상 꼬리 질문 · 채택한 답변 추천). `JD` · `RESUME` · `BANK` · `MANUAL` 은 없앤 예전 면접(2.6)의 값이라 17장의 질문에는 나오지 않는다 |
 | `JobStatus` | `PENDING`, `RUNNING`, `SUCCEEDED`, `FAILED` |
 | `JobType` | `BRIEFING`, `AI_EVALUATION`, `REPORT` |
 | `ReportBasis` | `LIVE`(실시간 전사 기반 초안), `REFINED`(사후 STT 보정본 기반) |
@@ -672,7 +672,7 @@
 - 권한은 사용자 목록을 읽을 때와 로그인(토큰 갱신 포함)할 때 면접 일정으로 다시 맞춰 저장한다. 일정이 바뀌면 만료일도 바뀐다(면접이 늘면 늘고 당겨지면 준다). 면접에서 모두 빠진 사람은 앞서 받은 만료일을 그대로 둔다.
 - 상태는 저장하지 않고 읽을 때 오늘 날짜로 계산한다.
 - 관리자는 이 규칙을 받지 않는다(`grant: null`). 면접위원을 관리자로 바꾸면 기한이 없어지고, 관리자를 면접위원으로 바꾸면 저장된 권한으로 다시 본다(받은 적이 없으면 `NONE`).
-- **지금 마지막 면접일을 읽는 곳**: 백엔드에 있는 면접(2.5)의 일정 시각(`scheduledAt`)과 배정된 면접위원이다. 구분은 면접의 `track`, 취소된(`CANCELED`) 면접과 일정이 없는 면접은 세지 않는다. 새 목업의 신입 평가위원조 · 경력 면접 일정은 아직 백엔드에 저장하지 않으므로, 생기면 읽는 곳을 더한다(`user.GrantSource`). 일정에만 있는 사람을 사용자로 저절로 더하는 것도 그때 만든다.
+- **지금 마지막 면접일을 읽는 곳**(2026-12-06. 앞에는 예전 면접(2.5)의 일정이었고, 2.5 는 없앴다): 신입은 진행 중인 채용 시즌의 평가위원조에 든 면접위원과 그 조의 면접일(10장), 경력은 면접 일정의 면접위원과 면접일(11장)이다(`user.GrantSource` 의 구현 둘. `sources` 의 `NEW_GRAD_SCHEDULE` · `EXPERIENCED_SCHEDULE`). 일정에만 있는 사람은 일정을 올리거나 불러올 때 면접위원 사용자로 저절로 더한다.
 
 **로그인 막기** (`POST /auth/dev-login`, `GET /auth/sso/login`, `POST /auth/refresh`. 면접위원만)
 
@@ -741,7 +741,7 @@
 - 2026-12-06: 같은 방식으로 `startedBy`(면접을 시작한 사용자의 이름. 시작 전이면 `null`)를 더했다. 둘 다 DB 에는 **사번**으로 저장하고 응답에서 이름으로 바꾼다(17장).
 
 ```json
-{ "id": 21, "interviewId": 301, "status": "ENDED", "createdAt": "...", "startedAt": "...", "endedAt": "...",
+{ "id": "ERM2026120600000001", "interviewId": "EIV2026120600000001", "status": "ENDED", "createdAt": "...", "startedAt": "...", "startedBy": "가상이름", "endedAt": "...",
   "endedBy": "가상이름", "lastSeq": 42, "refined": false }
 ```
 
@@ -810,7 +810,7 @@
 - `null` 이 되는 경우: 지원자의 유형을 모를 때(`applicantType: null`), 유형이 그 `track` 의 것이 아닐 때, 그 유형에 `JOB` · `PERSONALITY` 코드의 면접 종류가 없을 때.
 - 유형 코드 `CAREER_PHD`(기업경력+박사)는 지금의 `ApplicantType` 에 없어서 이 유형의 에이전트는 찾아지지 않는다.
 - 이 응답에 지원자의 이름 · 번호 등 블라인드 항목은 더하지 않았다.
-- 입장권의 `LIVE_DISABLED` 판단은 바꾸지 않았다. 지금처럼 백엔드 설정 `app.live.*`(구분별)로 정하고, 에이전트의 사용 여부 · 면접 AI 사용 여부는 보지 않는다.
+- 입장권의 `LIVE_DISABLED` 판단: 2026-12-06 부터 그 면접의 에이전트를 본다(17장). 에이전트가 맞춰져 있고 사용 중(`enabled`)이며 실시간 기능을 쓰면(`liveEnabled`) 입장권을 주고, 아니면 `409 LIVE_DISABLED` 다. 앞에는 백엔드 설정 `app.live.*`(구분별)로 정했는데 그 설정은 없앴다.
 
 ---
 
@@ -1577,6 +1577,7 @@ Agent `/health` 응답에 더한 값(4장):
 ```
 
 - 입장권 JWT(HS256, 비밀키 `ROOM_TICKET_SECRET` 은 백엔드와 Agent 가 공유) 클레임: `sub`(사용자 id), `name`, `roomId`(글자 `ERM…`), `audio`(boolean), `exp`.
+- Utterance 의 `source`: `LIVE`(면접 중 실시간으로 받아 적은 말) · `POST`(면접 뒤 보정 전사. 5.3 의 콜백이 오면 방의 `refined` 가 `true` 가 되고, 그 뒤로 받아 적은 말 목록은 `POST` 만 준다).
 - `startedBy` · `endedBy`: 방을 시작한 · 끝낸 사람의 이름(9.1). DB 에는 사번으로 저장하고 응답에서 이름으로 바꾼다. 시작 · 끝나기 전, 그 사번의 사용자를 찾을 수 없을 때, 시간이 지나 서버가 끝냈을 때는 `null`. `refined`: 보정 전사가 들어왔는가.
 - FollowUp 의 `origin`: `ANSWER`(답을 듣고 Agent 가 추천) · `PREPARED`(준비된 질문의 예상 꼬리 질문을 Agent 가 골라 추천. 15.2). `used` · `questionId` 는 **나의** 채택이다: 채택했으면 `true` 와, 질문 목록에 나오는 id(`PREPARED` 는 그 예상 꼬리 질문의 `EQI`, `ANSWER` 는 추천 자체의 `EFR`).
 - Question 의 `source`: `QUESTION_TYPE`(준비된 질문) · `FOLLOW_UP`(예상 꼬리 질문, 또는 채택한 `ANSWER` 추천). `parentQuestionId`: 예상 꼬리 질문은 부모 질문 id, 채택한 `ANSWER` 추천은 `null` 이다(화면은 그 추천의 `basedOnSeq` 바로 전에 물은 질문 아래에 붙인다. 손으로 표시한 물었음과 꼬리의 꼬리까지 따르려고 부모를 굳혀 주지 않는다. 2026-12-06 에 앞의 "둘 다 부모 질문 id"를 바로잡음). `expected`: 준비된 예상 꼬리 질문인가. `hidden`: 화면에 보이지 않는 것(아래).
