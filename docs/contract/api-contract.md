@@ -31,7 +31,7 @@
 
 ## 1. 공통 규칙
 
-- JSON 필드는 camelCase. 시각은 ISO-8601 오프셋 포함(`2026-11-13T14:00:00+09:00`). 새 DB 설계의 표는 id 가 글자다(머리글자 3 + 날짜 8자리 + 번호 8자리. 예: 경력 면접 `EIV…`, 면접 방 `ERM…`, 질문 `EQI…`, 꼬리 질문 추천 `EFR…`, 받아 적은 말 `EUT…`). 그 밖의 표(사용자, 질문 은행 등)는 숫자(Long)다.
+- JSON 필드는 camelCase. 시각은 ISO-8601 오프셋 포함(`2026-11-13T14:00:00+09:00`). 새 DB 설계의 표는 id 가 글자다(머리글자 3 + 날짜 8자리 + 번호 8자리. 예: 경력 면접 `EIV…`, 면접 방 `ERM…`, 질문 `EQI…`, 꼬리 질문 추천 `EFR…`, 받아 적은 말 `EUT…`, 질문 은행 `QBK…`). 그 밖의 표(사용자 등)는 숫자(Long)다.
 - 목록 응답은 `{ "items": [...], "page": 0, "size": 20, "total": 132 }`. 페이지가 없는 목록은 `{ "items": [...] }`.
 - 오류 응답(모든 구간 공통):
 
@@ -121,9 +121,10 @@
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| GET | `/question-bank?jobCode=&category=&q=` | 질문 은행 |
-| POST | `/question-bank` | `{ "jobCode", "interviewType", "category", "text", "sampleAnswer"? }` (ADMIN) |
-| DELETE | `/question-bank/{id}` | (ADMIN) |
+| GET | `/question-bank?agentId=&jobCode=&category=&q=` | 질문 은행(지우지 않은 질문). 9.5 |
+| GET | `/question-bank/fields` | 분야로 고를 수 있는 값. 9.5 |
+| POST | `/question-bank` | `{ "agentId", "jobCode", "category"?, "text" }` (ADMIN). 9.5 |
+| DELETE | `/question-bank/{id}` | `id` 는 글자(`QBK…`). 지움 표시한다 (ADMIN). 9.5 |
 | GET | `/health` | `{ "status": "UP", "agent": "UP" }` (인증 없음) |
 
 - 없앴다(2026-12-06): `GET /dashboard/summary`, `POST /question-bank/from-question/{questionId}`(옛 면접의 질문을 담던 것).
@@ -263,7 +264,7 @@
 // 요청
 { "track": "NEW_GRAD", "interviewType": "JOB", "jobTitle": "SW개발", "jdText": "...",
   "candidate": { "profile": { /* 2.3의 profile, 블라인드 제외본 */ } },
-  "questionBank": [ { "id": 31, "category": "CS기초", "text": "..." } ],
+  "questionBank": [ { "id": "QBK2026120600000001", "category": "CS기초", "text": "..." } ],
   "questionCount": { "jd": 4, "resume": 6 },
   "applicantType": "OPEN",
   "persona": { "name": "행동 탐색형", "description": "...", "interviewStyle": "...", "questionLength": "LONG", "followUpGuide": "...", "guard": "..." },
@@ -361,9 +362,11 @@
   "jobTitle": "SW개발", "jdText": "...",
   "candidateBrief": "블라인드 처리된 지원자 요약 텍스트 (사전 리포트 headline + keyPoints)",
   "questions": [ { "id": "EQI2026120600000001", "source": "QUESTION_TYPE", "category": "프로젝트", "text": "..." } ],
-  "questionBank": [ { "id": 31, "category": "CS기초", "text": "..." } ],
+  "questionBank": [ { "id": "QBK2026120600000001", "category": "CS기초", "text": "..." } ],
   "persona": { "name": "행동 탐색형", "description": "...", "interviewStyle": "...", "questionLength": "LONG", "followUpGuide": "...", "guard": "..." } }
 ```
+
+`questionBank` 는 그 면접의 에이전트에 달린 질문 은행의 질문(지우지 않은 것, 먼저 넣은 순서로 백엔드 설정 `app.briefing.question-bank-limit` 개까지)이다. 에이전트가 없는 면접은 `[]`. `id` 는 글자(`QBK…`)다(9.5).
 
 `persona`(선택)는 이 면접에 적용되는 페르소나다. Agent는 꼬리질문의 표현에 반영한다(Agent에 아직 반영하지 않았다).
 
@@ -480,7 +483,7 @@
 
 - `Agent.interviewType` 은 면접 종류 코드, `name` 은 화면에 보이는 이름, `order` 는 유형 안의 순서다. `questionTypes` 는 우선순위 순이다.
 - `Agent.followUpCount` 는 면접 중 한 번에 추천하는 꼬리 질문 수(`FollowUpSetting.count`), `reportItemCount` 는 리포트 항목 수다.
-- `Agent.use` 는 이 면접 종류가 쓰인 곳이다: 이 면접 종류로 질문을 만든 지원자 수, 면접 일정 수, 질문 은행의 질문 수. **지금 백엔드는 모두 0 으로 준다**(지원자 · 면접 일정을 면접 종류에 잇는 저장과 질문 은행의 에이전트 연결이 아직 없다). `last` 는 유형의 마지막 면접 종류인가.
+- `Agent.use` 는 이 면접 종류가 쓰인 곳이다: 이 면접 종류로 질문을 만든 지원자 수, 면접 일정 수, 질문 은행의 질문 수(지우지 않은 것). 지금 백엔드는 `applicants` · `interviews` 를 0 으로 준다(지원자 · 면접 일정을 면접 종류에 잇는 저장이 아직 없다). `last` 는 유형의 마지막 면접 종류인가.
 - `QuestionPrep.items` 의 순서가 우선순위다. `limits` 는 화면이 질문 수의 범위를 읽는 곳이다(백엔드 설정 `app.agent-config.*`).
 - `QuestionType.target` 은 `RULE`(조건에 해당하는 지원자) · `ALL`(모든 지원자). `rule` 은 「지원자 정보.항목」을 넣은 대상 조건 글이고 `ALL` 이면 `""`. `unsure` 는 판단이 애매할 때 `SKIP`(질문을 만들지 않음) · `ASK`(질문을 만듦). `testedRule` 은 마지막으로 실제 지원자로 테스트한 대상 조건 글이다(화면은 지금 `rule` 과 다르면 "테스트 안 함"으로 보인다. 테스트한 적이 없거나 `ALL` 이면 `""`).
 - `ApplicantSource`: `key` 는 지원자 정보(표)의 키, `rows` 는 지원자 한 명에 한 줄(`one`) · 여러 줄(`many`) · 시스템 계산(`calc`). `fields[].type` 은 값의 종류 `date` · `num` · `code` · `text` · `calc`. 구분(신입 · 경력)에 따라 목록이 다르고 마지막 묶음이 시스템 계산(`key: "calc"`)이다. 이름 · 블라인드 항목 · 연결용 키는 목록에 없다.
@@ -777,25 +780,31 @@
 - Agent 의 사전 리포트 응답(4.1)의 `questions[]` 항목에 `fallback`(boolean)이 오면 그 질문에 저장한다. 없으면 `false`.
 - 면접 중에 채택한 꼬리 질문, 직접 더한 질문, 이 값이 생기기 전에 저장된 질문은 `fallback: false`.
 
-### 9.5 질문 은행과 에이전트 연결 `agentId` (2.9 질문 은행, 7 에이전트 관리)
+### 9.5 질문 은행 (2.9 질문 은행, 7 에이전트 관리. 2026-12-06 새 DB 구상 `system-db.md` 3.3 의 표 `question_bank` 로 바꿈)
 
-- 질문 은행의 질문에 `agentId`(에이전트 = 7장의 면접 종류의 `id`. 글자다(2026-12-05. 전에는 숫자). 없으면 `null`)를 더했다. 응답에 함께 온다.
-- `GET /question-bank?agentId=`: 그 에이전트에 달린 질문만. 기존 `jobCode`, `category`, `q` 와 함께 쓸 수 있다.
-- `POST /question-bank` 에 `agentId` 를 **보내면** 아래 순서로 검사하고, `interviewType` 은 보낸 값이 아니라 그 에이전트의 면접 종류 코드로 채운다(코드가 `JOB` · `PERSONALITY` 가 아니면 `null`).
+- 질문 은행의 질문은 에이전트마다 둔다. 그 에이전트를 쓰는 면접에서 면접위원이 이 질문을 말하면 Agent 가 알아본다(5장 context 의 `questionBank`).
+- 질문: `{ "id": "QBK2026120600000001", "agentId": "AGT…", "jobCode": "SW", "jobName": "SW", "category": "CS기초", "text": "..." }`
+  - `id` 는 글자다(`QBK` + 날짜 8자리 + 번호 8자리. 전에는 숫자).
+  - `agentId` 는 에이전트(7장의 면접 종류의 `id`)다. 늘 있다.
+  - `jobCode` 는 분야 코드(코드 그룹 `QUESTION_BANK_FIELD`, 16장), `jobName` 은 그 이름이다(코드가 없어졌으면 `jobCode` 그대로).
+  - `category` 는 분류(자유 글, 50자까지. 없으면 `null`).
+  - 없앴다(2026-12-06): `interviewType`, `sampleAnswer`(새 표에 없다. 면접 유형은 에이전트가 정한다).
+- `GET /question-bank?agentId=&jobCode=&category=&q=`: 지우지 않은 질문, 먼저 넣은 순서. `agentId` 는 그 에이전트의 질문만, `q` 는 질문 글에 든 말로 찾는다. 모두 함께 쓸 수 있다.
+- `GET /question-bank/fields` → `{ items: [{ code, name }] }`. 코드 그룹 `QUESTION_BANK_FIELD` 의 쓰는 코드(순서대로)다. 관리자 화면은 분야를 여기서 고른다. 로그인한 사용자 모두 읽는다.
+- `POST /question-bank` `{ "agentId", "jobCode", "category"?, "text" }` (ADMIN) → 넣은 질문. 아래 순서로 검사한다.
 
 | 상태 | code | 메시지 |
 | --- | --- | --- |
-| 400 | `BANK_AGENT` | 에이전트를 골라 주세요. (없는 에이전트) |
+| 400 | `BANK_AGENT` | 에이전트를 골라 주세요. (`agentId` 가 없거나 없는 · 지운 에이전트) |
 | 400 | `BANK_AGENT_OFF` | 면접 AI를 쓰는 에이전트만 고를 수 있습니다. (사용 여부나 면접 AI 사용 여부가 꺼져 있음) |
 | 400 | `BANK_TEXT` | 질문을 적어 주세요. (`text` 가 비어 있음) |
-| 400 | `BANK_FIELD` | 분야를 골라 주세요. (`jobCode` 가 코드 그룹 `QUESTION_BANK_FIELD` 의 쓰는 코드가 아님. 2026-12-06 더함) |
-| 400 | `BANK_CATEGORY` | 분류는 50자까지 적을 수 있습니다. (2026-12-06 더함) |
+| 400 | `BANK_FIELD` | 분야를 골라 주세요. (`jobCode` 가 코드 그룹 `QUESTION_BANK_FIELD` 의 쓰는 코드가 아님) |
+| 400 | `BANK_CATEGORY` | 분류는 50자까지 적을 수 있습니다. |
+| 409 | `BANK_QUESTION_EXISTS` | 이 에이전트에 같은 질문이 이미 있습니다. (같은 에이전트의 지우지 않은 질문 가운데 앞뒤 빈칸을 뺀 글이 같은 것) |
 
-- **분야(2026-12-06 더함)**: `GET /question-bank/fields` → `{ items: [{ code, name }] }`. 코드 그룹 `QUESTION_BANK_FIELD`(16장)의 쓰는 코드(순서대로)다. 관리자 화면은 분야를 여기서 고른다. 로그인한 사용자 모두 읽는다.
-- `BANK_FIELD` · `BANK_CATEGORY` 는 `agentId` 를 보낼 때만 본다(아래의 예전 방식은 그대로).
-- 질문 은행의 질문에 `jobName`(분야 이름. `QUESTION_BANK_FIELD` 에서 `jobCode` 의 이름, 없으면 `jobCode` 그대로, `jobCode` 가 없으면 `null`)을 더했다.
-- `agentId` 를 **보내지 않으면** 예전 그대로다(보낸 `interviewType` 을 넣고, `text` 가 비면 400 `VALIDATION_FAILED`). 면접에서 쓴 질문을 담는 것(`POST /question-bank/from-question/{questionId}`)도 그대로이고 `agentId` 는 `null` 이다.
-- 에이전트의 `use.bank`(7.2)가 그 에이전트에 달린 질문 수가 된다. 질문이 달린 에이전트는 지우기(`DELETE /agents/{id}`)와 코드 바꾸기(`PATCH /agents/{id}` 의 `code`)가 409 `AGENT_IN_USE` 다. `use.applicants` · `use.interviews` 는 아직 0 이다.
+- `DELETE /question-bank/{id}` (ADMIN) → `204`. 줄을 지우지 않고 지움 표시한다. 없거나 이미 지운 질문은 `404 QUESTION_BANK_NOT_FOUND` "질문을 찾을 수 없습니다.". 지운 질문과 같은 글은 다시 넣을 수 있다.
+- 없앴다(2026-12-06): `agentId` 없이 넣는 예전 방식(`interviewType` · `sampleAnswer` 를 받고 `text` 가 비면 `VALIDATION_FAILED`).
+- 에이전트의 `use.bank`(7.2)는 그 에이전트의 지우지 않은 질문 수다. 질문이 달린 에이전트는 지우기(`DELETE /agents/{id}`)와 코드 바꾸기(`PATCH /agents/{id}` 의 `code`)가 409 `AGENT_IN_USE` 다. `use.applicants` · `use.interviews` 는 아직 0 이다.
 
 ### 9.6 방 정보(context)의 꼬리 질문 설정 `followUp` (5 Agent → 백엔드)
 
