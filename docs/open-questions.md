@@ -84,16 +84,16 @@
 | Knox Teams 담당 | 화상 면접 음성을 받는 방법(참가자별 트랙) |
 | 인프라 | Redis(Sentinel) 접속 정보, 로드밸런서의 WebSocket·경로 해시 지원, 서버 메모리 |
 
-## 6. API 명세에 있지만 아직 만들지 않은 것 (2026-11-18 회의 반영)
+## 6. API 명세의 선택 항목 (2026-11-18 회의 반영)
 
-백엔드는 아래 항목을 보내고 받을 준비가 됐다. Agent는 면접 종류(`JOB`, `PERSONALITY` 두 가지)만 반영했다. 모르는 요청 항목은 `CamelModel`의 `extra="ignore"`로 무시하므로 지금은 오류 없이 지나간다. 하나를 만들면 이 표에서 그 줄을 지운다.
+아직 만들지 않은 것은 없다(2026-12-06). 모두 가짜 모델로만 확인했고, 실제 모델에서 요약 · 질문이 얼마나 달라지는지는 보지 못했다. 모르는 요청 항목은 `CamelModel`의 `extra="ignore"`로 무시한다.
 
-| 항목 | API 명세 | 지금 | 만들 곳 |
+| 항목 | API 명세 | 지금 | 있는 곳 |
 | --- | --- | --- | --- |
-| 사전 리포트 요청의 `applicantType`을 질문의 표현과 내용에 반영(`persona`는 2026-11-30에 반영했다) | 4.1 | 무시한다 | `app/schemas/internal.py`의 `BriefingRequest`, `app/prompts/briefing.py`, `app/graphs/briefing.py`, `app/providers/fake_responses.py` |
-| 사전 리포트 응답의 `summary.checkItems` | 4.1, 2.6 | 주지 않는다(`checkPoints`만 준다) | `BriefingSummary`(`app/schemas/internal.py`), `app/prompts/briefing.py`, `app/graphs/briefing.py` |
-| 방 정보(context)의 `persona`를 꼬리질문 표현에 반영 | 5장 | 무시한다 | `app/schemas/backend.py`의 `RoomContext`, `app/prompts/live.py`(`followup`), `app/graphs/followup.py`, `app/live/followups.py` |
-| `/health`의 `llmStatus`·`sttStatus`. 있어야 백엔드의 시스템 상태 화면이 LLM과 음성 인식을 따로 보여 준다(없으면 Agent의 상태를 따른다) | 4장, 2.13 | 싣지 않는다(`status`, `llm`, `stt`만 준다) | `app/schemas/internal.py`의 `HealthResponse`, `app/api/internal.py`의 `health` |
+| 사전 리포트 요청의 `applicantType` · `applicantTypeName` | 4.1 | 반영했다(2026-12-06): 요약과 질문 프롬프트에 `applicant_type` 태그로 싣는다(이름이 있으면 이름, 없으면 코드). 참고 정보일 뿐이고 유형마다 다른 규칙은 두지 않는다(유형은 관리자가 코드 관리에서 늘리고, 유형별 차이는 `questionSetting`으로 온다) | `BriefingRequest.applicant_type_label`(`app/schemas/internal.py`), `_type_parts`(`app/prompts/briefing.py`), `_typed`(`app/graphs/briefing.py`) |
+| 사전 리포트 응답의 `summary.checkItems` | - | 만들지 않고 명세에서 없앴다(2026-12-06): 모양을 정한 2.6절이 없어졌고 백엔드 · 화면이 읽지 않는다. 확인할 점은 `checkPoints`다 | - |
+| 방 정보(context)의 `persona`를 면접 중 꼬리질문에 반영 | 5장 | 반영했다(2026-12-06): `followUpGuide` · `interviewStyle`을 따르고 `guard`를 넘지 않는다. 한 질문은 한 문장을 지킨다. 관리자 설정(`followUp`)이 페르소나보다 앞선다. 모양이 어긋난 값은 없는 것으로 본다 | `RoomContext.persona`(`app/schemas/backend.py`), `_PERSONA_RULE`(`app/prompts/live.py`), `app/graphs/followup.py`, `app/live/followups.py` |
+| `/health`의 `llmStatus`·`sttStatus` | 4장, 2.13 | 싣는다(2026-12-06): provider의 `health`(연달아 실패한 횟수)로 정하고 역할 둘 가운데 나쁜 쪽이다. 아직 부르지 않은 모델은 `OK`다 | `HealthResponse`(`app/schemas/internal.py`), `health`와 `_worst`(`app/api/internal.py`) |
 
 함께 알아 둘 것:
 

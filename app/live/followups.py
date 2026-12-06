@@ -89,9 +89,11 @@ class FollowUpScheduler:
         # 관리자가 정한 지침·금지 질문·한 번에 추천하는 수(방 정보의 followUp). 없으면 설정 없이 만든다
         config = s.context.follow_up
         admin = admin_settings(config.prompt, config.ban, config.count) if config is not None else None
+        # 이 면접에 적용되는 페르소나(방 정보의 persona). 없으면 표현을 바꾸지 않는다
+        persona = s.context.persona.to_wire() if s.context.persona is not None else None
         try:
             items = await s.deps.graphs.followup(qa=qa, candidate_brief=s.context.candidate_brief, asked=asked,
-                                                 suggested=self.suggested[-12:], admin=admin,
+                                                 suggested=self.suggested[-12:], admin=admin, persona=persona,
                                                  job_title=s.context.job_title, timeout_s=s.live.followup_timeout_s)
         except asyncio.CancelledError:
             raise

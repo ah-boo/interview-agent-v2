@@ -39,6 +39,7 @@ class FollowUpState(TypedDict, total=False):
     suggested: list[str]  # 이 방에서 이미 제안한 꼬리질문
     job_title: str
     admin: dict[str, Any] | None  # 방 정보의 관리자 설정 {guideline, ban, count}. 없으면 설정 없이 만든다
+    persona: dict[str, Any] | None  # 방 정보의 페르소나(API 명세 5장). 없으면 표현을 바꾸지 않는다
     timeout_s: float | None
     generated: list[FollowUpCandidate]
     items: list[FollowUpCandidate]
@@ -74,7 +75,7 @@ def build_followup_graph(llm: LLMProvider, blind: BlindFilter, dedupe_threshold:
         out = await call_structured(llm, prompts.build_followup(
             qa=state["qa"], candidate_brief=state.get("candidate_brief", ""),
             asked=state.get("asked", []) + state.get("suggested", []),
-            job_title=state.get("job_title", ""), admin=state.get("admin")), _FollowUps,
+            job_title=state.get("job_title", ""), admin=state.get("admin"), persona=state.get("persona")), _FollowUps,
             timeout_s=state.get("timeout_s"))
         return {"generated": out.items}
 

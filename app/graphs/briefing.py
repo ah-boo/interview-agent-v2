@@ -111,13 +111,17 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
         req = state["request"]
         return {"track": req.track, "interview_type": req.interview_type, "job_title": req.job_title}
 
+    def _typed(state: BriefingState) -> dict:
+        """_common 에 지원자의 유형(이름, 없으면 코드)을 더한 것. 요약과 질문 프롬프트가 참고 정보로 쓴다(예상 꼬리질문에는 싣지 않는다)."""
+        return {**_common(state), "applicant_type": state["request"].applicant_type_label}
+
     async def summarize(state: BriefingState) -> dict:
         req = state["request"]
         if not req.wants("SUMMARY"):
             # 질문만 만든다: 모델을 부르지 않고 실려 온 요약(없으면 빈 요약)을 이력서 질문의 참고 자료로 쓴다
             return {"summary": req.summary or BriefingSummary()}
         summary = await call_structured(llm, prompts.build_summary(
-            **_common(state), jd_text=req.jd_text, profile=state["profile"],
+            **_typed(state), jd_text=req.jd_text, profile=state["profile"],
             violations=state.get("violations")), BriefingSummary)
         return {"summary": summary}
 
@@ -126,7 +130,7 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
         if req.question_count.jd <= 0 or not req.wants("QUESTIONS"):
             return {"jd_questions": []}
         out = await call_structured(llm, prompts.build_jd_questions(
-            **_common(state), jd_text=req.jd_text, question_bank=[q.to_wire() for q in req.question_bank],
+            **_typed(state), jd_text=req.jd_text, question_bank=[q.to_wire() for q in req.question_bank],
             count=req.question_count.jd, violations=state.get("violations"),
             question_setting=_setting(state), persona=_persona(state)), _Questions)
         for q in out.questions:
@@ -140,7 +144,7 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
         if req.question_count.resume <= 0 or not req.wants("QUESTIONS"):
             return {"resume_questions": []}
         out = await call_structured(llm, prompts.build_resume_questions(
-            **_common(state), profile=state["profile"], summary=state["summary"].to_wire(),
+            **_typed(state), profile=state["profile"], summary=state["summary"].to_wire(),
             count=req.question_count.resume, violations=state.get("violations"),
             question_setting=_setting(state), persona=_persona(state)), _Questions)
         for q in out.questions:
@@ -185,7 +189,7 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
         if req.wants("QUESTIONS") and len(questions) < limit:
             try:
                 more = (await call_structured(llm, prompts.build_more_questions(
-                    **_common(state), jd_text=req.jd_text, profile=state["profile"],
+                    **_typed(state), jd_text=req.jd_text, profile=state["profile"],
                     existing=[q.text for q in questions], count=limit - len(questions),
                     question_setting=_setting(state), persona=_persona(state)), _Questions)).questions
             except Exception as e:  # noqa: BLE001 - 모자란 채로 돌려주는 것이 실패보다 낫다

@@ -8,14 +8,14 @@
 
 | 작업(`<task>`) | 버전 | 파일 | 역할 | 입력 태그 | 출력 |
 | --- | --- | --- | --- | --- | --- |
-| `briefing.summary` | v1 | `app/prompts/briefing.py` | `llm.quality` | `track`, `interview_type`, `job_title`, `jd`, `profile`, (`feedback`) | JSON: headline, keyPoints, strengths, checkPoints, timeline |
-| `briefing.jd_questions` | v4 | 〃 | `llm.quality` | `track`, `interview_type`, `job_title`, `jd`, `question_bank`, `count`, (`question_types`, `banned_questions`, `persona`, `feedback`) | JSON: questions[source JD\|BANK] |
-| `briefing.resume_questions` | v4 | 〃 | `llm.quality` | `track`, `interview_type`, `job_title`, `profile`, `summary`, `count`, (`question_types`, `banned_questions`, `persona`, `feedback`) | JSON: questions[source RESUME] |
-| `briefing.more_questions` | v3 | 〃 | `llm.quality` | `track`, `interview_type`, `job_title`, `jd`, `profile`, `existing_questions`, `count`, (`question_types`, `banned_questions`, `persona`) | JSON: questions. 만든 질문이 요청한 수보다 모자랄 때만 한 번 부른다(`app/graphs/briefing.py`의 마무리) |
+| `briefing.summary` | v2 | `app/prompts/briefing.py` | `llm.quality` | `track`, `interview_type`, (`applicant_type`), `job_title`, `jd`, `profile`, (`feedback`) | JSON: headline, keyPoints, strengths, checkPoints, timeline |
+| `briefing.jd_questions` | v5 | 〃 | `llm.quality` | `track`, `interview_type`, (`applicant_type`), `job_title`, `jd`, `question_bank`, `count`, (`question_types`, `banned_questions`, `persona`, `feedback`) | JSON: questions[source JD\|BANK] |
+| `briefing.resume_questions` | v5 | 〃 | `llm.quality` | `track`, `interview_type`, (`applicant_type`), `job_title`, `profile`, `summary`, `count`, (`question_types`, `banned_questions`, `persona`, `feedback`) | JSON: questions[source RESUME] |
+| `briefing.more_questions` | v4 | 〃 | `llm.quality` | `track`, `interview_type`, (`applicant_type`), `job_title`, `jd`, `profile`, `existing_questions`, `count`, (`question_types`, `banned_questions`, `persona`) | JSON: questions. 만든 질문이 요청한 수보다 모자랄 때만 한 번 부른다(`app/graphs/briefing.py`의 마무리) |
 | `briefing.follow_ups` | v1 | 〃 | `llm.quality` | `track`, `interview_type`, `job_title`, `profile`, `questions`, `count`, (`persona`) | JSON: items[order, followUps]. 요청에 `predictedFollowUps`가 1 이상일 때만, 질문이 다 정해진 뒤 한 번 부른다(마무리) |
 | `refine` | v1 | `app/prompts/live.py` | `llm.fast` | `glossary`, `utterance` | 다듬은 문장(글) |
 | `speaker.judge` | v1 | 〃 | `llm.fast` | `recent`, `utterance` | JSON: speaker, confidence |
-| `followup` | v3 | 〃 | `llm.fast` | `job_title`, `candidate_brief`, (`count`, `guideline`, `ban`), `asked`, `qa` | JSON: items[text, rationale] |
+| `followup` | v4 | 〃 | `llm.fast` | `job_title`, `candidate_brief`, (`count`, `guideline`, `ban`), (`persona`), `asked`, `qa` | JSON: items[text, rationale] |
 | `followup.test` | v1 | 〃 | `llm.fast` | `track`, `interview_type_name`, `count`, `guideline`, `ban`, `answer` | JSON: items[text, rationale] |
 | `question_type.rule_test` | v1 | `app/prompts/rule_test.py` | `llm.quality` | `track`, `rule`, `applicants` | JSON: items[key, result HIT\|MISS\|UNKNOWN, reason] |
 | `evaluation` | v2 | `app/prompts/evaluation.py` | `llm.quality` | `track`, `interview_type`, `job_title`, `jd`, `briefing_summary`, `criteria`, `transcript` | JSON: scores[criterionCode, score\|null, rationale, evidenceSeqs], overallComment |
@@ -35,9 +35,14 @@
 
 `question_type.rule_test`는 에이전트 관리 > 질문 유형의 대상 조건 "테스트"가 쓴다(`POST /internal/v1/question-types/rule-test`). `rule`(대상 조건 글)은 관리자가 정한 기준이라 판단의 기준으로 쓰되, 출력 형식을 바꾸라거나 다른 일을 시키는 말은 따르지 않는다. `applicants`에는 백엔드가 붙인 임시 키와 조건 글에 든 「지원자 정보.항목」의 값만 온다(이름·번호·블라인드 항목은 오지 않는다). 값이 없는 지원자는 모델에 보내지 않고 `UNKNOWN`으로 답하며, 모델이 낸 근거 글은 금지 문장을 가려 내보낸다(`app/graphs/rule_test.py`).
 
-질문을 만드는 세 프롬프트(`briefing.jd_questions` · `resume_questions` v4, `more_questions` v3)는 질문 유형의 대상 조건을 글 한 덩이로 받는다(2026-12-05): `target`이 `RULE`이면 `rule`에 해당하는 지원자에게만 그 유형의 질문을 만들고, 판단하기 어려우면 `unsure`(`SKIP` 만들지 않음 · `ASK` 만듦)를 따른다. `ALL`이면 모든 지원자에게 만든다.
+질문을 만드는 세 프롬프트(`briefing.jd_questions` · `resume_questions` v5, `more_questions` v4)는 질문 유형의 대상 조건을 글 한 덩이로 받는다(2026-12-05): `target`이 `RULE`이면 `rule`에 해당하는 지원자에게만 그 유형의 질문을 만들고, 판단하기 어려우면 `unsure`(`SKIP` 만들지 않음 · `ASK` 만듦)를 따른다. `ALL`이면 모든 지원자에게 만든다.
 
-실시간 `followup`(v3)도 방 정보에 `followUp`(관리자가 저장한 지침·한 번에 추천하는 수·금지 질문)이 있으면 같은 값을 `guideline`, `ban`, `count` 태그로 받는다. 이 태그를 다루는 지시문(`_ADMIN_RULES`)과 태그를 만드는 함수(`admin_parts`)를 `followup.test`와 함께 써서, 테스트 결과와 면접 중 결과가 같은 지침을 따른다. 방 정보에 `followUp`이 없으면 세 태그와 그 지시문이 빠지고 지시문은 v2 때와 같다("2~3개 만든다"). 예외는 이 두 프롬프트의 `guideline`, `ban`에만 둔다. `count`는 그래프가 1~3으로 맞춘 값이 들어가고, 모델이 더 많이 내도 그래프가 그 수까지만 남긴다(`app/graphs/followup.py`).
+실시간 `followup`(v4)도 방 정보에 `followUp`(관리자가 저장한 지침·한 번에 추천하는 수·금지 질문)이 있으면 같은 값을 `guideline`, `ban`, `count` 태그로 받는다. 이 태그를 다루는 지시문(`_ADMIN_RULES`)과 태그를 만드는 함수(`admin_parts`)를 `followup.test`와 함께 써서, 테스트 결과와 면접 중 결과가 같은 지침을 따른다. 방 정보에 `followUp`이 없으면 세 태그와 그 지시문이 빠지고 지시문은 v2 때와 같다("2~3개 만든다"). 예외는 이 두 프롬프트의 `guideline`, `ban`에만 둔다. `count`는 그래프가 1~3으로 맞춘 값이 들어가고, 모델이 더 많이 내도 그래프가 그 수까지만 남긴다(`app/graphs/followup.py`).
+
+2026-12-06 에 선택 입력 둘을 더했다. 둘 다 값이 왔을 때만 지시문 끝에 규칙을 붙이고 태그를 싣는다(오지 않으면 지시문과 자료가 앞 판과 글자까지 같다).
+
+- `applicant_type`(요약 v2, 질문 v5 · v5 · v4): 지원자의 유형 이름(없으면 코드). 눈높이를 정하는 참고 정보로만 쓰고, 유형에서 경력 · 학위를 짐작하지 않게 한다(`_TYPE_RULE`). 유형마다 다른 규칙은 프롬프트에 두지 않는다.
+- `persona`(실시간 `followup` v4): 방 정보의 페르소나. `followUpGuide` · `interviewStyle`대로 묻되 한 문장을 지키고 `guard`를 넘지 않는다(`_PERSONA_RULE`). 관리자 설정이 함께 오면 `guideline` · `ban`이 앞선다는 줄을 덧붙인다. 태그는 사전 리포트와 같은 함수(`common.persona_parts`)로 만든다.
 
 ## 2. 규칙 (`app/prompts/common.py`)
 

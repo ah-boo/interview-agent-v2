@@ -55,11 +55,14 @@ class GraphRunner:
 
     async def followup(self, *, qa: list[dict[str, Any]], candidate_brief: str, asked: list[str],
                        suggested: list[str] | None = None, job_title: str = "",
-                       admin: dict[str, Any] | None = None,
+                       admin: dict[str, Any] | None = None, persona: dict[str, Any] | None = None,
                        timeout_s: float | None = None) -> list[FollowUpCandidate]:
-        """admin 은 방 정보의 관리자 설정(`admin_settings()` 로 만든다). None 이면 설정 없이 만든다."""
+        """admin 은 방 정보의 관리자 설정(`admin_settings()` 로 만든다). None 이면 설정 없이 만든다.
+
+        persona 는 방 정보의 페르소나(받은 모양 그대로의 dict). None 이면 표현을 바꾸지 않는다.
+        """
         out = await self._followup.ainvoke({"qa": qa, "candidate_brief": candidate_brief, "asked": asked,
-                                            "suggested": suggested or [], "admin": admin,
+                                            "suggested": suggested or [], "admin": admin, "persona": persona,
                                             "job_title": job_title, "timeout_s": timeout_s})
         return out["items"]
 

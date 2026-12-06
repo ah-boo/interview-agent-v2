@@ -249,8 +249,10 @@ def _followup(tags: dict[str, str]) -> str:
         items.append({"text": text.format(kw=kw), "rationale": why.format(kw=kw)})
     if len(items) < 2:
         items.append({"text": "그 과정에서 가장 어려웠던 점과 해결한 방법은 무엇이었나요?", "rationale": "문제 해결 과정 확인"})
+    # 페르소나가 왔으면 질문 앞에 그 이름을 붙여, 가짜 모델에서도 반영된 것이 보이게 한다(실제 모델은 이름을 적지 않는다)
+    mark = _persona_mark(tags)
     if "count" not in tags:  # 방 정보에 관리자 설정이 없다
-        return _json({"items": items[:3]})
+        return _json({"items": [{**it, "text": mark + it["text"]} for it in items[:3]]})
     # 관리자 설정이 있다: <ban>에 적힌 낱말이 든 후보를 빼고 <count>개까지 낸다(followup.test 와 같은 규칙)
     try:
         count = max(1, min(3, int(tags.get("count") or 3)))
@@ -259,7 +261,7 @@ def _followup(tags: dict[str, str]) -> str:
     banned = _keywords(tags.get("ban", ""), 20)
     items += [{"text": text, "rationale": why} for text, why in _FOLLOWUP_TEST_FALLBACKS[1:]]
     items = [it for it in items if not any(b in it["text"] for b in banned)]
-    return _json({"items": items[:count]})
+    return _json({"items": [{**it, "text": mark + it["text"]} for it in items[:count]]})
 
 
 _FOLLOWUP_TEST_FALLBACKS = [

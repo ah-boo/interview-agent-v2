@@ -103,8 +103,16 @@ class BriefingRequest(CamelModel):
     summary: BriefingSummary | None = None
     # 이 면접에 적용할 페르소나. 없으면 표현을 바꾸지 않는다
     persona: PersonaSetting | None = None
+    # 지원자의 유형 코드와 그 이름(API 명세 4.1. 코드 관리의 유형이라 관리자가 늘릴 수 있다). 요약 · 질문의 참고 정보로만 쓴다. 없으면 싣지 않는다
+    applicant_type: str | None = None
+    applicant_type_name: str | None = None
     # 질문마다 미리 만들 예상 꼬리질문의 수. 없거나 0이면 만들지 않는다(백엔드는 실시간 기능을 쓰지 않는 면접에서만 보낸다)
     predicted_follow_ups: int | None = Field(default=None, ge=0, le=10)
+
+    @property
+    def applicant_type_label(self) -> str:
+        """프롬프트에 실을 유형 글자: 이름이 있으면 이름, 없으면 코드, 둘 다 없으면 빈 글."""
+        return (self.applicant_type_name or "").strip() or (self.applicant_type or "").strip()
 
     def wants(self, part: str) -> bool:
         """그 부분("SUMMARY" | "QUESTIONS")을 만들어야 하는가."""
@@ -322,4 +330,8 @@ class HealthResponse(CamelModel):
     status: str = "UP"
     llm: str
     stt: str
+    # 모델을 불러 본 결과로 본 상태(ServiceStatus: OK | DEGRADED | DOWN. API 명세 4장). 백엔드의 시스템 상태 화면이 LLM 과 음성 인식을 따로 보여 준다.
+    # 연속으로 실패한 횟수로 정하므로, 아직 한 번도 부르지 않은 모델은 OK 다
+    llm_status: str = "OK"
+    stt_status: str = "OK"
     models: list[HealthModel] = []

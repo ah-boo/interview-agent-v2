@@ -6,16 +6,17 @@ from typing import Any
 
 from langchain_core.messages import BaseMessage
 
-from app.prompts.common import FAIRNESS, JSON_ONLY, build_messages, feedback_block, tag
+from app.prompts.common import FAIRNESS, JSON_ONLY, build_messages, feedback_block, persona_parts, tag
 
 SUMMARY_TASK = "briefing.summary"
-SUMMARY_VERSION = "v1"
+# v2 · JD v5 · RESUME v5 · MORE v4: 지원자의 유형(applicant_type)이 오면 참고 정보로 싣는다(없으면 지시문과 자료가 앞 판과 같다)
+SUMMARY_VERSION = "v2"
 JD_TASK = "briefing.jd_questions"
-JD_VERSION = "v4"  # v4: 질문 유형의 대상 조건이 글 한 덩이(target · rule · unsure)
+JD_VERSION = "v5"  # v4: 질문 유형의 대상 조건이 글 한 덩이(target · rule · unsure)
 RESUME_TASK = "briefing.resume_questions"
-RESUME_VERSION = "v4"
+RESUME_VERSION = "v5"
 MORE_TASK = "briefing.more_questions"
-MORE_VERSION = "v3"
+MORE_VERSION = "v4"
 FOLLOW_UPS_TASK = "briefing.follow_ups"
 FOLLOW_UPS_VERSION = "v1"
 
@@ -98,8 +99,21 @@ _FOLLOW_UPS_PERSONA_RULE = """
 
 def _persona_parts(persona: dict[str, Any] | None, rule: str = _PERSONA_RULE) -> tuple[str, list[str]]:
     """페르소나가 왔으면 (지시문에 붙일 글, 자료 태그). 빈 값만 있으면 없는 것으로 본다."""
-    body = {k: v for k, v in (persona or {}).items() if isinstance(v, str) and v.strip()}
-    return (rule, [tag("persona", body)]) if body else ("", [])
+    return persona_parts(persona, rule)
+
+
+# 지원자의 유형이 왔을 때만 지시문 끝에 붙인다(API 명세 4.1의 applicantType · applicantTypeName).
+# 유형마다 다른 규칙은 여기에 두지 않는다: 유형은 관리자가 코드 관리에서 늘리고, 유형별 차이는 그 유형의 에이전트가 가진 질문 유형(questionSetting)으로 온다.
+_TYPE_RULE = """
+추가 규칙(지원자 유형): <applicant_type>은 이 지원자의 채용 유형이다(예: 공채, 일반 경력). 눈높이를 정하는 참고 정보로만 쓴다.
+유형만으로 지원자를 판단하지 않고, 지원자 자료에 없는 경력이나 학위를 유형에서 짐작해 전제로 삼지 않는다.
+"""
+
+
+def _type_parts(applicant_type: str) -> tuple[str, list[str]]:
+    """지원자의 유형이 왔으면 (지시문에 붙일 글, 자료 태그). 빈 글이면 없는 것으로 본다."""
+    label = (applicant_type or "").strip()
+    return (_TYPE_RULE, [tag("applicant_type", label)]) if label else ("", [])
 
 
 def _setting_parts(question_setting: dict[str, Any] | None, persona: dict[str, Any] | None = None) -> tuple[str, list[str]]:
@@ -120,10 +134,11 @@ def _setting_parts(question_setting: dict[str, Any] | None, persona: dict[str, A
 
 
 def build_summary(*, track: str, interview_type: str, job_title: str, jd_text: str, profile: dict[str, Any],
-                  violations: list[str] | None = None) -> list[BaseMessage]:
+                  violations: list[str] | None = None, applicant_type: str = "") -> list[BaseMessage]:
+    type_rule, type_tags = _type_parts(applicant_type)
     return build_messages(
-        SUMMARY_TASK, SUMMARY_VERSION, _SUMMARY,
-        tag("track", track), tag("interview_type", interview_type), tag("job_title", job_title),
+        SUMMARY_TASK, SUMMARY_VERSION, _SUMMARY + type_rule,
+        tag("track", track), tag("interview_type", interview_type), *type_tags, tag("job_title", job_title),
         tag("jd", jd_text), tag("profile", profile), feedback_block(violations or []),
     )
 
@@ -132,11 +147,12 @@ def build_jd_questions(*, track: str, interview_type: str, job_title: str, jd_te
                        question_bank: list[dict[str, Any]], count: int,
                        violations: list[str] | None = None,
                        question_setting: dict[str, Any] | None = None,
-                      persona: dict[str, Any] | None = None) -> list[BaseMessage]:
+                      persona: dict[str, Any] | None = None, applicant_type: str = "") -> list[BaseMessage]:
     rules, setting = _setting_parts(question_setting, persona)
+    type_rule, type_tags = _type_parts(applicant_type)
     return build_messages(
-        JD_TASK, JD_VERSION, _JD + rules,
-        tag("track", track), tag("interview_type", interview_type), tag("job_title", job_title),
+        JD_TASK, JD_VERSION, _JD + type_rule + rules,
+        tag("track", track), tag("interview_type", interview_type), *type_tags, tag("job_title", job_title),
         tag("jd", jd_text), tag("question_bank", question_bank), tag("count", str(count)), *setting,
         feedback_block(violations or []),
     )
@@ -146,11 +162,12 @@ def build_resume_questions(*, track: str, interview_type: str, job_title: str, p
                            summary: dict[str, Any], count: int,
                            violations: list[str] | None = None,
                            question_setting: dict[str, Any] | None = None,
-                      persona: dict[str, Any] | None = None) -> list[BaseMessage]:
+                      persona: dict[str, Any] | None = None, applicant_type: str = "") -> list[BaseMessage]:
     rules, setting = _setting_parts(question_setting, persona)
+    type_rule, type_tags = _type_parts(applicant_type)
     return build_messages(
-        RESUME_TASK, RESUME_VERSION, _RESUME + rules,
-        tag("track", track), tag("interview_type", interview_type), tag("job_title", job_title),
+        RESUME_TASK, RESUME_VERSION, _RESUME + type_rule + rules,
+        tag("track", track), tag("interview_type", interview_type), *type_tags, tag("job_title", job_title),
         tag("profile", profile), tag("summary", summary), tag("count", str(count)), *setting,
         feedback_block(violations or []),
     )
@@ -159,12 +176,13 @@ def build_resume_questions(*, track: str, interview_type: str, job_title: str, p
 def build_more_questions(*, track: str, interview_type: str, job_title: str, jd_text: str, profile: dict[str, Any],
                          existing: list[str], count: int,
                          question_setting: dict[str, Any] | None = None,
-                      persona: dict[str, Any] | None = None) -> list[BaseMessage]:
+                      persona: dict[str, Any] | None = None, applicant_type: str = "") -> list[BaseMessage]:
     """모자란 수만큼 질문을 더 만든다. 질문 유형이 왔으면 앞(우선순위가 높은) 유형부터 채우게 같은 규칙을 붙인다."""
     rules, setting = _setting_parts(question_setting, persona)
+    type_rule, type_tags = _type_parts(applicant_type)
     return build_messages(
-        MORE_TASK, MORE_VERSION, _MORE + rules,
-        tag("track", track), tag("interview_type", interview_type), tag("job_title", job_title),
+        MORE_TASK, MORE_VERSION, _MORE + type_rule + rules,
+        tag("track", track), tag("interview_type", interview_type), *type_tags, tag("job_title", job_title),
         tag("jd", jd_text), tag("profile", profile), tag("existing_questions", existing), tag("count", str(count)), *setting,
     )
 

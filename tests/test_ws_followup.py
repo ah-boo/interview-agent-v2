@@ -63,3 +63,32 @@ def test_asked_text_question_ids_are_passed_as_already_asked(client, container):
     assert pressed["text"] in seen[-1]["asked"] and DEMO_QUESTIONS[0]["text"] in seen[-1]["asked"]
     assert DEMO_QUESTIONS[4]["text"] not in seen[-1]["asked"]  # 묻지 않은 질문은 넘기지 않는다
     mic.close()
+
+
+def test_room_persona_reaches_live_suggestions(client, container):
+    """방 정보에 persona 가 있으면 실시간 꼬리 질문에 실린다(API 명세 5장). 없는 방은 실리지 않는다."""
+    persona = {"name": "행동 탐색형", "interviewStyle": "실제로 있었던 사례로 묻는다", "followUpGuide": "모호하면 본인의 행동을 묻는다"}
+    container.backend.context_overrides[ROOM] = {"persona": persona}
+    seen: list[dict] = []
+    real = container.graphs.followup
+
+    async def spy(**kwargs):
+        seen.append(kwargs)
+        return await real(**kwargs)
+
+    container.graphs.followup = spy
+    mic = connect(client, audio=True)
+    recv_until(mic, lambda e: e["type"] == "status")
+    send_audio(mic, [(2.0, 1.0), (4.0, 2.0)])  # 질문·답 → 꼬리 질문 추천
+    followup = recv_until(mic, lambda e: e["type"] == "followup.suggested")[-1]
+    assert seen[-1]["persona"]["name"] == "행동 탐색형" and seen[-1]["persona"]["followUpGuide"].startswith("모호하면")
+    assert all(item["text"].startswith("[행동 탐색형] ") for item in followup["items"])  # 가짜 모델은 이름을 앞에 붙인다
+
+    # 방 정보에서 페르소나가 빠지면 다음 추천부터 실리지 않는다
+    container.backend.context_overrides[ROOM] = {"persona": None}
+    mic.send_json({"type": "question.added"})  # 방 정보를 다시 읽게 한다
+    wait_for(lambda: container.rooms.sessions[str(ROOM)].context.persona is None)
+    mic.send_json({"type": "followup.request"})
+    again = recv_until(mic, lambda e: e["type"] == "followup.suggested")[-1]
+    assert seen[-1]["persona"] is None and all(not item["text"].startswith("[") for item in again["items"])
+    mic.close()

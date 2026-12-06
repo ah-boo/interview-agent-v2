@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from app.schemas.common import CamelModel, FollowUpOrigin, InterviewMode, InterviewType, RoomStatus, Speaker, Track, WireId
-from app.schemas.internal import BankQuestion
+from app.schemas.internal import BankQuestion, PersonaSetting
 
 
 class ContextQuestion(CamelModel):
@@ -41,6 +41,17 @@ class RoomContext(CamelModel):
     questions: list[ContextQuestion] = Field(default_factory=list)
     question_bank: list[BankQuestion] = Field(default_factory=list)
     follow_up: FollowUpConfig | None = None  # 없거나 null 이면 관리자 설정 없이 만든다
+    # 이 면접에 적용되는 페르소나(API 명세 5장). 꼬리 질문의 표현에 반영한다. 없거나 null 이면 반영하지 않는다
+    persona: PersonaSetting | None = None
+
+    @field_validator("persona", mode="before")
+    @classmethod
+    def _lenient_persona(cls, value: Any) -> Any:
+        """방 정보를 못 읽으면 면접이 멈춘다. 페르소나의 모양이 어긋나도 막지 않는다: 글자인 칸만 받고, 받을 것이 없으면 없는 것으로 본다."""
+        if not isinstance(value, dict):
+            return None
+        kept = {k: v for k, v in value.items() if isinstance(v, str)}
+        return kept or None
 
 
 class UtteranceItem(CamelModel):

@@ -53,6 +53,12 @@ def tag(name: str, content: Any) -> str:
     return f"<{name}>\n{_TAG_RE.sub('', content).strip()}\n</{name}>"
 
 
+def persona_parts(persona: dict[str, Any] | None, rule: str) -> tuple[str, list[str]]:
+    """페르소나가 왔으면 (지시문에 붙일 글, 자료 태그). 빈 값만 있으면 없는 것으로 본다. 사전 리포트와 실시간 꼬리 질문이 함께 쓴다."""
+    body = {k: v for k, v in (persona or {}).items() if isinstance(v, str) and v.strip()}
+    return (rule, [tag("persona", body)]) if body else ("", [])
+
+
 def build_messages(task: str, version: str, instructions: str, *parts: str) -> list[BaseMessage]:
     system = f"<task>{task}</task>\n<prompt_version>{version}</prompt_version>\n{instructions.strip()}\n{GUARD}"
     return [SystemMessage(content=system), HumanMessage(content="\n\n".join(p for p in parts if p))]

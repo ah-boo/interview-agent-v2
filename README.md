@@ -19,7 +19,7 @@ python -m venv .venv
 .venv/Scripts/python -m pytest                                  # 테스트
 .venv/Scripts/python -m uvicorn app.main:app --port 8000        # 서버
 
-curl http://localhost:8000/health                               # {"status":"UP","llm":"fake","stt":"fake"} (llmStatus·sttStatus는 아직 없다)
+curl http://localhost:8000/health                               # {"status":"UP","llm":"fake","stt":"fake","llmStatus":"OK","sttStatus":"OK",...}
 .venv/Scripts/python scripts/ws_demo_client.py --turns 6 --finalize   # 합성 음성을 보내고 이벤트를 출력
 .venv/Scripts/python scripts/load_test.py --rooms 20            # 방 20개 부하 테스트(서버를 따로 띄운다)
 .venv/Scripts/python scripts/eval_speaker.py                    # 화자 판정 정확도 표

@@ -52,7 +52,18 @@ async def health(c: Container = Depends(get_container)) -> HealthResponse:
     roles = (("llm.fast", p.llm_fast), ("llm.quality", p.llm_quality), ("stt.live", p.stt_live), ("stt.post", p.stt_post))
     # 관리 화면의 "AI 모델"(보기 전용)이 읽는다. 설정의 주소·키·옵션은 내보내지 않는다
     models = [HealthModel(role=role, impl=x.config.impl, model=x.config.model or x.config.impl) for role, x in roles]
-    return HealthResponse(status="UP", llm=p.llm_quality.impl, stt=p.stt_live.impl, models=models)
+    # 역할 둘 가운데 나쁜 쪽을 싣는다(LLM: 빠른 모델 · 품질 모델, 음성 인식: 실시간 · 사후). 방 화면의 status 이벤트와 같은 값(provider.health)이다
+    return HealthResponse(status="UP", llm=p.llm_quality.impl, stt=p.stt_live.impl, models=models,
+                          llm_status=_worst(p.llm_fast.health, p.llm_quality.health),
+                          stt_status=_worst(p.stt_live.health, p.stt_post.health))
+
+
+_SEVERITY = {"OK": 0, "DEGRADED": 1, "DOWN": 2}
+
+
+def _worst(*states: str) -> str:
+    """OK < DEGRADED < DOWN 가운데 가장 나쁜 것. 모르는 값은 DEGRADED 로 본다."""
+    return max((s if s in _SEVERITY else "DEGRADED" for s in states), key=_SEVERITY.__getitem__)
 
 
 @router.post("/briefings", response_model=BriefingResponse)

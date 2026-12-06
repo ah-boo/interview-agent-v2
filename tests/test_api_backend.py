@@ -28,6 +28,26 @@ def test_health_needs_no_key(client):
         {"role": "stt.post", "impl": "fake", "model": "fake-whisper"}]
 
 
+def test_health_reports_llm_and_stt_status_separately(client, container):
+    """/health 의 llmStatus · sttStatus(API 명세 4장): 모델을 불러 본 결과로 따로 알린다. 역할 둘 가운데 나쁜 쪽이다."""
+    from app.api.internal import _worst
+    from app.providers.base import DOWN_AFTER
+
+    body = client.get("/health").json()
+    assert (body["llmStatus"], body["sttStatus"]) == ("OK", "OK")  # 아직 실패가 없다
+
+    p = container.providers
+    p.llm_quality._consecutive_failures = 1  # 품질 모델이 한 번 실패했다: LLM 만 느림
+    body = client.get("/health").json()
+    assert (body["status"], body["llmStatus"], body["sttStatus"]) == ("UP", "DEGRADED", "OK")
+
+    p.stt_live._consecutive_failures = DOWN_AFTER  # 실시간 음성 인식이 연달아 실패했다: 음성 인식만 내려감
+    body = client.get("/health").json()
+    assert (body["llmStatus"], body["sttStatus"]) == ("DEGRADED", "DOWN")
+
+    assert _worst("OK", "OK") == "OK" and _worst("OK", "DOWN") == "DOWN" and _worst("DEGRADED", "이상한 값") == "DEGRADED"
+
+
 def test_internal_key_required(client):
     for headers in ({}, {"X-Internal-Key": "wrong"}):
         r = client.post("/internal/v1/briefings", json=demo_briefing_request(), headers=headers)
