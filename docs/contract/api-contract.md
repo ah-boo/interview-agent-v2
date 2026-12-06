@@ -1163,7 +1163,7 @@
   - `scheduleAlerts`(2026-12-05 더함): 그 불러오기가 끝났을 때 맞춘 결과가 `MATCHED` 가 아닌 면접 일정 수(아래 `matchStatus`).
   - `kept`: 면접일이 지나 면접 일정을 그대로 두는 지원자 수(지금 기준으로 센다).
 - `untypedCount`(2026-12-06 더함): 지금 목록에 보이는 지원자 가운데 유형이 없는 지원자 수(유형이 없으면 질문을 만들지 않는다. 화면이 알린다). `hiddenCount`(2026-12-06 더함): 아래 "30일 뒤 숨기기"로 목록에서 빠진 지원자 수. `applicantCount` · `items[].rows` 는 숨긴 지원자를 빼고 센다.
-- **30일 뒤 숨기기(2026-12-06. 목업과 같다)**: 유형이 있는 지원자 가운데 마지막 면접일 + 30일이 지난 지원자는 경력의 목록 · 면접 일정 · AI 리포트 · 면접위원 화면 어디에도 나오지 않는다(지원자 한 명 · 면접 하나를 주소로 열어도 404). 줄은 지우지 않고 읽을 때 뺀다. 날 수는 백엔드 설정 `app.experienced.hide-days`(기본 30). 유형이 없는 지원자는 숨기지 않는다(유형이 없음을 확인해야 해서).
+- **30일 뒤 숨기기(2026-12-06. 목업과 같다)**: 유형이 있는 지원자 가운데 마지막 면접일 + 30일이 지난 지원자는 경력의 목록 · 면접 일정 · AI 리포트 · 면접위원 화면 어디에도 나오지 않는다(지원자 한 명 · 면접 하나를 주소로 열어도 404). 줄은 지우지 않고 읽을 때 뺀다. 날 수는 백엔드 설정 `app.experienced.hide-days`(기본 30). 유형이 없는 지원자는 숨기지 않는다(유형이 없음을 확인해야 해서). **마지막 면접일은 맞춰진 일정(`matchStatus` 가 `MATCHED`)만으로 센다(2026-12-07. 새 DB 구상 `experienced-db.md` 2절 4번)**: 겹친 일정(`DUPLICATE`) · 그 유형에 없는 면접 종류의 일정(`UNKNOWN_KIND`)은 세지 않는다. 그런 일정만 있는 지원자는 숨기지 않고, 마지막 면접일이 지났는지로 거는 잠금(`closed`, 첨부파일 · 질문의 `locked`)도 걸리지 않는다.
 - `results[]`: 그 불러오기에서 받은 지원자마다 한 줄. 새로 받은 지원자(`NEW`)가 먼저, 그다음 건너뛴 지원자(`EXISTS`), 각각 지원자 ID 순. `applicantType` 은 `NEW` 일 때 그때 정한 유형 코드(유형이 없으면 `null`), `EXISTS` 이면 `null`. 불러온 적이 없으면 빈 배열.
 - `lastFailure`: 가장 최근의 불러오기가 실패했으면 `{ importId, at, by, reason }`, 아니면 `null`. 실패한 불러오기는 아무것도 바꾸지 않는다(모두 되돌린다).
 - `running`: 지금 불러오는 중인가.
@@ -1201,7 +1201,7 @@
 - `interviewId` 는 **경력 면접 키(`EIV…`)** 다(2026-12-06. 앞에는 옛 면접의 숫자 id 였다). 면접 방(17장) · 내 메모(8장) · 질문 API 가 이 키를 쓴다. `status` 는 그 면접의 방에서 온다: 방이 없거나 시작 전이면 `SCHEDULED`, 진행 중이면 `IN_PROGRESS`, 끝났으면 `DONE`.
 - `status`: `SCHEDULED`(시작 전) · `IN_PROGRESS`(면접 방에서 시작함) · `DONE`(면접 방에서 끝냄). 아무도 시작하지 않은 면접은 면접 시간이 지나도 `SCHEDULED` 다.
 - `kindMissing`: 그 지원자의 유형에 면접 종류 코드와 맞는 면접 종류가 없다(또는 한 번도 쓰지 않은 면접 종류다).
-- `matchStatus`(2026-12-05 더함. 새 DB 구상 `experienced-db.md` 3.11절): 불러올 때 지원자의 유형 + 면접 종류 코드로 면접 종류(에이전트)를 맞춘 결과. `MATCHED`(맞춤) · `DUPLICATE`(같은 지원자의 같은 면접 종류에 맞춘 일정이 이미 있다. 빠른 일정 하나만 맞춘다. 겹친 일정은 줄만 보이고 면접은 만들지 않는다) · `UNKNOWN_KIND`(그 유형에 없는 면접 종류) · `NO_TYPE`(지원자의 유형을 정하지 못함) · `NO_APPLICANT`(우리 쪽에 없는 지원자). `kindMissing` 은 앞과 같이 읽을 때 정한다.
+- `matchStatus`(2026-12-05 더함. 새 DB 구상 `experienced-db.md` 3.11절): 불러올 때 지원자의 유형 + 면접 종류 코드로 면접 종류(에이전트)를 맞춘 결과. `MATCHED`(맞춤) · `DUPLICATE`(같은 지원자의 같은 면접 종류에 맞춘 일정이 이미 있다. 빠른 일정 하나만 맞춘다. 겹친 일정은 줄만 보이고 면접은 만들지 않는다) · `UNKNOWN_KIND`(그 유형에 없는 면접 종류) · `NO_TYPE`(지원자의 유형을 정하지 못함) · `NO_APPLICANT`(우리 쪽에 없는 지원자). `interviewTypeName` · `kindMissing` 은 일정에 맞춰 저장한 면접 종류로 정한다(2026-12-07. 면접 방 · 질문이 쓰는 것과 같다). 맞추지 못한 일정은 앞과 같이 읽을 때 유형 + 면접 종류 코드로 찾는다.
 - `interviewers[]` 의 `name` · `department` 는 저장하지 않고 사내 사람 정보(`USERS`)에서 찾는다(2026-12-05. 없으면 `name` 은 `"-"`, `department` 는 빈 글자). `endTime` 은 끝 시각이 없거나 시작보다 늦지 않으면 빈 글자다.
 - `days` 는 `q` 에 맞는 날만(`date` 로 거르기 전), 나머지 숫자는 전체의 것이다. `unscheduled` 는 일정이 없는 지원자다.
 
@@ -1285,7 +1285,7 @@
 | GET | `/me/new-grad/seasons/{seasonId}/groups/{type}/{code}` | 조 하나. 위의 한 줄 + `locked` |
 | GET | `/me/new-grad/seasons/{seasonId}/groups/{type}/{code}/applicants/{applicantNo}` | 그 조의 지원자 한 명의 사전 리포트와 그 조의 면접 종류의 질문 |
 | POST | `/me/new-grad/seasons/{seasonId}/groups/{type}/{code}/applicants/{applicantNo}/questions/regenerate` | 그 지원자 · 그 조의 면접 종류의 질문을 나만 다시 만든다 |
-| POST | `/me/new-grad/seasons/{seasonId}/groups/{type}/{code}/applicants/{applicantNo}/questions/reset` | 다시 만든 것을 버리고 처음 질문으로 |
+| POST | `/me/new-grad/seasons/{seasonId}/groups/{type}/{code}/applicants/{applicantNo}/questions/reset` | 다시 만든 것을 내려놓고 처음 질문으로 |
 | GET | `/me/new-grad/seasons/{seasonId}/groups/{type}/{code}/asked` | 그 조에서 내가 해 둔 "물었음" 표시(2026-12-05 더함) |
 | PUT | `/me/new-grad/seasons/{seasonId}/groups/{type}/{code}/applicants/{applicantNo}/asked` | 표시 하나를 켜고 끈다(2026-12-05 더함) → 그 조의 내 표시 |
 
@@ -1312,7 +1312,7 @@
     - 지금 내게 보이는 질문의 id 가 아닌 것이 하나라도 있으면 409 `QUESTION_CHANGED`(화면은 지원자를 새로 읽는다). **예상 꼬리 질문만 고르는 것은 아직 받지 않는다**(Agent 에 그 요청이 없다. 꼬리 질문의 열쇠를 보내면 같은 409).
     - 질문의 순서와 수는 그대로다. 새 질문은 Agent 가 새로 만든 묶음에서 가져온다(같은 질문 유형의 것을 먼저, 없으면 남은 것. 4.1 은 그대로다). 가져올 것이 하나도 없으면 502 `REGEN_FAILED`.
     - 그대로 둔 질문에 한 내 물었음 표시는 남고, 새로 만든 질문의 표시는 지운다. `regen.round` 는 1 오른다.
-- 처음 질문으로 요청: `{ interviewType }`(보내지 않으면 그 조의 면접 종류).
+- 처음 질문으로 요청: `{ interviewType }`(보내지 않으면 그 조의 면접 종류). 다시 만든 묶음은 지우지 않고 지난 묶음으로 남긴다(2026-12-07. 새 DB 구상 `new-grad-generation-db.md` 2절 6번. 경력도 같다. 화면에는 나오지 않는다): `regen` 이 `null` 이 되고 기본 질문이 보인다. 다음에 다시 만들면 `regen.round` 는 앞의 횟수에 이어서 센다.
 - 내가 다시 만든 질문은 시즌 · 지원자 · 면접 종류 · 나(사번)마다 하나다(`new_grad_question_set` 의 면접위원 묶음). 조를 옮겨도 따라간다.
 - **물었음 표시(2026-12-05 더함. 새 DB 구상 `new-grad-generation-db.md` 3.5절의 `new_grad_question_asked_mark`)**: 면접위원마다 따로다(같은 조의 다른 면접위원 · 관리자에게 보이지 않는다). 앞에는 화면이 브라우저에만 두었다.
   - 응답(읽기 · 바꾸기 모두): `{ items: { "접수번호": ["질문 id", "질문 id#꼬리 순번", …] } }`. 지금 내게 보이는 질문(12.1 의 `questions[]`)에 한 표시만 온다. 예상 꼬리 질문은 `질문 id#순번`(순번은 그 질문의 `followUps[]` 에서 0부터). 표시가 없는 지원자는 빠진다.
@@ -1329,7 +1329,7 @@
 | GET | `/me/experienced/interviews` | 내가 면접위원인 면접(시각 순) `{ items[] }` |
 | GET | `/me/experienced/interviews/{id}` | 면접 하나: 사전 리포트, 준비된 질문, 끝난 뒤에는 AI 리포트 |
 | POST | `/me/experienced/interviews/{id}/questions/regenerate` | 그 면접의 질문을 나만 다시 만든다 |
-| POST | `/me/experienced/interviews/{id}/questions/reset` | 다시 만든 것을 버리고 처음 질문으로 |
+| POST | `/me/experienced/interviews/{id}/questions/reset` | 다시 만든 것을 내려놓고 처음 질문으로 |
 | PUT | `/me/experienced/interviews/{id}/evaluation` | 끝난 면접에 내 평가를 적는다(2026-12-05 더함). body `{ items: [{ itemId, result }] }` → 면접 하나 |
 
 - `{id}` 는 경력 면접 키(11장의 `interviewId`, `EIV…`)다. 면접 방 · 질문(17장) · 내 메모(8장)가 같은 키를 쓴다.
@@ -1338,7 +1338,7 @@
   - `startableToday`(2026-12-06 더함): 날짜 규칙으로 지금 면접을 시작할 수 있는가. 면접일에만 시작하는 규칙(17.5 의 `INTERVIEW_NOT_TODAY`, 백엔드 설정 `app.room.start-only-on-interview-day`)이 켜져 있으면 면접일이 오늘일 때만 `true`, 꺼져 있으면 늘 `true` 다. 화면은 이 값으로 "면접 시작" 단추를 켜고 끈다(날짜를 따로 계산하지 않는다). 방의 상태(이미 진행 중 · 끝남)는 보지 않는다.
   - `myEvaluation`(2026-12-05 더함. 끝난 면접에만, 아니면 `null`): `{ items[{ itemId, name, description, result }], past[{ name, result }], savedAt }`. 그 면접 종류(에이전트)의 지금 리포트 항목(7장)마다 내가 적은 글(`result`. 적지 않았으면 `""`)이다. `itemId` 는 리포트 항목 ID(글자 `RPI…`). `past`: 지금은 없는 항목에 적어 둔 글(적을 때의 항목 이름으로). `savedAt`: 마지막으로 저장한 때(없으면 `null`). **적은 나만 본다**(관리자 화면 · 다른 면접위원 · AI 리포트 · 메일에 나오지 않는다).
   - `brief`: 그 지원자의 지금 쓰는 사전 리포트(11.2 와 같은 것).
-  - `regen`: 12.1 과 같은 모양이다. 내가 다시 만든 질문은 내 질문 묶음이고, `reasons` · `note` 는 저장하지 않아 늘 `[]` · `""` 이다(요청에서는 받기만 한다). `round` 는 내가 다시 만든 횟수다. 다시 만든 적이 없으면 `null`.
+  - `regen`: 12.1 과 같은 모양이다. 내가 다시 만든 질문은 내 질문 묶음이고, `reasons` · `note` 는 저장하지 않아 늘 `[]` · `""` 이다(요청에서는 받기만 한다). `round` 는 내가 다시 만든 횟수다. 처음 질문으로 돌아가도 다시 만든 묶음은 지난 묶음으로 남으므로 횟수는 이어진다(2026-12-07). 다시 만든 적이 없으면 `null`.
   - `defaultRenewed`(2026-12-05 더함): 내가 다시 만든 뒤에 기본 질문이 새로 만들어졌는가(첨부파일 다시 추출 · 관리자의 다시 만들기). 내 질문은 그대로이고 화면이 알려 주기만 한다. 다시 만든 적이 없으면 `false`.
   - `myPersona`: 지금 질문에 쓰인 페르소나(다시 만들 때 고른 것, 아니면 `defaultPersona`). `defaultPersona`: 기본 질문 묶음을 만들 때 쓴 페르소나(없으면 `null`. 2026-12-06).
   - `followUp.pick`: 그 에이전트의 꼬리 질문 추천 수. `followUp.max`: 질문 하나에 자동으로 추천하는 횟수(`app.experienced.follow-up-max`, 기본 2. 문서에 정해진 값이 없어 설정으로 뒀다).
