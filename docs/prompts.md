@@ -57,7 +57,7 @@
 
 1. 지시문을 고치면 그 작업의 `VERSION`을 올린다(`v1` → `v2`).
 2. 입력 태그를 더하거나 이름을 바꾸면 `app/providers/fake_responses.py`의 해당 responder도 고친다(fake는 태그 이름으로 재료를 찾는다).
-3. 출력 형식을 바꾸면 그래프의 출력 스키마와 테스트(`tests/test_graphs.py`)를 같이 고친다.
+3. 출력 형식을 바꾸면 그래프의 출력 스키마와 테스트(면접 전의 그래프는 `tests/test_graphs.py`, 면접 중 · 뒤의 그래프는 `tests/test_graphs_live.py`)를 같이 고친다.
 4. 이 문서의 표를 고친다.
 5. 실제 LLM이 붙어 있으면 바꾸기 전후 결과를 같은 입력 몇 건으로 비교해 PR에 붙인다(지원자 실자료는 붙이지 않는다. 데모 데이터 `app/demo/data.py`를 쓴다).
 

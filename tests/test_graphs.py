@@ -1,4 +1,4 @@
-"""그래프(브리핑·다듬기·꼬리질문·평가·보고서)를 fake LLM과 정해 둔 응답으로 돌린다."""
+"""면접 전 그래프(브리핑)와 구조화 출력 · 프롬프트 도구를 fake LLM과 정해 둔 응답으로 돌린다. 면접 중 · 뒤의 그래프는 tests/test_graphs_live.py."""
 
 from __future__ import annotations
 

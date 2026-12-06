@@ -22,8 +22,8 @@ class CamelModel(BaseModel):
         return self.model_dump(by_alias=True, mode="json")
 
 
-# 방 · 면접 · 질문 ID. 지금은 숫자이고, 새 DB 구상에서는 글자(`ERM…` · `EIV…` · `EQI…`)가 된다(3단계 7번).
-# 바꾸는 동안 둘 다 받고, 받은 모양 그대로 돌려보낸다(pydantic 의 union 은 숫자는 숫자로, 글자는 글자로 둔다).
+# 방 · 면접 · 질문 ID. 백엔드는 새 DB 구상의 글자(`ERM…` · `EIV…` · `EQI…`)를 보낸다(2026-12-06).
+# 옛 숫자도 받고, 받은 모양 그대로 돌려보낸다(pydantic 의 union 은 숫자는 숫자로, 글자는 글자로 둔다).
 WireId = int | str
 
 

@@ -45,7 +45,7 @@ description: 새 AI 작업(LLM을 쓰는 기능)을 더할 때 쓴다. 프롬프
 - `app/graphs/runner.py`의 `GraphRunner`에 그래프를 컴파일해 두고 메서드를 하나 더한다. API와 방 파이프라인은 `GraphRunner`만 부른다.
 - REST면 `app/api/internal.py`에 경로를 더한다(`response_model` 지정). 면접 중 작업이면 `app/live/session.py` 또는 `app/live/followups.py`에서 부르되, **제한 시간과 실패 시 건너뛰기**를 넣는다(면접 흐름이 멈추면 안 된다).
 
-## 6. 테스트 — `tests/test_graphs.py`
+## 6. 테스트 — `tests/test_graphs.py`(면접 전) · `tests/test_graphs_live.py`(면접 중 · 뒤)
 
 - fake LLM으로 정상 경로(모양, 개수).
 - `ScriptedLLM`(tests/conftest.py)으로: 형식이 틀린 출력 → 재시도, 금지 항목이 든 출력 → 출력에 없음(`blind.check_obj(...) == []`), 범위를 벗어난 값 → 바로잡힘.
