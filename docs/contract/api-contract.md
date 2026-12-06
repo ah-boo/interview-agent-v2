@@ -1579,7 +1579,7 @@ Agent `/health` 응답에 더한 값(4장):
 - 입장권 JWT(HS256, 비밀키 `ROOM_TICKET_SECRET` 은 백엔드와 Agent 가 공유) 클레임: `sub`(사용자 id), `name`, `roomId`(글자 `ERM…`), `audio`(boolean), `exp`.
 - `startedBy` · `endedBy`: 방을 시작한 · 끝낸 사람의 이름(9.1). DB 에는 사번으로 저장하고 응답에서 이름으로 바꾼다. 시작 · 끝나기 전, 그 사번의 사용자를 찾을 수 없을 때, 시간이 지나 서버가 끝냈을 때는 `null`. `refined`: 보정 전사가 들어왔는가.
 - FollowUp 의 `origin`: `ANSWER`(답을 듣고 Agent 가 추천) · `PREPARED`(준비된 질문의 예상 꼬리 질문을 Agent 가 골라 추천. 15.2). `used` · `questionId` 는 **나의** 채택이다: 채택했으면 `true` 와, 질문 목록에 나오는 id(`PREPARED` 는 그 예상 꼬리 질문의 `EQI`, `ANSWER` 는 추천 자체의 `EFR`).
-- Question 의 `source`: `QUESTION_TYPE`(준비된 질문) · `FOLLOW_UP`(예상 꼬리 질문, 또는 채택한 `ANSWER` 추천. 둘 다 `parentQuestionId` 에 부모 질문 id). `expected`: 준비된 예상 꼬리 질문인가. `hidden`: 화면에 보이지 않는 것(아래).
+- Question 의 `source`: `QUESTION_TYPE`(준비된 질문) · `FOLLOW_UP`(예상 꼬리 질문, 또는 채택한 `ANSWER` 추천). `parentQuestionId`: 예상 꼬리 질문은 부모 질문 id, 채택한 `ANSWER` 추천은 `null` 이다(화면은 그 추천의 `basedOnSeq` 바로 전에 물은 질문 아래에 붙인다. 손으로 표시한 물었음과 꼬리의 꼬리까지 따르려고 부모를 굳혀 주지 않는다. 2026-12-06 에 앞의 "둘 다 부모 질문 id"를 바로잡음). `expected`: 준비된 예상 꼬리 질문인가. `hidden`: 화면에 보이지 않는 것(아래).
 
 ### 17.2 메인 면접위원
 
