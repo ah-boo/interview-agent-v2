@@ -89,6 +89,8 @@
   "user": { "id": 1, "employeeNo": "E1001", "name": "김서연", "department": "People팀", "role": "ADMIN", "jobCodes": ["SW"] } }
 ```
 
+- (2026-12-06) 로그인 · 토큰은 사람을 **사번**으로 가리킨다. 들어오려면 사내 사람 정보(`USERS`)에 있는 사번이어야 하고(없으면 401 `UNAUTHORIZED` "등록되지 않은 사번입니다."), 지금 쓸 수 있는 권한 줄(개인 관리자 · 부서 관리자 · 면접위원)이 있어야 한다(없으면 403 `GRANT_NONE`. 8.3). `dev-login` 의 사번은 앞뒤 빈칸을 빼고 대문자로 맞춘다. refresh 토큰도 사번으로 이어지고, access 토큰(JWT)의 `sub` 가 사번이다(토큰 안은 서버만 읽는다). 응답 `user` 의 `id` 는 사용자 화면을 사번으로 바꿀 때(8장) 함께 바꾼다.
+
 ### 2.2 채용(공고)과 직무
 
 > **없앴다(2026-12-06).** 옛 면접 표(`IV_INTERVIEW` · `IV_CANDIDATE` · `IV_ROOM` 등)와 함께 이 절의 경로를 모두 없앴다. 채용은 신입의 채용 시즌(10.4), 경력의 불러오기(11장)로 바뀌었다.
@@ -680,7 +682,7 @@
 - 관리자는 이 규칙을 받지 않는다(`grant: null`). 면접위원을 관리자로 바꾸면 기한이 없어지고, 관리자를 면접위원으로 바꾸면 남아 있는 면접위원 줄로 다시 본다(없으면 `NONE`).
 - **마지막 면접일을 읽는 곳**: 신입은 진행 중인 채용 시즌의 평가위원조에 든 면접위원과 그 조의 면접일(10장), 경력은 면접 일정의 면접위원과 면접일(11장)이다(`user.GrantSource` 의 구현 둘). 사람은 사번으로 가리킨다. 일정에만 있는 사람은 일정을 올리거나 불러올 때 면접위원 사용자로 저절로 더한다(사용자 표를 없앨 때 함께 없앤다).
 
-**로그인 막기** (`POST /auth/dev-login`, `GET /auth/sso/login`, `POST /auth/refresh`. 면접위원만)
+**로그인 막기** (`POST /auth/dev-login`, `GET /auth/sso/login`, `POST /auth/refresh`. 2026-12-06 부터 관리자 권한도 없고 면접위원 권한 줄도 없는 사람 모두)
 
 | 상태 | code | 메시지 |
 | --- | --- | --- |
@@ -1605,7 +1607,7 @@ Agent `/health` 응답에 더한 값(4장):
   "parentQuestionId": null, "asked": true, "askedAtSeq": 12 }
 ```
 
-- 입장권 JWT(HS256, 비밀키 `ROOM_TICKET_SECRET` 은 백엔드와 Agent 가 공유) 클레임: `sub`(사용자 id), `name`, `roomId`(글자 `ERM…`), `audio`(boolean), `exp`.
+- 입장권 JWT(HS256, 비밀키 `ROOM_TICKET_SECRET` 은 백엔드와 Agent 가 공유) 클레임: `sub`(사번. 2026-12-06 사용자 id 에서 바꿈. Agent 는 글자로 받기만 한다), `name`, `roomId`(글자 `ERM…`), `audio`(boolean), `exp`.
 - Utterance 의 `source`: `LIVE`(면접 중 실시간으로 받아 적은 말) · `POST`(면접 뒤 보정 전사. 5.3 의 콜백이 오면 방의 `refined` 가 `true` 가 되고, 그 뒤로 받아 적은 말 목록은 `POST` 만 준다).
 - `startedBy` · `endedBy`: 방을 시작한 · 끝낸 사람의 이름(9.1). DB 에는 사번으로 저장하고 응답에서 이름으로 바꾼다. 시작 · 끝나기 전, 그 사번의 사용자를 찾을 수 없을 때, 시간이 지나 서버가 끝냈을 때는 `null`. `refined`: 보정 전사가 들어왔는가.
 - FollowUp 의 `origin`: `ANSWER`(답을 듣고 Agent 가 추천) · `PREPARED`(준비된 질문의 예상 꼬리 질문을 Agent 가 골라 추천. 15.2). `used` · `questionId` 는 **나의** 채택이다: 채택했으면 `true` 와, 질문 목록에 나오는 id(`PREPARED` 는 그 예상 꼬리 질문의 `EQI`, `ANSWER` 는 추천 자체의 `EFR`).
