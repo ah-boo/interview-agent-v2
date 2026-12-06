@@ -1490,33 +1490,43 @@ Agent `/health` 응답에 더한 값(4장):
 
 ## 16. 시스템 관리 > 코드 관리 (제안. 새 목업 v2 · 새 DB 설계 기준, 세 레포 합의 전)
 
-화면과 프로그램에 박혀 있던 값(고르는 목록)을 코드로 꺼내 한곳에서 관리한다. 코드 그룹 하나가 값 목록 하나다. 표는 새 DB 설계의 `common_code_group` · `common_code` 다(백엔드 `docs/db-v2/db-design.md` 3.59 · 3.60). 지금 처음 값으로 들어가는 그룹은 "배지 색"(`BADGE_COLOR`)과 "유형"(`APPLICANT_TYPE`. 2026-12-05) 둘이다. "유형"은 지원자 유형 일곱(`OPEN` 공채 · `INTERN` 인턴 · `SCHOLARSHIP` 장학생 · `PHD` 신입박사 · `CAREER` 기업경력 · `CAREER_PHD` 기업경력+박사 · `CAREER_MASTER` 기업경력+석사)이고 추가 내용 1 이 구분(`NEW_GRAD` · `EXPERIENCED`)이다. 에이전트 관리(7장)가 면접 종류를 더할 때 이 그룹을 본다. 나머지 그룹은 그 값을 쓰는 표를 새 설계로 옮길 때 함께 넣는다.
+화면과 프로그램에 박혀 있던 값(고르는 목록)을 코드로 꺼내 한곳에서 관리한다. 코드 그룹 하나가 값 목록 하나다. 표는 새 DB 설계의 `common_code_group` · `common_code` 다(백엔드 `docs/db-v2/db-design.md` 3.59 · 3.60). 처음 값은 새 DB 구상 `codes.md` 의 그룹 31개 · 코드 120개다(2026-12-06. 백엔드 `docs/db-v2/20261204/codes.md`). "유형"(`APPLICANT_TYPE`)은 지원자 유형 일곱(`OPEN` 공채 · `INTERN` 인턴 · `SCHOLARSHIP` 장학생 · `PHD` 신입박사 · `CAREER` 기업경력 · `CAREER_PHD` 기업경력+박사 · `CAREER_MASTER` 기업경력+석사)이고 추가 내용 1 이 구분(`NEW_GRAD` · `EXPERIENCED`)이다. 에이전트 관리(7장)가 면접 종류를 더할 때 이 그룹을 본다.
+
+**화면이 코드를 읽는 규칙(2026-12-06. 새 DB 구상 `codes.md` 0.1절)**: 코드 값은 프로그램에 고정하고, 화면에 보이는 이름 · 순서 · 배지 색은 코드 표에서 읽는다. 화면은 로그인한 뒤 한 번 `GET /codes` 로 코드 전체를 받아 기억하고(코드 관리에서 저장하면 다시 받는다), 읽지 못하면 화면에 적어 둔 이름 · 색으로, 그것도 없으면 코드 값 글자로 보인다. 사용을 끈 코드는 고르는 칸 · 탭에서만 빠지고 이미 저장된 줄에서는 이름이 그대로 보인다. 값 하나를 길게 풀어 쓰는 안내 글은 코드 이름이 아니라 화면 글자다.
 
 ### 16.1 경로
 
 | 메서드 | 경로 | 요청 | 응답 |
 | --- | --- | --- | --- |
+| GET | `/codes` | | `{ "items": [{ "groupCode", "codes": [ScreenCode] }] }` 화면이 읽는 코드 전체(모든 그룹, 쓰지 않는 코드 포함, 순서대로). 로그인한 사용자 모두(2026-12-06) |
 | GET | `/code-groups/{groupCode}/codes` | | `{ "items": [Code] }` 그 그룹의 코드(쓰지 않는 것 포함), 순서대로. 로그인한 사용자 모두 |
 | GET | `/admin/code-groups` | | `{ "items": [CodeGroup] }` 순서대로 (ADMIN) |
 | POST | `/admin/code-groups` | `{ "groupCode", "name", "description"? }` | 더한 `CodeGroup`(`codes` 는 빈 목록). 목록 맨 아래에 들어간다 (ADMIN) |
-| POST | `/admin/code-groups/{groupCode}/codes` | `{ "code", "name", "description"?, "extras"? }` | 고친 `CodeGroup`. 코드는 그룹의 맨 아래에 들어간다 (ADMIN) |
-| PATCH | `/admin/code-groups/{groupCode}/codes/{code}` | `{ "name"?, "description"?, "extras"?, "enabled"? }` 보낸 것만 바꾼다 | 고친 `CodeGroup` (ADMIN) |
+| POST | `/admin/code-groups/{groupCode}/codes` | `{ "code", "name", "description"?, "extras"?, "tone"? }` | 고친 `CodeGroup`. 코드는 그룹의 맨 아래에 들어간다 (ADMIN) |
+| PATCH | `/admin/code-groups/{groupCode}/codes/{code}` | `{ "name"?, "description"?, "extras"?, "enabled"?, "tone"? }` 보낸 것만 바꾼다 | 고친 `CodeGroup` (ADMIN) |
 | PUT | `/admin/code-groups/{groupCode}/codes/order` | `{ "codes": ["코드 값", ...] }` 새 순서대로 모두 | 고친 `CodeGroup` (ADMIN) |
 
 ### 16.2 응답 모양
 
 ```json
 // CodeGroup
-{ "groupCode": "BADGE_COLOR", "name": "배지 색", "description": "페르소나 이름 배지의 색입니다. ...", "sortOrder": 1,
+{ "groupCode": "BADGE_COLOR", "name": "배지 색", "description": "페르소나 이름 배지의 색입니다. ...", "programUsed": "N", "sortOrder": 1,
   "codes": [ /* Code */ ] }
 
 // Code
 { "code": "NAVY", "name": "남색", "description": "", "extras": ["20 40 160", "116 148 255", ""], "tone": null,
   "sortOrder": 1, "enabled": true, "updatedAt": null, "updatedBy": null }
+
+// ScreenCode (GET /codes 의 코드 하나)
+{ "code": "FAILED", "name": "실패", "tone": "RED", "sortOrder": 4, "enabled": true }
+// 상태 배지 색(STATUS_COLOR) 그룹의 코드에만 extras 가 붙는다
+{ "code": "RED", "name": "빨강", "tone": null, "sortOrder": 4, "enabled": true, "extras": ["214 40 40", "246 110 110", "tone-bad"] }
 ```
 
 - `extras`: 추가 내용 1 · 2 · 3. 늘 세 칸이고 쓰지 않는 칸은 빈 글이다. 칸마다 무엇을 적는지는 그룹의 `description` 에 적는다. "배지 색"은 1 = 밝은 화면의 색, 2 = 어두운 화면의 색(둘 다 RGB 세 수를 빈칸으로 띄운 글, 예 `20 40 160`)이다.
-- `tone`: 배지의 점 색(`brand` · `ok` · `warn` · `bad` · `live` · `idle` · `neutral`) 또는 `null`. 설치할 때 넣는 값이고 화면에서 고치지 않는다.
+- `tone`: 상태 배지의 점 색. 코드 그룹 "상태 배지 색"(`STATUS_COLOR`)의 코드(예 `RED`) 또는 `null`(점 없이 글자만)이다(2026-12-06. 앞에는 `brand` · `ok` 같은 화면 이름이었고 화면에서 고치지 않았다). 실제 색은 그 색 코드의 추가 내용 1(밝은 화면 RGB) · 2(어두운 화면 RGB)이고, 추가 내용 3 은 화면 클래스(예 `tone-bad`. 깜빡임 · 글자색처럼 RGB 만으로 안 되는 모양)다. 관리자가 코드 관리에서 코드마다 고른다.
+- `programUsed`: 프로그램이 값을 보고 동작하는 그룹이면 `"Y"`. 그런 그룹에 더한 코드는 개발이 반영되기 전에는 쓰이지 않으므로 화면이 안내 한 줄을 보인다. 표의 칸이 아니라 서버가 안다: 처음 값의 그룹 가운데 반기(`RECRUITMENT_HALF`) · 배지 색(`BADGE_COLOR`) · 질문 은행 분야(`QUESTION_BANK_FIELD`) · 상태 배지 색(`STATUS_COLOR`)과 관리자가 더한 그룹은 `"N"`, 나머지는 `"Y"`.
+- `ScreenCode`: 화면에 필요한 것만 준다. 설명 · 고친 사람은 없고, 추가 내용(`extras`)은 `STATUS_COLOR` 그룹만 준다. 지운 그룹 · 코드는 주지 않는다.
 - `description` 은 비어 있으면 빈 글이다. `updatedAt` · `updatedBy`(사번)는 화면에서 고친 적이 없으면 `null`.
 
 ### 16.3 규칙과 오류
@@ -1525,6 +1535,8 @@ Agent `/health` 응답에 더한 값(4장):
 - 그룹은 화면에서 고치거나 지우지 않는다. 코드는 지우지 않고 사용을 끈다(`enabled: false`). 끈 코드는 새로 고르는 목록에서 빠지고, 이미 저장된 값의 이름은 그대로 보인다.
 - 이름은 100자, 설명과 추가 내용은 칸마다 1,000자까지다.
 - "배지 색" 그룹의 추가 내용 1 · 2 는 비우거나 `0`~`255` 의 수 셋을 빈칸으로 띄워 적는다. 아니면 400 `CODE_EXTRA_INVALID` "색은 0~255 의 수 셋을 빈칸으로 띄워 적어 주세요(예: 20 40 160)." 비운 색은 회색으로 그린다.
+- 배지 색(`tone`): 비우거나(`null` · 빈 글 = 점 없음) `STATUS_COLOR` 그룹의 **사용 중인** 코드여야 한다. 아니면 400 `CODE_TONE_INVALID` "쓸 수 없는 배지 색입니다." `STATUS_COLOR` · `BADGE_COLOR` 그룹의 코드에 배지 색을 보내면 400 `CODE_TONE_NOT_ALLOWED` "이 그룹의 코드에는 배지 색을 두지 않습니다."(화면은 이 두 그룹에서 배지 색 칸을 숨긴다). 고칠 때는 보낸 값이 지금 값과 다를 때만 확인한다(이미 꺼진 색인 코드의 다른 칸을 고칠 수 있게).
+- "상태 배지 색" 그룹의 추가 내용 1 · 2(RGB)는 저장할 때 모양을 확인하지 않는다. 화면은 RGB 세 수 모양일 때만 그 색으로 칠하고, 아니면 색 없이 보인다.
 - "유형" 그룹의 추가 내용 1 은 `NEW_GRAD` 나 `EXPERIENCED` 여야 한다. 아니면 400 `CODE_EXTRA_INVALID` "유형의 추가 내용 1에는 구분을 NEW_GRAD(신입)나 EXPERIENCED(경력)로 적어 주세요."
 - 오류: `CODE_GROUP_NOT_FOUND`(404), `CODE_NOT_FOUND`(404), `CODE_GROUP_CODE_REQUIRED`(400) "그룹 코드를 적어 주세요.", `CODE_GROUP_CODE_INVALID`(400) "그룹 코드는 영문 대문자로 시작하고 영문 대문자 · 숫자 · 밑줄(_)만 쓸 수 있습니다.", `CODE_GROUP_NAME_REQUIRED`(400) "그룹 이름을 적어 주세요.", `CODE_GROUP_CODE_TAKEN`(409) "이미 있는 그룹 코드입니다.", `CODE_GROUP_NAME_TAKEN`(409) "같은 이름의 코드 그룹이 이미 있습니다.", `CODE_REQUIRED`(400) "코드 값을 적어 주세요.", `CODE_INVALID`(400) "코드 값은 영문 대문자나 숫자로 시작하고 영문 대문자 · 숫자 · 밑줄(_)만 쓸 수 있습니다.", `CODE_TAKEN`(409) "같은 코드 값이 이 그룹에 이미 있습니다.", `CODE_NAME_REQUIRED`(400) "이름을 적어 주세요.", `CODE_NAME_TAKEN`(409) "같은 이름의 코드가 이 그룹에 이미 있습니다.", `CODE_ORDER_INVALID`(400) "코드 순서가 맞지 않습니다. 다시 읽어 주세요.", `TEXT_TOO_LONG`(400).
 
