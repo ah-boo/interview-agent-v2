@@ -647,13 +647,15 @@
   "experiencedLast": "2026-12-03",  // 경력 면접 가운데 마지막 면접일. 없으면 null
   "lastDate": "2026-12-03",         // 둘 가운데 늦은 날
   "expiresOn": "2026-12-06",        // 만료일 = lastDate + 3일. 이날까지 쓸 수 있다
-  "sources": ["NEW_GRAD", "EXPERIENCED"],   // 권한을 받은 곳(마지막 면접일이 있는 구분)
+  "sources": ["NEW_GRAD_SCHEDULE", "EXPERIENCED_SCHEDULE"],   // 권한을 받은 곳(코드 그룹 GRANT_SOURCE. 마지막 면접일이 있는 구분)
   "daysLeft": 8,                    // 오늘부터 만료일까지 남은 날. 만료일 당일이 0, 지났으면 음수
   "state": "ACTIVE"
 }
 // 맡은 면접이 한 번도 없었던 면접위원
 { "sources": [], "state": "NONE" }
 ```
+
+- `sources` 의 값은 코드 그룹 `GRANT_SOURCE`(16장)의 코드다: `NEW_GRAD_SCHEDULE`(신입 면접 일정) · `EXPERIENCED_SCHEDULE`(경력 면접 일정) · `MANUAL`(관리자가 줌). 2026-12-06 에 새 DB 구상의 이름으로 바꿨다(앞에는 `NEW_GRAD` · `EXPERIENCED`). 면접위원 권한은 지금 일정으로만 생기므로 `MANUAL` 은 아직 나오지 않는다.
 
 | `state` | 뜻 |
 | --- | --- |
