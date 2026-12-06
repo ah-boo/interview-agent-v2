@@ -48,7 +48,7 @@ DEMO_FOLLOW_UP: dict[str, Any] = {
 }
 
 
-def demo_context(room_id: int, follow_up: dict[str, Any] | None = None) -> dict[str, Any]:
+def demo_context(room_id: str, follow_up: dict[str, Any] | None = None) -> dict[str, Any]:
     """follow_up 을 주면 방 정보에 followUp 으로 싣는다. 기본은 싣지 않는다(관리자 설정이 없는 방)."""
     extra = {"followUp": follow_up} if follow_up is not None else {}
     return extra | {

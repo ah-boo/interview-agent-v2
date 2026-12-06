@@ -56,13 +56,13 @@ class LocalHub:
         self._subs: dict[int, Subscription] = {}
         self._lock = asyncio.Lock()
 
-    def connections(self, room_id: int) -> list[Connection]:
+    def connections(self, room_id: str) -> list[Connection]:
         return list(self._rooms.get(room_id, ()))
 
     def count(self) -> int:
         return sum(len(c) for c in self._rooms.values())
 
-    async def join(self, room_id: int, conn: Connection) -> None:
+    async def join(self, room_id: str, conn: Connection) -> None:
         async with self._lock:
             self._rooms.setdefault(room_id, set()).add(conn)
             if room_id not in self._subs:
@@ -71,7 +71,7 @@ class LocalHub:
 
                 self._subs[room_id] = await self._bus.subscribe(events_channel(self._prefix, room_id), handler)
 
-    async def leave(self, room_id: int, conn: Connection) -> None:
+    async def leave(self, room_id: str, conn: Connection) -> None:
         async with self._lock:
             conns = self._rooms.get(room_id)
             if conns is None:
@@ -83,7 +83,7 @@ class LocalHub:
                 if sub is not None:
                     await sub.close()
 
-    async def _fanout(self, room_id: int, event: dict[str, Any]) -> None:
+    async def _fanout(self, room_id: str, event: dict[str, Any]) -> None:
         conns = self.connections(room_id)
         if not conns:
             return

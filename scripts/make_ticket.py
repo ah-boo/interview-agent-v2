@@ -17,7 +17,7 @@ from app.settings import SecuritySettings  # noqa: E402
 
 def main() -> None:
     p = argparse.ArgumentParser(description="개발용 방 입장권(JWT) 발급")
-    p.add_argument("--room", type=int, default=9001)
+    p.add_argument("--room", default="9001", help="방 ID(숫자 또는 글자 ERM…)")
     p.add_argument("--audio", action="store_true", help="마이크를 보내는 단말")
     p.add_argument("--user", default="1")
     p.add_argument("--name", default="개발자")

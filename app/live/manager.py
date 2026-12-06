@@ -38,7 +38,7 @@ class RoomManager:
         self._prefix = deps.settings.state.key_prefix
 
     # ---------- 세션 ----------
-    async def open_session(self, room_id: int) -> tuple[RoomSession, bool]:
+    async def open_session(self, room_id: str) -> tuple[RoomSession, bool]:
         """마이크 단말이 붙을 때 부른다. (세션, 백엔드 context를 읽었는지)"""
         async with self._locks.setdefault(room_id, asyncio.Lock()):
             existing = self.sessions.get(room_id)
@@ -74,13 +74,13 @@ class RoomManager:
             if session.context.interview_id is not None:
                 return
 
-    def can_accept_room(self, room_id: int) -> bool:
+    def can_accept_room(self, room_id: str) -> bool:
         return room_id in self.sessions or len(self.sessions) < self.deps.settings.live.max_rooms
 
-    async def send_control(self, room_id: int, msg: dict[str, Any]) -> None:
+    async def send_control(self, room_id: str, msg: dict[str, Any]) -> None:
         await self.deps.bus.publish(control_channel(self._prefix, room_id), msg)
 
-    async def _on_control(self, room_id: int, msg: dict[str, Any]) -> None:
+    async def _on_control(self, room_id: str, msg: dict[str, Any]) -> None:
         session = self.sessions.get(room_id)
         if session is None:
             return
@@ -95,7 +95,7 @@ class RoomManager:
             log.exception("room %s 명령 처리 오류: %s", room_id, msg.get("type"))
 
     # ---------- 마무리 ----------
-    async def finalize(self, room_id: int, post_stt: bool) -> tuple[bool, bool]:
+    async def finalize(self, room_id: str, post_stt: bool) -> tuple[bool, bool]:
         """(flushed, postSttScheduled). 방이 다른 인스턴스에 있으면 그쪽에 시키고 답을 기다린다."""
         session = self.sessions.get(room_id)
         if session is not None:

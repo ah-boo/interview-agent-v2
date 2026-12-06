@@ -143,7 +143,7 @@ def test_spoken_followup_is_matched_once(client, container):
     send_audio(mic, [(2.0, 1.0), (4.0, 2.0)])  # 질문·답 → 꼬리질문 제안
     recv_until(mic, lambda e: e["type"] == "followup.suggested")
     # 대본의 다음 면접관 말(3번째 줄)과 조사만 다른 꼬리질문이 제안돼 있었다고 둔다
-    session = container.rooms.sessions[ROOM]
+    session = container.rooms.sessions[str(ROOM)]
     session.matcher.add([MatchCandidate(KIND_FOLLOWUP, "캡스톤 프로젝트에서 맡으신 역할은 무엇이었나요?", ref="f-2-9")])
     # 준비된 질문(7001)도 이 말과 비슷하다. 꼬리질문 쪽이 더 비슷할 때만 꼬리질문으로 잡히는지 보려고 뺀다
     session.matcher.replace([], keep_kinds=(KIND_FOLLOWUP,))
@@ -414,7 +414,7 @@ def test_backpressure_drops_oldest_chunk_and_reports_overloaded(client, containe
     mic = connect(client, audio=True)
     recv_until(mic, lambda e: e["type"] == "status")
     send_audio(mic, [(1.0, 0.8)] * 7)  # 실시간보다 훨씬 빠르게 7개 발화를 밀어 넣는다
-    session = container.rooms.sessions[ROOM]
+    session = container.rooms.sessions[str(ROOM)]
     wait_for(lambda: session.dropped_chunks > 0 and session.queue_depth == 0)
     events = drain(mic)
     errors = [e for e in events if e["type"] == "error"]
@@ -437,7 +437,7 @@ def test_stale_chunks_are_skipped(client, container):
     mic = connect(client, audio=True)
     recv_until(mic, lambda e: e["type"] == "status")
     send_audio(mic, [(1.0, 0.8)] * 3)
-    session = container.rooms.sessions[ROOM]
+    session = container.rooms.sessions[str(ROOM)]
     wait_for(lambda: session.queue_depth == 0 and len(session.utterances) + session.dropped_chunks == 3)
     events = drain(mic)
     assert [e["seq"] for e in events if e["type"] == "transcript.final"] == [1]

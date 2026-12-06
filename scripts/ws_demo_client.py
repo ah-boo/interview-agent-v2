@@ -82,7 +82,7 @@ async def run(args: argparse.Namespace) -> int:
 def main() -> None:
     p = argparse.ArgumentParser(description="Agent WebSocket 데모 클라이언트")
     p.add_argument("--url", default="ws://localhost:8000")
-    p.add_argument("--room", type=int, default=9001)
+    p.add_argument("--room", default="9001", help="방 ID(숫자 또는 글자 ERM…)")
     p.add_argument("--turns", type=int, default=6, help="발화 수(질문·답 번갈아)")
     p.add_argument("--speed", type=float, default=1.0, help="1.0이 실시간")
     p.add_argument("--tail", type=float, default=5.0, help="다 보낸 뒤 이벤트를 기다리는 초")

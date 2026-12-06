@@ -31,23 +31,23 @@ class BackendError(Exception):
 
 class BackendClient(ABC):
     @abstractmethod
-    async def get_context(self, room_id: int) -> RoomContext:
+    async def get_context(self, room_id: str) -> RoomContext:
         ...
 
     @abstractmethod
-    async def save_utterances(self, room_id: int, body: UtterancesRequest) -> None:
+    async def save_utterances(self, room_id: str, body: UtterancesRequest) -> None:
         ...
 
     @abstractmethod
-    async def save_followups(self, room_id: int, body: FollowUpsRequest) -> None:
+    async def save_followups(self, room_id: str, body: FollowUpsRequest) -> None:
         ...
 
     @abstractmethod
-    async def put_refined_transcript(self, room_id: int, body: RefinedTranscriptRequest) -> None:
+    async def put_refined_transcript(self, room_id: str, body: RefinedTranscriptRequest) -> None:
         ...
 
     @abstractmethod
-    async def post_event(self, room_id: int, body: BackendEvent) -> None:
+    async def post_event(self, room_id: str, body: BackendEvent) -> None:
         ...
 
     async def close(self) -> None:  # noqa: B027
@@ -69,19 +69,19 @@ class HttpBackendClient(BackendClient):
         except httpx.HTTPError as exc:
             raise BackendError(f"{method} {path} 실패: {exc!r}") from exc
 
-    async def get_context(self, room_id: int) -> RoomContext:
+    async def get_context(self, room_id: str) -> RoomContext:
         return RoomContext.model_validate((await self._send("GET", f"/rooms/{room_id}/context")).json())
 
-    async def save_utterances(self, room_id: int, body: UtterancesRequest) -> None:
+    async def save_utterances(self, room_id: str, body: UtterancesRequest) -> None:
         await self._send("POST", f"/rooms/{room_id}/utterances", body.to_wire())
 
-    async def save_followups(self, room_id: int, body: FollowUpsRequest) -> None:
+    async def save_followups(self, room_id: str, body: FollowUpsRequest) -> None:
         await self._send("POST", f"/rooms/{room_id}/follow-ups", body.to_wire())
 
-    async def put_refined_transcript(self, room_id: int, body: RefinedTranscriptRequest) -> None:
+    async def put_refined_transcript(self, room_id: str, body: RefinedTranscriptRequest) -> None:
         await self._send("PUT", f"/rooms/{room_id}/refined-transcript", body.to_wire())
 
-    async def post_event(self, room_id: int, body: BackendEvent) -> None:
+    async def post_event(self, room_id: str, body: BackendEvent) -> None:
         await self._send("POST", f"/rooms/{room_id}/events", body.to_wire())
 
     async def close(self) -> None:
@@ -92,35 +92,36 @@ class FakeBackendClient(BackendClient):
     """백엔드 없이 돌릴 때. 받은 요청은 `calls`에 쌓인다(테스트가 들여다본다)."""
 
     def __init__(self) -> None:
-        self.calls: list[tuple[str, int, dict[str, Any]]] = []
-        self.context_overrides: dict[int, dict[str, Any]] = {}
+        self.calls: list[tuple[str, str, dict[str, Any]]] = []
+        self.context_overrides: dict[int | str, dict[str, Any]] = {}  # 방 ID 는 숫자로 넣어도 된다
         self.fail = False  # True면 저장이 실패한다(재시도 큐 확인용)
 
-    def _record(self, name: str, room_id: int, body: dict[str, Any]) -> None:
+    def _record(self, name: str, room_id: str, body: dict[str, Any]) -> None:
         if self.fail:
             raise BackendError(f"fake backend: {name} 실패(설정됨)")
         self.calls.append((name, room_id, body))
         log.info("[fake-backend] %s room=%s %s", name, room_id, str(body)[:200])
 
-    def of(self, name: str, room_id: int | None = None) -> list[dict[str, Any]]:
-        return [b for n, r, b in self.calls if n == name and (room_id is None or r == room_id)]
+    def of(self, name: str, room_id: int | str | None = None) -> list[dict[str, Any]]:
+        return [b for n, r, b in self.calls if n == name and (room_id is None or str(r) == str(room_id))]
 
-    async def get_context(self, room_id: int) -> RoomContext:
+    async def get_context(self, room_id: str) -> RoomContext:
         if self.fail:
             raise BackendError("fake backend: context 실패(설정됨)")
-        data = demo_context(room_id) | self.context_overrides.get(room_id, {})
+        override = next((v for k, v in self.context_overrides.items() if str(k) == str(room_id)), {})
+        data = demo_context(room_id) | override
         return RoomContext.model_validate(data)
 
-    async def save_utterances(self, room_id: int, body: UtterancesRequest) -> None:
+    async def save_utterances(self, room_id: str, body: UtterancesRequest) -> None:
         self._record("utterances", room_id, body.to_wire())
 
-    async def save_followups(self, room_id: int, body: FollowUpsRequest) -> None:
+    async def save_followups(self, room_id: str, body: FollowUpsRequest) -> None:
         self._record("follow-ups", room_id, body.to_wire())
 
-    async def put_refined_transcript(self, room_id: int, body: RefinedTranscriptRequest) -> None:
+    async def put_refined_transcript(self, room_id: str, body: RefinedTranscriptRequest) -> None:
         self._record("refined-transcript", room_id, body.to_wire())
 
-    async def post_event(self, room_id: int, body: BackendEvent) -> None:
+    async def post_event(self, room_id: str, body: BackendEvent) -> None:
         self._record("events", room_id, body.to_wire())
 
 

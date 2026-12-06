@@ -16,39 +16,39 @@ from typing import Any
 
 class RoomStateStore(ABC):
     @abstractmethod
-    async def next_seq(self, room_id: int) -> int:
+    async def next_seq(self, room_id: str) -> int:
         ...
 
     @abstractmethod
-    async def last_seq(self, room_id: int) -> int:
+    async def last_seq(self, room_id: str) -> int:
         ...
 
     @abstractmethod
-    async def acquire_audio(self, room_id: int, holder: str, ttl_s: int) -> bool:
+    async def acquire_audio(self, room_id: str, holder: str, ttl_s: int) -> bool:
         """마이크 잠금을 잡는다. 이미 다른 단말이 잡고 있으면 False."""
 
     @abstractmethod
-    async def refresh_audio(self, room_id: int, holder: str, ttl_s: int) -> None:
+    async def refresh_audio(self, room_id: str, holder: str, ttl_s: int) -> None:
         ...
 
     @abstractmethod
-    async def release_audio(self, room_id: int, holder: str) -> None:
+    async def release_audio(self, room_id: str, holder: str) -> None:
         ...
 
     @abstractmethod
-    async def audio_holder(self, room_id: int) -> str | None:
+    async def audio_holder(self, room_id: str) -> str | None:
         ...
 
     @abstractmethod
-    async def set_owner(self, room_id: int, instance_id: str) -> None:
+    async def set_owner(self, room_id: str, instance_id: str) -> None:
         ...
 
     @abstractmethod
-    async def get_owner(self, room_id: int) -> str | None:
+    async def get_owner(self, room_id: str) -> str | None:
         ...
 
     @abstractmethod
-    async def delete_room(self, room_id: int) -> None:
+    async def delete_room(self, room_id: str) -> None:
         ...
 
     async def close(self) -> None:  # noqa: B027
@@ -61,41 +61,41 @@ class MemoryRoomStateStore(RoomStateStore):
         self._audio: dict[int, tuple[str, float]] = {}
         self._owner: dict[int, str] = {}
 
-    async def next_seq(self, room_id: int) -> int:
+    async def next_seq(self, room_id: str) -> int:
         self._seq[room_id] = self._seq.get(room_id, 0) + 1
         return self._seq[room_id]
 
-    async def last_seq(self, room_id: int) -> int:
+    async def last_seq(self, room_id: str) -> int:
         return self._seq.get(room_id, 0)
 
-    async def acquire_audio(self, room_id: int, holder: str, ttl_s: int) -> bool:
+    async def acquire_audio(self, room_id: str, holder: str, ttl_s: int) -> bool:
         current = self._audio.get(room_id)
         if current and current[0] != holder and current[1] > time.monotonic():
             return False
         self._audio[room_id] = (holder, time.monotonic() + ttl_s)
         return True
 
-    async def refresh_audio(self, room_id: int, holder: str, ttl_s: int) -> None:
+    async def refresh_audio(self, room_id: str, holder: str, ttl_s: int) -> None:
         current = self._audio.get(room_id)
         if current and current[0] == holder:
             self._audio[room_id] = (holder, time.monotonic() + ttl_s)
 
-    async def release_audio(self, room_id: int, holder: str) -> None:
+    async def release_audio(self, room_id: str, holder: str) -> None:
         current = self._audio.get(room_id)
         if current and current[0] == holder:
             del self._audio[room_id]
 
-    async def audio_holder(self, room_id: int) -> str | None:
+    async def audio_holder(self, room_id: str) -> str | None:
         current = self._audio.get(room_id)
         return current[0] if current and current[1] > time.monotonic() else None
 
-    async def set_owner(self, room_id: int, instance_id: str) -> None:
+    async def set_owner(self, room_id: str, instance_id: str) -> None:
         self._owner[room_id] = instance_id
 
-    async def get_owner(self, room_id: int) -> str | None:
+    async def get_owner(self, room_id: str) -> str | None:
         return self._owner.get(room_id)
 
-    async def delete_room(self, room_id: int) -> None:
+    async def delete_room(self, room_id: str) -> None:
         self._seq.pop(room_id, None)
         self._audio.pop(room_id, None)
         self._owner.pop(room_id, None)
@@ -116,7 +116,7 @@ class RedisRoomStateStore(RoomStateStore):
         self._prefix = prefix
         self._ttl = room_ttl_hours * 3600
 
-    def _key(self, room_id: int, name: str) -> str:
+    def _key(self, room_id: str, name: str) -> str:
         return f"{self._prefix}:room:{room_id}:{name}"
 
     @staticmethod
@@ -125,36 +125,36 @@ class RedisRoomStateStore(RoomStateStore):
             return None
         return value.decode() if isinstance(value, bytes) else str(value)
 
-    async def next_seq(self, room_id: int) -> int:
+    async def next_seq(self, room_id: str) -> int:
         key = self._key(room_id, "seq")
         value = int(await self._redis.incr(key))
         if value == 1:
             await self._redis.expire(key, self._ttl)
         return value
 
-    async def last_seq(self, room_id: int) -> int:
+    async def last_seq(self, room_id: str) -> int:
         return int(self._text(await self._redis.get(self._key(room_id, "seq"))) or 0)
 
-    async def acquire_audio(self, room_id: int, holder: str, ttl_s: int) -> bool:
+    async def acquire_audio(self, room_id: str, holder: str, ttl_s: int) -> bool:
         key = self._key(room_id, "audio")
         if await self._redis.set(key, holder, nx=True, ex=ttl_s):
             return True
         return self._text(await self._redis.get(key)) == holder
 
-    async def refresh_audio(self, room_id: int, holder: str, ttl_s: int) -> None:
+    async def refresh_audio(self, room_id: str, holder: str, ttl_s: int) -> None:
         await self._redis.eval(_REFRESH_LUA, 1, self._key(room_id, "audio"), holder, ttl_s)
 
-    async def release_audio(self, room_id: int, holder: str) -> None:
+    async def release_audio(self, room_id: str, holder: str) -> None:
         await self._redis.eval(_RELEASE_LUA, 1, self._key(room_id, "audio"), holder)
 
-    async def audio_holder(self, room_id: int) -> str | None:
+    async def audio_holder(self, room_id: str) -> str | None:
         return self._text(await self._redis.get(self._key(room_id, "audio")))
 
-    async def set_owner(self, room_id: int, instance_id: str) -> None:
+    async def set_owner(self, room_id: str, instance_id: str) -> None:
         await self._redis.set(self._key(room_id, "owner"), instance_id, ex=self._ttl)
 
-    async def get_owner(self, room_id: int) -> str | None:
+    async def get_owner(self, room_id: str) -> str | None:
         return self._text(await self._redis.get(self._key(room_id, "owner")))
 
-    async def delete_room(self, room_id: int) -> None:
+    async def delete_room(self, room_id: str) -> None:
         await self._redis.delete(*(self._key(room_id, n) for n in ("seq", "audio", "owner")))

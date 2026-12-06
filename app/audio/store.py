@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from abc import ABC, abstractmethod
 from collections import deque
@@ -24,6 +25,8 @@ from app.settings import AudioSettings
 
 log = logging.getLogger(__name__)
 EncryptHook = Callable[[bytes], bytes]
+
+_SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 
 @dataclass
@@ -39,19 +42,19 @@ class AudioStore(ABC):
     retention: str = "MEMORY_ONLY"
 
     @abstractmethod
-    async def append(self, room_id: int, pcm: bytes) -> int:
+    async def append(self, room_id: str, pcm: bytes) -> int:
         """음성을 덧붙인다. 상한을 넘어 버린 구간의 길이(ms)를 돌려준다(없으면 0)."""
 
     @abstractmethod
-    async def read_all(self, room_id: int) -> RoomAudio:
+    async def read_all(self, room_id: str) -> RoomAudio:
         ...
 
     @abstractmethod
-    async def duration_ms(self, room_id: int) -> int:
+    async def duration_ms(self, room_id: str) -> int:
         ...
 
     @abstractmethod
-    async def release(self, room_id: int) -> None:
+    async def release(self, room_id: str) -> None:
         """사후 STT가 끝난 뒤 부른다. MEMORY_ONLY면 지우고, KEEP이면 보관 형태로 바꾼다."""
 
     async def purge_expired(self) -> int:
@@ -72,7 +75,7 @@ class MemoryAudioStore(AudioStore):
     def _ms(self, nbytes: int) -> int:
         return nbytes * 1000 // (self.sample_rate * 2)
 
-    async def append(self, room_id: int, pcm: bytes) -> int:
+    async def append(self, room_id: str, pcm: bytes) -> int:
         parts = self._parts.setdefault(room_id, deque())
         parts.append(pcm)
         size = self._size.get(room_id, 0) + len(pcm)
@@ -86,14 +89,14 @@ class MemoryAudioStore(AudioStore):
             self._dropped_bytes[room_id] = self._dropped_bytes.get(room_id, 0) + dropped
         return self._ms(dropped)
 
-    async def read_all(self, room_id: int) -> RoomAudio:
+    async def read_all(self, room_id: str) -> RoomAudio:
         dropped = self._ms(self._dropped_bytes.get(room_id, 0))
         return RoomAudio(b"".join(self._parts.get(room_id, ())), offset_ms=dropped, dropped_ms=dropped)
 
-    async def duration_ms(self, room_id: int) -> int:
+    async def duration_ms(self, room_id: str) -> int:
         return self._ms(self._size.get(room_id, 0))
 
-    async def release(self, room_id: int) -> None:
+    async def release(self, room_id: str) -> None:
         self._parts.pop(room_id, None)
         self._size.pop(room_id, None)
         self._dropped_bytes.pop(room_id, None)
@@ -119,30 +122,38 @@ class FileAudioStore(AudioStore):
         self.max_bytes = max_minutes_per_room * 60 * sample_rate * 2  # 0이면 제한 없음
         self.encrypt = encrypt
 
-    def _pcm_path(self, room_id: int) -> Path:
-        return self.dir / f"room-{int(room_id)}.pcm"
+    @staticmethod
+    def _safe(room_id: str) -> str:
+        """파일 이름에 넣는 방 ID. 영문 · 숫자 · `-` · `_` 만 받는다(경로를 벗어나지 않게)."""
+        key = str(room_id)
+        if not _SAFE_ID.fullmatch(key):
+            raise ValueError("방 ID 가 올바르지 않습니다.")
+        return key
 
-    def _append_sync(self, room_id: int, pcm: bytes) -> None:
+    def _pcm_path(self, room_id: str) -> Path:
+        return self.dir / f"room-{self._safe(room_id)}.pcm"
+
+    def _append_sync(self, room_id: str, pcm: bytes) -> None:
         with self._pcm_path(room_id).open("ab") as f:
             f.write(pcm)
 
-    async def append(self, room_id: int, pcm: bytes) -> int:
+    async def append(self, room_id: str, pcm: bytes) -> int:
         path = self._pcm_path(room_id)
         if self.max_bytes and path.exists() and path.stat().st_size + len(pcm) > self.max_bytes:
             return len(pcm) * 1000 // (self.sample_rate * 2)  # 디스크 상한: 새 구간을 받지 않는다
         await asyncio.to_thread(self._append_sync, room_id, pcm)
         return 0
 
-    async def read_all(self, room_id: int) -> RoomAudio:
+    async def read_all(self, room_id: str) -> RoomAudio:
         path = self._pcm_path(room_id)
         data = await asyncio.to_thread(path.read_bytes) if path.exists() else b""
         return RoomAudio(data, offset_ms=0, dropped_ms=0)
 
-    async def duration_ms(self, room_id: int) -> int:
+    async def duration_ms(self, room_id: str) -> int:
         path = self._pcm_path(room_id)
         return path.stat().st_size * 1000 // (self.sample_rate * 2) if path.exists() else 0
 
-    def _release_sync(self, room_id: int) -> None:
+    def _release_sync(self, room_id: str) -> None:
         path = self._pcm_path(room_id)
         if not path.exists():
             return
@@ -150,12 +161,12 @@ class FileAudioStore(AudioStore):
             wav = pcm16_to_wav(path.read_bytes(), self.sample_rate)
             stamp = time.strftime("%Y%m%dT%H%M%S")
             if self.encrypt is not None:
-                (self.dir / f"room-{int(room_id)}-{stamp}.wav.enc").write_bytes(self.encrypt(wav))
+                (self.dir / f"room-{self._safe(room_id)}-{stamp}.wav.enc").write_bytes(self.encrypt(wav))
             else:
-                (self.dir / f"room-{int(room_id)}-{stamp}.wav").write_bytes(wav)
+                (self.dir / f"room-{self._safe(room_id)}-{stamp}.wav").write_bytes(wav)
         path.unlink()
 
-    async def release(self, room_id: int) -> None:
+    async def release(self, room_id: str) -> None:
         await asyncio.to_thread(self._release_sync, room_id)
         await self.purge_expired()
 

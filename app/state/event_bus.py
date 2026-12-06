@@ -21,11 +21,11 @@ log = logging.getLogger(__name__)
 Handler = Callable[[dict[str, Any]], Awaitable[None]]
 
 
-def events_channel(prefix: str, room_id: int) -> str:
+def events_channel(prefix: str, room_id: str) -> str:
     return f"{prefix}:room:{room_id}:events"
 
 
-def control_channel(prefix: str, room_id: int) -> str:
+def control_channel(prefix: str, room_id: str) -> str:
     return f"{prefix}:room:{room_id}:control"
 
 

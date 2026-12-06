@@ -34,7 +34,7 @@ async def _reject(ws: WebSocket, code: str, message: str, close_code: int) -> No
         pass
 
 
-async def _authenticate(ws: WebSocket, c: Container, room_id: int) -> Ticket | None:
+async def _authenticate(ws: WebSocket, c: Container, room_id: str) -> Ticket | None:
     try:
         raw = await asyncio.wait_for(ws.receive_text(), timeout=c.settings.security.ws_auth_timeout_s)
         msg = json.loads(raw)
@@ -53,7 +53,7 @@ async def _authenticate(ws: WebSocket, c: Container, room_id: int) -> Ticket | N
 
 
 @router.websocket("/ws/v1/rooms/{room_id}")
-async def room_socket(ws: WebSocket, room_id: int) -> None:
+async def room_socket(ws: WebSocket, room_id: str) -> None:
     c: Container = ws.app.state.container
     await ws.accept()
     ticket = await _authenticate(ws, c, room_id)
@@ -85,7 +85,7 @@ async def room_socket(ws: WebSocket, room_id: int) -> None:
 
     await c.hub.join(room_id, conn)
     try:
-        await conn.send(events.ready(room_id, ticket.audio, c.providers.stt_live.model, c.providers.llm_fast.model,
+        await conn.send(events.ready(ticket.room_id, ticket.audio, c.providers.stt_live.model, c.providers.llm_fast.model,
                                      await c.state.last_seq(room_id)))
         if session is not None:
             if not context_ok:
@@ -112,7 +112,7 @@ async def room_socket(ws: WebSocket, room_id: int) -> None:
                 await session.set_audio_connected(False)
 
 
-async def _receive_loop(ws: WebSocket, c: Container, conn: Connection, room_id: int,
+async def _receive_loop(ws: WebSocket, c: Container, conn: Connection, room_id: str,
                         session: RoomSession | None, holder: str, lock_ttl: int) -> None:
     last_refresh = time.monotonic()
     while True:

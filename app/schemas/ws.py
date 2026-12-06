@@ -23,7 +23,7 @@ CLOSE_OVERLOADED = 4429
 CLIENT_ROLES = ("INTERVIEWER", "CANDIDATE", "AUTO")
 
 
-def ready(room_id: int, audio: bool, stt_model: str, llm_model: str, last_seq: int) -> dict[str, Any]:
+def ready(room_id: int | str, audio: bool, stt_model: str, llm_model: str, last_seq: int) -> dict[str, Any]:
     return {"type": "ready", "roomId": room_id, "audio": audio, "sttModel": stt_model,
             "llmModel": llm_model, "lastSeq": last_seq}
 
@@ -42,7 +42,7 @@ def transcript_updated(seq: int, speaker: str, speaker_method: str) -> dict[str,
     return {"type": "transcript.updated", "seq": seq, "speaker": speaker, "speakerMethod": speaker_method}
 
 
-def question_matched(seq: int, question_id: int, similarity: float) -> dict[str, Any]:
+def question_matched(seq: int, question_id: int | str, similarity: float) -> dict[str, Any]:
     return {"type": "question.matched", "seq": seq, "questionId": question_id,
             "similarity": round(float(similarity), 2)}
 

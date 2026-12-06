@@ -48,7 +48,7 @@ KEY = {"X-Internal-Key": "dev-internal-key"}
 
 @dataclass
 class RoomResult:
-    room_id: int
+    room_id: str
     expected: int = 0
     final_latency: list[float] = field(default_factory=list)
     followup_latency: list[float] = field(default_factory=list)
@@ -93,7 +93,7 @@ async def wait_healthy(base: str, timeout_s: float = 30.0) -> None:
     raise RuntimeError("서버가 뜨지 않았다.")
 
 
-async def run_room(ws_base: str, room_id: int, pairs: int, secret: str, start_delay: float) -> RoomResult:
+async def run_room(ws_base: str, room_id: str, pairs: int, secret: str, start_delay: float) -> RoomResult:
     result = RoomResult(room_id, expected=pairs * 2)
     turns = [QUESTION, ANSWER] * pairs
     speech_end: list[float] = []  # 발화별 말 끝 시각

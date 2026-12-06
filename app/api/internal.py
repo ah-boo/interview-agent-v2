@@ -83,7 +83,7 @@ async def question_types_rule_test(body: RuleTestRequest, c: Container = Depends
 
 
 @router.post("/rooms/{room_id}/finalize", response_model=FinalizeResponse, status_code=202)
-async def finalize(room_id: int, body: FinalizeRequest | None = None,
+async def finalize(room_id: str, body: FinalizeRequest | None = None,
                    c: Container = Depends(get_container)) -> FinalizeResponse:
     flushed, scheduled = await c.rooms.finalize(room_id, body.post_stt if body else True)
     return FinalizeResponse(flushed=flushed, post_stt_scheduled=scheduled,

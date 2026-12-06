@@ -31,7 +31,7 @@ def test_room_follow_up_settings_limit_live_suggestions(client, container, caplo
         # 범위 밖의 count 는 1~3으로 맞춘다. "꼬리 질문 지금 만들기"(followup.request)도 같은 설정을 따른다
         container.backend.context_overrides[ROOM] = {"followUp": {"prompt": guideline, "count": 8, "ban": ""}}
         mic.send_json({"type": "question.added"})  # 방 정보를 다시 읽게 한다
-        wait_for(lambda: container.rooms.sessions[ROOM].context.follow_up.count == 8)
+        wait_for(lambda: container.rooms.sessions[str(ROOM)].context.follow_up.count == 8)
         mic.send_json({"type": "followup.request"})
         again = recv_until(mic, lambda e: e["type"] == "followup.suggested")[-1]
         assert seen[-1]["admin"]["count"] == 3 and 1 <= len(again["items"]) <= 3

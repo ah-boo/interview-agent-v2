@@ -123,6 +123,17 @@ async def test_file_store_memory_only_leaves_nothing(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
+async def test_file_store_takes_text_room_id_but_not_paths(tmp_path):
+    """글자 방 ID(`ERM…`)도 파일 이름에 쓰고, 경로를 벗어나는 값은 받지 않는다."""
+    store = FileAudioStore(tmp_path, retention="MEMORY_ONLY")
+    await store.append("ERM2026120500000001", b"\0\0" * 160)
+    assert (tmp_path / "room-ERM2026120500000001.pcm").exists()
+    await store.release("ERM2026120500000001")
+    with pytest.raises(ValueError):
+        await store.append("../x", b"\0\0")
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_store_selection_and_invalid_combination(tmp_path):
     assert isinstance(build_audio_store(AudioSettings()), MemoryAudioStore)
     keep = AudioSettings(store="file", retention="KEEP", file_dir=str(tmp_path))

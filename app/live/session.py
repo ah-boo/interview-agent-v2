@@ -33,7 +33,7 @@ _SPEAKER_CONTEXT = 8
 
 
 class RoomSession:
-    def __init__(self, room_id: int, deps: LiveDeps, context: RoomContext) -> None:
+    def __init__(self, room_id: str, deps: LiveDeps, context: RoomContext) -> None:
         self.room_id = room_id
         self.deps = deps
         s = deps.settings

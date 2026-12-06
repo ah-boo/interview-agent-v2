@@ -22,7 +22,7 @@ KIND_FOLLOWUP = "FOLLOWUP"  # 방금 제안한 꼬리질문(id 없음)
 class MatchCandidate:
     kind: str
     text: str
-    question_id: int | None = None
+    question_id: int | str | None = None
     ref: str | None = None  # 꼬리질문 clientId 등
 
 

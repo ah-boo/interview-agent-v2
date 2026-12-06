@@ -6,12 +6,12 @@ from typing import Any
 
 from pydantic import Field
 
-from app.schemas.common import CamelModel, FollowUpOrigin, InterviewMode, InterviewType, RoomStatus, Speaker, Track
+from app.schemas.common import CamelModel, FollowUpOrigin, InterviewMode, InterviewType, RoomStatus, Speaker, Track, WireId
 from app.schemas.internal import BankQuestion
 
 
 class ContextQuestion(CamelModel):
-    id: int
+    id: WireId
     source: str = ""
     category: str = ""
     text: str
@@ -29,8 +29,8 @@ class FollowUpConfig(CamelModel):
 
 
 class RoomContext(CamelModel):
-    room_id: int
-    interview_id: int | None = None
+    room_id: WireId
+    interview_id: WireId | None = None
     status: RoomStatus = RoomStatus.LIVE
     track: Track = Track.NEW_GRAD
     interview_type: InterviewType = InterviewType.JOB
@@ -51,7 +51,7 @@ class UtteranceItem(CamelModel):
     refined_text: str
     start_ms: int
     end_ms: int
-    matched_question_id: int | None = None
+    matched_question_id: WireId | None = None
 
 
 class UtterancesRequest(CamelModel):

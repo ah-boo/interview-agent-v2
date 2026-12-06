@@ -22,7 +22,7 @@ log = logging.getLogger(__name__)
 @dataclass
 class _Job:
     name: str
-    room_id: int
+    room_id: str
     send: Callable[[], Awaitable[None]]
     attempts: int = 0
 
@@ -64,16 +64,16 @@ class BackendOutbox:
             log.error("백엔드 재시도 큐가 가득 차 %s(room=%s)를 버렸다.", job.name, job.room_id)
 
     # ---- 저장 요청(바로 돌아온다) ----
-    def save_utterances(self, room_id: int, body: UtterancesRequest) -> None:
+    def save_utterances(self, room_id: str, body: UtterancesRequest) -> None:
         self._put(_Job("utterances", room_id, lambda: self.client.save_utterances(room_id, body)))
 
-    def save_followups(self, room_id: int, body: FollowUpsRequest) -> None:
+    def save_followups(self, room_id: str, body: FollowUpsRequest) -> None:
         self._put(_Job("follow-ups", room_id, lambda: self.client.save_followups(room_id, body)))
 
-    def put_refined_transcript(self, room_id: int, body: RefinedTranscriptRequest) -> None:
+    def put_refined_transcript(self, room_id: str, body: RefinedTranscriptRequest) -> None:
         self._put(_Job("refined-transcript", room_id, lambda: self.client.put_refined_transcript(room_id, body)))
 
-    def post_event(self, room_id: int, body: BackendEvent) -> None:
+    def post_event(self, room_id: str, body: BackendEvent) -> None:
         self._put(_Job("events", room_id, lambda: self.client.post_event(room_id, body)))
 
     async def drain(self, timeout_s: float = 10.0) -> bool:
