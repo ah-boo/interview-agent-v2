@@ -368,7 +368,7 @@
 
 `persona`(선택)는 이 면접에 적용되는 페르소나다. Agent는 꼬리질문의 표현에 반영한다(Agent에 아직 반영하지 않았다).
 
-- 2026-12-06 부터 `roomId` · `interviewId` · `questions[].id` · `matchedQuestionId` 는 글자다(17장). `questions` 는 그 방의 메인 면접위원(17.2)에게 보이는 질문 가운데 숨기지 않은 것이다. 저장 응답은 utterances · follow-ups `{ saved }`, refined-transcript `{ saved, jobId }`(`jobId` 는 늘 null), events `{ ok }`.
+- 2026-12-06 부터 `roomId` · `interviewId` · `questions[].id` · `matchedQuestionId` 는 글자다(17장). `questions` 는 그 방의 메인 면접위원(17.2)에게 보이는 질문 가운데 숨기지 않은 것이다. 저장 응답은 utterances · follow-ups `{ saved }`, refined-transcript `{ saved, jobId }`(`jobId` 는 늘 null), events `{ ok }`. follow-ups 는 방 안에서 이미 받은 `clientId` 를 다시 받으면 새로 저장하지 않고 `saved` 에 세지 않는다(2026-12-06). 받아 적은 말의 `matchedQuestionId` 가 준비된 질문(`EQI…`)이 아니면(채택한 추천 `EFR…` 등) 말에는 남기지 않는다. 메인 면접위원의 물었음 표시는 준비된 질문과 그 방의 꼬리 질문 추천(`EFR…`)에만 남기고, 모르는 ID 는 버린다(2026-12-06).
 - `matchedQuestionId` 가 있는 확정 전사와 `QUESTION_ASKED` 이벤트(`data: { questionId, seq }`)는 메인 면접위원의 "물었음"으로 남는다(17.3).
 
 ```json
