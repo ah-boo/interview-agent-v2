@@ -145,6 +145,10 @@ async def _receive_loop(ws: WebSocket, c: Container, conn: Connection, room_id: 
         kind = msg.get("type")
         if kind == "ping":
             await conn.send(events.pong())
+        elif kind == "question.asked" and not conn.audio:
+            # "물었음"은 마이크 단말(= 메인 면접위원)이 보낸 것만 메인의 표시로 넘긴다. 듣기만 하는 면접위원의 표시는
+            # 그 사람이 PATCH /questions/{id} 로 자기 것만 남긴다(API 명세 17.3)
+            continue
         elif kind in _CONTROL_TYPES:
             # 방의 주인 인스턴스가 다를 수 있으므로 버스로 보낸다(한 대일 때는 바로 처리된다)
             await c.rooms.send_control(room_id, msg)

@@ -33,3 +33,21 @@ def test_text_question_id_asked_is_forwarded(client, container):
     mic.send_json({"type": "ping"})
     assert recv_until(mic, lambda e: e["type"] == "pong")
     assert len(container.backend.of("events", room)) == 1
+
+
+def test_question_asked_from_listener_is_ignored(client, container):
+    """듣기만 하는 면접위원의 '물었음'은 메인 면접위원의 표시로 넘기지 않는다. 마이크 단말이 보낸 것만 넘긴다(API 명세 17.3)."""
+    room = "ERM2026120500000003"
+    mic = connect(client, audio=True, room=room)  # type: ignore[arg-type]
+    recv_until(mic, lambda e: e["type"] == "status")
+    listener = connect(client, audio=False, room=room)  # type: ignore[arg-type]
+    assert recv(listener)["audio"] is False
+    listener.send_json({"type": "question.asked", "questionId": "EQI2026120500001062"})
+    listener.send_json({"type": "ping"})
+    assert recv_until(listener, lambda e: e["type"] == "pong")
+    mic.send_json({"type": "question.asked", "questionId": "EQI2026120500001063"})
+    wait_for(lambda: len(container.backend.of("events", room)) == 1)
+    assert container.backend.of("events", room)[0]["data"]["questionId"] == "EQI2026120500001063"
+    mic.send_json({"type": "ping"})
+    assert recv_until(mic, lambda e: e["type"] == "pong")
+    assert len(container.backend.of("events", room)) == 1
