@@ -687,7 +687,7 @@
 - 끝난 줄(끝 ≤ 지금)은 쓸 수 없고, 서버가 지운다(`app.permission.expire-poll-millis` 마다. 지운 줄은 서버 로그에 남는다).
 - 상태는 저장하지 않고 읽을 때 지금 시각으로 계산한다.
 - 관리자는 이 규칙을 받지 않는다(`grant: null`). 면접위원을 관리자로 바꾸면 기한이 없어지고, 관리자를 면접위원으로 바꾸면 남아 있는 면접위원 줄로 다시 본다(없으면 `NONE`).
-- **마지막 면접일을 읽는 곳**: 신입은 진행 중인 채용 시즌의 평가위원조에 든 면접위원과 그 조의 면접일(10장), 경력은 면접 일정의 면접위원과 면접일(11장)이다(`user.GrantSource` 의 구현 둘). 사람은 사번으로 가리킨다. 일정에만 있는 사람은 일정을 올리거나 불러올 때 면접위원 사용자로 저절로 더한다(사용자 표를 없앨 때 함께 없앤다).
+- **마지막 면접일을 읽는 곳**: 신입은 진행 중인 채용 시즌의 평가위원조에 든 면접위원과 그 조의 면접일(10장), 경력은 면접 일정의 면접위원과 면접일(11장)이다(`user.GrantSource` 의 구현 둘). 사람은 사번으로 가리킨다. 사용자 표는 없다(2026-12-06 없앰): 일정에 든 사람은 면접위원 권한 줄이 생겨 목록 · 로그인에 나온다.
 
 **목록에 나오는 사람 · 역할을 정한 때와 사람** (2026-12-06)
 
@@ -1158,7 +1158,7 @@
 
 - `items[].table`: `exp_applicant` · `exp_education` · `exp_work_career` · `exp_research_career` · `exp_language_cert` · `exp_activity` · `exp_motivation`(지원동기. 2026-12-05 더함) · `exp_attachment` · `exp_interview`.
 - `lastSync` 는 성공한 가장 최근의 불러오기다. 불러온 적이 없으면 `null`.
-  - `importId`: 불러오기 기록의 ID(`EXI` + 날짜 8자리 + 번호 8자리). `by`: 불러오기를 누른 관리자의 이름(작업이 불러왔으면 `시스템`, 사용자 표에 없으면 `-`).
+  - `importId`: 불러오기 기록의 ID(`EXI` + 날짜 8자리 + 번호 8자리). `by`: 불러오기를 누른 관리자의 이름(작업이 불러왔으면 `시스템`, 사내 사람 정보(`USERS`)에 없으면 `-`).
   - `applicants`: 이번에 받은 지원자 수(2026-12-05 부터. 앞에는 가져온 뒤의 지원자 수였다. 우리 쪽 지원자 수는 `applicantCount`).
   - `added`: 새로 받은 지원자 수. `existing`: 우리 쪽에 이미 있어 건너뛴 지원자 수. `skipped`(2026-12-06 더함): `existing` 과 같은 값의 새 이름(목업이 쓰는 이름. `existing` 은 프런트가 옮긴 뒤 지운다). `untyped`: 새로 받은 지원자 가운데 유형을 정할 수 없는 지원자 수. `attachments`: 새로 받은 지원자의 첨부파일 수. `interviews`: 받은 면접 일정 수.
   - `scheduleAlerts`(2026-12-05 더함): 그 불러오기가 끝났을 때 맞춘 결과가 `MATCHED` 가 아닌 면접 일정 수(아래 `matchStatus`).
@@ -1187,7 +1187,7 @@
 - `brief` · `briefInfo` · `interviews[]` 는 10.2 와 같은 모양이다. `brief.history` 의 label 은 학력 · 근무경력 · 연구경력 · 활동 · 첨부파일이다.
   - `briefInfo`(2026-12-05 바뀜. 새 DB 구상 `experienced-db.md` 3.13 · 3.14절): 사전 리포트의 상태(`status` · `generatedAt` · `attempts` · `maxAttempts` · `nextRetryAt` · `showingPrevious` · `reason`)를 10.2 와 같은 뜻으로 준다. `needsRegeneration` 은 늘 `false`, `regenerationCause` 는 늘 `null` 이다. `missingAttachments`(더함): 지금 쓰는 사전 리포트가 쓰지 못한 첨부파일의 파일 이름. `changedAttachments`: 지금 쓰는 사전 리포트를 만든 뒤에 추출 결과가 바뀐 첨부파일의 파일 이름, `stale` 은 그것이 하나라도 있는가.
   - `interviews[].questions[]` 의 `id` 는 글자다(`EQI` + 날짜 8자리 + 번호 8자리. 2026-12-05. 앞에는 그 면접의 질문 번호(숫자)였다). `judgments` 는 늘 `[]`, `lastAttemptedAt` 은 마지막으로 시도한 때다.
-  - `interviews[].round` 는 사람이 "다시 만들기"로 만든 횟수다(다시 추출로 다시 만든 것은 세지 않는다). `regeneratedBy` 는 누른 사람의 이름(사번을 저장하고 이름은 사용자 표에서 찾는다).
+  - `interviews[].round` 는 사람이 "다시 만들기"로 만든 횟수다(다시 추출로 다시 만든 것은 세지 않는다). `regeneratedBy` 는 누른 사람의 이름(사번을 저장하고 이름은 사내 사람 정보(`USERS`)에서 찾는다).
 - `attachments[]`: `{ attachmentId, seq, docType, fileName, fileSize, kind, method, status, extractionStatus, reason, text, chars, check, round, reextractedBy, extractedAt, locked, issue }`
   - `attachmentId`(2026-12-05 더함): 첨부파일 ID(`EXA` + 날짜 8자리 + 번호 8자리).
   - `extractionStatus`(2026-12-05 더함): 저장된 상태 여섯 가지 그대로. `WAITING`(원본을 받기 전) · `DOWNLOAD_FAILED`(원본 받기 실패) · `RUNNING`(추출 중) · `OK` · `LOW` · `FAILED`(추출 실패). `status` 는 앞과 같은 네 가지다: 받기 전은 `RUNNING`, 받기 실패는 `FAILED` 로 보인다.
@@ -1203,7 +1203,7 @@
 - `status`: `SCHEDULED`(시작 전) · `IN_PROGRESS`(면접 방에서 시작함) · `DONE`(면접 방에서 끝냄). 아무도 시작하지 않은 면접은 면접 시간이 지나도 `SCHEDULED` 다.
 - `kindMissing`: 그 지원자의 유형에 면접 종류 코드와 맞는 면접 종류가 없다(또는 한 번도 쓰지 않은 면접 종류다).
 - `matchStatus`(2026-12-05 더함. 새 DB 구상 `experienced-db.md` 3.11절): 불러올 때 지원자의 유형 + 면접 종류 코드로 면접 종류(에이전트)를 맞춘 결과. `MATCHED`(맞춤) · `DUPLICATE`(같은 지원자의 같은 면접 종류에 맞춘 일정이 이미 있다. 빠른 일정 하나만 맞춘다. 겹친 일정은 줄만 보이고 면접은 만들지 않는다) · `UNKNOWN_KIND`(그 유형에 없는 면접 종류) · `NO_TYPE`(지원자의 유형을 정하지 못함) · `NO_APPLICANT`(우리 쪽에 없는 지원자). `kindMissing` 은 앞과 같이 읽을 때 정한다.
-- `interviewers[]` 의 `name` · `department` 는 저장하지 않고 사용자 표에서 찾는다(2026-12-05. 사용자 표에 없으면 `name` 은 `"-"`, `department` 는 빈 글자). `endTime` 은 끝 시각이 없거나 시작보다 늦지 않으면 빈 글자다.
+- `interviewers[]` 의 `name` · `department` 는 저장하지 않고 사내 사람 정보(`USERS`)에서 찾는다(2026-12-05. 없으면 `name` 은 `"-"`, `department` 는 빈 글자). `endTime` 은 끝 시각이 없거나 시작보다 늦지 않으면 빈 글자다.
 - `days` 는 `q` 에 맞는 날만(`date` 로 거르기 전), 나머지 숫자는 전체의 것이다. `unscheduled` 는 일정이 없는 지원자다.
 
 면접 평가 `GET /experienced/reports` → `{ items, page, size, total, counts{ ended, reportDone, mailDone, running, check, skipped }, applicantCount }`. 끝난 면접(`DONE`)만 나온다.
@@ -1251,7 +1251,7 @@
 - **질문 잠금**: 그 면접 종류의 면접일이 오늘이거나 지났거나, 면접을 시작했거나, 지원자의 마지막 면접일이 지났으면 다시 만들 수 없다. 면접일이 오늘이고 면접을 시작하지 않았는데 질문이 하나도 없으면 잠기지 않는다(신입과 같다. 가져올 때도 만든다).
 - 지금 질문을 만들 수 있는 면접 종류는 코드가 `JOB` · `PERSONALITY` 인 것뿐이다. 그 밖의 코드는 `FAILED`("맞는 면접 종류가 없습니다")로 보이고, 그 코드의 일정은 면접을 만들지 않는다.
 - **첨부파일**(2026-12-05. 새 DB 구상 `experienced-db.md` 2절 5번): 불러올 때 새로 받은 지원자의 목록만 받기 전(`WAITING`)으로 넣는다. 원본 파일은 불러오기가 끝난 뒤 하나씩 받아 파일 저장소에 두고(DB 에 넣지 않는다) 글자를 뽑는다. 받지 못하면 `DOWNLOAD_FAILED`. 이미 있는 지원자의 파일은 다시 받지 않는다.
-- **다시 추출**: 받아 둔 원본으로 다시 뽑는다. 원본이 없으면(받기 실패) 파일부터 다시 받는다. `round`(다시 추출한 횟수)가 1 늘고 `reextractedBy` 에 누른 사람의 이름이 나온다(사번을 저장하고 이름은 사용자 표에서 찾는다. 없으면 `-`).
+- **다시 추출**: 받아 둔 원본으로 다시 뽑는다. 원본이 없으면(받기 실패) 파일부터 다시 받는다. `round`(다시 추출한 횟수)가 1 늘고 `reextractedBy` 에 누른 사람의 이름이 나온다(사번을 저장하고 이름은 사내 사람 정보(`USERS`)에서 찾는다. 없으면 `-`).
 - 첨부파일 추출: 추출은 요청 스레드 밖에서 돈다(`app.experienced.extract-async`). 뽑힌 글자가 `app.experienced.low-chars`(기본 50)보다 적으면 `LOW` 다.
 
 | 상태 | code | 언제 |
