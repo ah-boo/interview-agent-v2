@@ -13,6 +13,7 @@ from app.schemas.common import (
     QuestionSource,
     ReportBasis,
     ReportDetail,
+    WireId,
     Speaker,
     Track,
 )
@@ -33,7 +34,8 @@ class BriefingSummary(CamelModel):
 
 
 class BankQuestion(CamelModel):
-    id: int
+    # 질문 은행 ID. 백엔드는 글자(`QBK…`)를 보낸다(2026-12-06, API 명세 9.5)
+    id: WireId
     category: str = ""
     text: str
 
