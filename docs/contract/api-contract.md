@@ -1306,7 +1306,8 @@
 
 - `{id}` 는 경력 면접 키(11장의 `interviewId`, `EIV…`)다. 면접 방 · 질문(17장) · 내 메모(8장)가 같은 키를 쓴다.
 - 목록의 한 줄: 관리자 경력의 일정 한 줄(11.2) + `report`(끝난 면접의 리포트 작업 상태, 아니면 `null`).
-- 면접 하나: 일정 한 줄 + `{ agent, brief, myPersona, defaultPersona, regen, defaultRenewed, durationMinutes, followUp{ pick, max }, myMemo, regenLocked, questions[], questionNote, report, myMail, myEvaluation }`.
+- 면접 하나: 일정 한 줄 + `{ agent, brief, myPersona, defaultPersona, regen, defaultRenewed, durationMinutes, followUp{ pick, max }, myMemo, regenLocked, startableToday, questions[], questionNote, report, myMail, myEvaluation }`.
+  - `startableToday`(2026-12-06 더함): 날짜 규칙으로 지금 면접을 시작할 수 있는가. 면접일에만 시작하는 규칙(17.5 의 `INTERVIEW_NOT_TODAY`, 백엔드 설정 `app.room.start-only-on-interview-day`)이 켜져 있으면 면접일이 오늘일 때만 `true`, 꺼져 있으면 늘 `true` 다. 화면은 이 값으로 "면접 시작" 단추를 켜고 끈다(날짜를 따로 계산하지 않는다). 방의 상태(이미 진행 중 · 끝남)는 보지 않는다.
   - `myEvaluation`(2026-12-05 더함. 끝난 면접에만, 아니면 `null`): `{ items[{ itemId, name, description, result }], past[{ name, result }], savedAt }`. 그 면접 종류(에이전트)의 지금 리포트 항목(7장)마다 내가 적은 글(`result`. 적지 않았으면 `""`)이다. `itemId` 는 리포트 항목 ID(글자 `RPI…`). `past`: 지금은 없는 항목에 적어 둔 글(적을 때의 항목 이름으로). `savedAt`: 마지막으로 저장한 때(없으면 `null`). **적은 나만 본다**(관리자 화면 · 다른 면접위원 · AI 리포트 · 메일에 나오지 않는다).
   - `brief`: 그 지원자의 지금 쓰는 사전 리포트(11.2 와 같은 것).
   - `regen`: 12.1 과 같은 모양이다. 내가 다시 만든 질문은 내 질문 묶음이고, `reasons` · `note` 는 저장하지 않아 늘 `[]` · `""` 이다(요청에서는 받기만 한다). `round` 는 내가 다시 만든 횟수다. 다시 만든 적이 없으면 `null`.
