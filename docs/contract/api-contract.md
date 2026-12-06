@@ -27,11 +27,11 @@
 
 - **백엔드가 기록의 주인이다.** DB에 쓰는 것은 백엔드뿐이다. Agent는 DB에 닿지 않는다.
 - **Agent는 AI만 한다.** 요약·질문·채점·보고서 API는 입력을 받아 결과를 돌려주는 순수 함수처럼 동작한다(상태 없음). 실시간 방만 상태가 있고, 그 상태는 Redis에 둔다.
-- 오래 걸리는 AI 작업은 백엔드가 작업(`AiJob`)으로 관리하고, 프론트는 작업 상태를 조회한다.
+- 오래 걸리는 AI 작업(사전 리포트 · 질문 만들기, 면접 뒤의 AI 리포트)은 백엔드가 그 기능의 표에 상태를 두고 스스로 돌린다(다시 시도 포함). 프론트는 그 화면의 응답에서 상태를 읽는다(10 · 11 · 12 · 17장).
 
 ## 1. 공통 규칙
 
-- JSON 필드는 camelCase. 시각은 ISO-8601 오프셋 포함(`2026-11-13T14:00:00+09:00`). id는 숫자(Long).
+- JSON 필드는 camelCase. 시각은 ISO-8601 오프셋 포함(`2026-11-13T14:00:00+09:00`). 새 DB 설계의 표는 id 가 글자다(머리글자 3 + 날짜 8자리 + 번호 8자리. 예: 경력 면접 `EIV…`, 면접 방 `ERM…`, 질문 `EQI…`, 꼬리 질문 추천 `EFR…`, 받아 적은 말 `EUT…`). 그 밖의 표(사용자, 질문 은행 등)는 숫자(Long)다.
 - 목록 응답은 `{ "items": [...], "page": 0, "size": 20, "total": 132 }`. 페이지가 없는 목록은 `{ "items": [...] }`.
 - 오류 응답(모든 구간 공통):
 
@@ -91,317 +91,50 @@
 
 ### 2.2 채용(공고)과 직무
 
-| 메서드 | 경로 | 설명 |
-| --- | --- | --- |
-| GET | `/recruitments?track=` | 목록 |
-| POST | `/recruitments` | `{ "title", "track", "startDate", "endDate" }` (ADMIN) |
-| GET | `/recruitments/{id}` | 상세 + 집계(`candidateCount`, `interviewCount`, `doneCount`) |
-| GET | `/recruitments/{id}/jobs` | 직무(JD) 목록 |
-| POST | `/recruitments/{id}/jobs` | `{ "jobCode", "title", "jdText" }` (ADMIN) |
-| PUT | `/jobs/{id}` | JD 수정 (ADMIN) |
+> **없앴다(2026-12-06).** 옛 면접 표(`IV_INTERVIEW` · `IV_CANDIDATE` · `IV_ROOM` 등)와 함께 이 절의 경로를 모두 없앴다. 채용은 신입의 채용 시즌(10.4), 경력의 불러오기(11장)로 바뀌었다.
 
 ### 2.3 면접자 업로드와 목록
 
-| 메서드 | 경로 | 설명 |
-| --- | --- | --- |
-| POST | `/recruitments/{id}/uploads` | multipart `file`(xlsx). 행 단위로 처리하고 실패 행은 오류로 남긴다 (ADMIN) |
-| GET | `/recruitments/{id}/uploads` | 업로드 이력 (ADMIN) |
-| GET | `/uploads/{id}` | 업로드 한 건과 오류 목록 (ADMIN) |
-| GET | `/uploads/template` | 샘플 엑셀 내려받기 (ADMIN) |
-| GET | `/recruitments/{id}/candidates?jobCode=&applicantType=&q=&status=&type=&page=&size=` | 면접자 목록. `status`와 `type`(`InterviewType`)은 "지금 차수" 면접의 값으로 거른다. `applicantType`(`ApplicantType`)은 면접자 유형으로 거른다 |
-| GET | `/candidates/{id}` | 면접자 상세 |
-| GET | `/candidates/{id}/progress` | 전형 진행(면접 차수별 상태). 경력 화면의 진행 표시에 쓴다 |
-
-```json
-// UploadBatch
-{ "id": 12, "fileName": "2026하반기_면접대상자.xlsx", "uploadedAt": "...", "uploadedBy": "김서연",
-  "totalRows": 50, "successRows": 47, "failedRows": 3,
-  "errors": [ { "rowNumber": 14, "column": "지원직무코드", "value": "XX", "message": "등록되지 않은 직무 코드입니다." } ] }
-```
-
-```json
-// Candidate (목록 항목)
-{ "id": 101, "applicantNo": "2026H-00014", "name": "이도윤", "track": "NEW_GRAD", "applicantType": "OPEN",
-  "jobCode": "SW", "jobTitle": "SW개발", "interviewers": [ { "id": 1, "name": "김서연" } ],
-  "briefingStatus": "SUCCEEDED", "currentStage": { "type": "JOB", "status": "SCHEDULED" } }
-```
-
-```json
-// Candidate (상세). profile은 블라인드 항목이 이미 빠진 값이다.
-{ "id": 101, "applicantNo": "...", "name": "이도윤", "track": "NEW_GRAD", "applicantType": "OPEN", "jobCode": "SW", "jobTitle": "SW개발",
-  "profile": { "education": [ { "school": "...", "major": "...", "degree": "학사", "gpa": "3.9/4.5" } ],
-               "courses": ["자료구조", "운영체제"], "essays": [ { "title": "지원동기", "text": "..." } ],
-               "projects": [ { "title": "...", "text": "..." } ], "careers": [ { "company": "...", "role": "...", "period": "...", "text": "..." } ],
-               "certificates": ["정보처리기사"], "extra": {} },
-  "blindedFields": ["gender", "birthDate", "family"],
-  "interviews": [ /* Interview 요약 */ ] }
-```
+> **없앴다(2026-12-06).** 옛 면접 표(`IV_INTERVIEW` · `IV_CANDIDATE` · `IV_ROOM` 등)와 함께 이 절의 경로를 모두 없앴다. 지원자는 신입의 지원자 파일(10장), 경력의 불러오기(11장)로 들어온다.
 
 ### 2.4 면접관 매칭
 
-| 메서드 | 경로 | 설명 |
-| --- | --- | --- |
-| POST | `/recruitments/{id}/assignments/auto` | JD 기반 임시 매칭 실행(면접관 `jobCodes` ↔ 면접자 `jobCode`, 부하 균등). 결과 요약 반환 (ADMIN). 면접이 없는 면접자에게는 직무(`JOB`) → 인성(`PERSONALITY`) 두 건을 만든다. 2026-11-18 회의에서 자동 매칭은 필요 없다고 해, 매칭 파일을 받는 통로가 생기면 없앤다(2.14) |
-| PUT | `/interviews/{id}/interviewers` | `{ "interviewerIds": [1,2] }` 수동 지정 (ADMIN) |
-| GET | `/interviewers?jobCode=` | 면접관 목록 |
+> **없앴다(2026-12-06).** 옛 면접 표(`IV_INTERVIEW` · `IV_CANDIDATE` · `IV_ROOM` 등)와 함께 이 절의 경로를 모두 없앴다. 면접위원은 신입의 면접 일정 파일(10장), 경력의 면접 일정(11장)에서 온다.
 
 ### 2.5 면접
 
-| 메서드 | 경로 | 설명 |
-| --- | --- | --- |
-| GET | `/interviews?mine=&date=&status=&recruitmentId=&page=&size=` | 면접 목록. `mine=true`면 내가 면접관인 것. 면접관은 `mine` 값과 상관없이 자신이 배정된 면접만 받는다 |
-| POST | `/candidates/{id}/interviews` | `{ "type", "mode", "scheduledAt", "durationMinutes" }` 면접 등록(1인당 여러 건) (ADMIN) |
-| GET | `/interviews/{id}` | 상세 |
-| PATCH | `/interviews/{id}` | 일정·상태 수정 |
-| PUT | `/interviews/{id}/persona` | `{ "personaId": "PSN2026120400000002" }` 이 면접의 페르소나를 고른다(2.12). 배정된 면접관 또는 ADMIN. 적용되는 페르소나가 실제로 바뀌고 사전 리포트가 이미 있으면 새 페르소나로 준비된 질문을 다시 만드는 작업을 시작한다(2.6의 `target: QUESTIONS`와 같다. 요약은 그대로 둔다. 그동안 `briefingStatus`는 `PENDING` 또는 `RUNNING`. 이미 돌고 있는 브리핑 작업이 있으면 그 작업이 끝난 뒤 페르소나가 달라졌을 때 한 번 더 만든다). `personaId`가 없으면 `400 VALIDATION_FAILED`, 방이 `LIVE`·`ENDED`면 `409 PERSONA_LOCKED`, 없는 id면 `404 PERSONA_NOT_FOUND`, 쓰지 않는 페르소나면 `400 PERSONA_NOT_AVAILABLE`. 응답은 Interview |
-
-```json
-// Interview
-{ "id": 501, "candidate": { "id": 101, "name": "이도윤", "applicantNo": "...", "jobTitle": "SW개발", "applicantType": "OPEN" },
-  "track": "NEW_GRAD", "type": "JOB", "seq": 1, "mode": "OFFLINE", "status": "SCHEDULED",
-  "scheduledAt": "...", "durationMinutes": 30,
-  "interviewers": [ { "id": 1, "name": "김서연", "matchedBy": "JD" } ],
-  "roomId": 9001, "roomStatus": "CREATED",
-  "briefingStatus": "SUCCEEDED", "reportStatus": null, "reportBasis": null,
-  "liveEnabled": false,
-  "persona": { "id": 3, "name": "행동 탐색형", "tone": "GREEN" } }
-```
-
-- `liveEnabled`: 이 면접에서 실시간 기능(녹음, 전사, 꼬리질문 제안, 면접 뒤 보고서)을 쓰는가. 트랙으로 정한다: 신입은 기본이 `false`(2026-11-18 회의. 백엔드 설정 `app.live.new-grad-enabled`), 경력은 기본이 `true`(`app.live.experienced-enabled`). 면접 방식(대면·화상)이나 면접 한 건 단위로는 나누지 않는다. `false`인 면접은 방을 열고 시작·종료할 수 있지만 입장권을 주지 않고(2.7), 종료해도 AI 평가와 보고서를 만들지 않는다.
-- `persona`: 이 면접에 적용되는 페르소나의 요약 `{ id, name, tone }`. 고른 것이 없으면 기본 선택(2.12). 쓰는 페르소나가 하나도 없으면 null이다.
+> **없앴다(2026-12-06).** 옛 면접 표(`IV_INTERVIEW` · `IV_CANDIDATE` · `IV_ROOM` 등)와 함께 이 절의 경로를 모두 없앴다. 경력 면접은 면접 키(`EIV…`. 11장의 `interviewId`)로 가리키고 면접 방은 17장이다. 신입은 조 면접(12.1)이다. 면접마다 페르소나를 고르는 `PUT /interviews/{id}/persona` 도 없앴다(면접위원이 다시 만들 때 고른다. 12장).
 
 ### 2.6 사전 리포트(브리핑)와 질문
 
-| 메서드 | 경로 | 설명 |
-| --- | --- | --- |
-| GET | `/interviews/{id}/briefing` | 사전 리포트. 없으면 `status: null` |
-| POST | `/interviews/{id}/briefing/generate` | 생성·재생성. 본문(선택) `{ "target": "ALL" \| "SUMMARY" \| "QUESTIONS" }`. 없으면 `ALL`. 모르는 값이면 `400 VALIDATION_FAILED`. `202 { "jobId" }` |
-| GET | `/interviews/{id}/questions` | 준비된 질문 + 면접 중 추가된 질문 |
-| POST | `/interviews/{id}/questions` | `{ "text", "category" }` 수동 추가(`source: MANUAL`) |
-| PATCH | `/questions/{id}` | `{ "text"?, "orderNo"?, "asked"?, "hidden"? }` |
-| GET | `/interviews/{id}/question-feedback` | 준비된 질문이 도움이 됐는지에 대한 내 의견. 없으면 `overall: null`, `votes: []` |
-| PUT | `/interviews/{id}/question-feedback` | `{ "overall": "GOOD" \| "SOSO" \| "BAD" \| null, "votes": [ { "questionId": 7001, "vote": "UP" \| "DOWN" } ] }` 내 의견을 통째로 바꿔 저장한다. 배정된 면접관 또는 ADMIN. 다른 면접의 질문이거나 같은 `questionId`가 두 번 오면 `400 VALIDATION_FAILED` |
-
-```json
-// Briefing
-{ "status": "SUCCEEDED", "generatedAt": "...", "model": "fake-llm",
-  "summary": { "headline": "임베디드 프로젝트 경험이 뚜렷한 SW 지원자",
-               "keyPoints": ["..."], "strengths": ["..."], "checkPoints": ["..."],
-               "timeline": [ { "period": "2024.03~2024.12", "text": "캡스톤 ..." } ],
-               "checkItems": [ { "text": "유실률 개선에서 본인이 한 일", "evidenceFrom": "자기소개서", "evidence": "근거가 된 문장", "questionOrder": 1 } ] },
-  "excluded": ["gender", "family"],
-  "generating": null,
-  "previousRoundChecks": { "seq": 1, "type": "JOB", "items": ["정합성 문제를 실제로 겪은 사례"] } }
-```
-
-- `target`(생성 요청): `ALL`은 요약과 준비된 질문을 모두 만든다. `SUMMARY`는 요약만 바꾸고 질문은 그대로 둔다. `QUESTIONS`는 준비된 질문만 바꾸고 요약과 `generatedAt`은 그대로 둔다. 질문을 바꿀 때 이미 물은 질문은 남는다.
-- `generating`: 만드는 중(`status`가 `PENDING`·`RUNNING`)이면 무엇을 만드는지(`ALL`·`SUMMARY`·`QUESTIONS`), 아니면 null. 다시 만드는 동안에도 `summary`에는 예전 요약이 온다. 화면은 이 값으로 요약 쪽과 질문 쪽 가운데 어디에 "만드는 중"을 보일지 정한다.
-- `summary.checkItems`(선택): 확인할 점마다 근거가 된 이력서 문장과, 그것을 확인하는 준비된 질문의 `orderNo`(`questionOrder`. 없으면 null. 준비된 질문은 `orderNo` 1부터 Agent가 준 순서대로 저장된다). Agent가 주면 그대로 전한다. 없으면 필드가 없고 화면은 `checkPoints`를 쓴다.
-- `previousRoundChecks`: 같은 면접자의 바로 앞 차수(`seq`가 하나 작은) 면접에 보고서가 있으면 그 최신 보고서의 `nextRoundChecks`. 앞 차수가 없거나 취소됐거나 항목이 없으면 null. 백엔드가 채우며, 사전 리포트가 아직 없어도(`status: null`) 이 값은 온다.
-- `parentQuestionId`가 있는 질문은 그 질문에서 나온 꼬리질문이다. 면접 중에 채택한 꼬리질문(category "꼬리질문")과, 면접 전에 만든 예상 꼬리질문(category "예상 꼬리질문". 실시간 기능을 쓰지 않는 면접에서 질문마다 미리 만든다. 4.1) 두 가지가 있고 둘 다 `source`는 `FOLLOW_UP`이다. 브리핑을 다시 만들어 부모 질문이 사라지면 이미 물은 예상 꼬리질문은 `parentQuestionId`가 null로 남는다.
-
-```json
-// QuestionFeedback
-{ "interviewId": 501, "overall": "GOOD", "votes": [ { "questionId": 7001, "vote": "UP" } ], "updatedAt": "..." }
-```
-
-```json
-// Question
-{ "id": 7001, "interviewId": 501, "source": "RESUME", "category": "프로젝트", "text": "캡스톤에서 맡은 역할은?",
-  "intent": "기여도 확인", "orderNo": 3, "asked": false, "askedAtSeq": null, "hidden": false, "parentQuestionId": null }
-```
+> **없앴다(2026-12-06).** 옛 면접 표(`IV_INTERVIEW` · `IV_CANDIDATE` · `IV_ROOM` 등)와 함께 이 절의 경로를 모두 없앴다. 사전 리포트와 질문은 신입(10장) · 경력(11장)의 화면이 보여 주고, 면접 방의 질문 목록과 물었음 표시는 17장이다. 질문 피드백(`/interviews/{id}/question-feedback`)과 질문 직접 추가(`POST /interviews/{id}/questions`)는 다시 만들지 않았다.
 
 ### 2.7 면접 방
 
-| 메서드 | 경로 | 설명 |
-| --- | --- | --- |
-| POST | `/interviews/{id}/room` | 방 만들기(이미 있으면 그 방) |
-| GET | `/rooms/{id}` | 방 상태 |
-| POST | `/rooms/{id}/start` | `CREATED → LIVE`, 면접 `IN_PROGRESS` |
-| POST | `/rooms/{id}/end` | `LIVE → ENDED`, 면접 `EVALUATING`. Agent에 마무리 요청, AI 평가와 보고서(LIVE 기반) 작업 시작. `liveEnabled: false`인 면접은 상태만 바꾸고 Agent를 부르지 않으며 AI 평가와 보고서를 만들지 않는다 |
-| POST | `/rooms/{id}/ticket` | `{ "audio": true }` → 입장권. `audio: true`는 마이크를 보내는 단말(방마다 하나). 실시간 기능을 쓰지 않는 면접(`liveEnabled: false`)이면 `409 LIVE_DISABLED` |
-| GET | `/rooms/{id}/utterances?afterSeq=` | 저장된 전사(새로 고침·재접속 복구용) |
-| GET | `/rooms/{id}/follow-ups` | 저장된 꼬리질문 후보 |
-| POST | `/follow-ups/{id}/use` | 꼬리질문 후보를 질문으로 채택(`source: FOLLOW_UP` 질문 생성) |
-
-```json
-// Ticket
-{ "ticket": "<JWT, 5분>", "agentWsUrl": "ws://localhost:8000/ws/v1/rooms/9001", "expiresIn": 300 }
-```
-
-입장권 JWT(HS256, 비밀키 `ROOM_TICKET_SECRET`은 백엔드와 Agent가 공유) 클레임: `sub`(사용자 id), `name`, `roomId`, `audio`(boolean), `exp`.
-
-```json
-// Utterance
-{ "seq": 12, "speaker": "CANDIDATE", "speakerMethod": "LLM", "rawText": "어 그 캡스톤에서는 제가",
-  "refinedText": "캡스톤에서는 제가 펌웨어를 맡았습니다.", "startMs": 184200, "endMs": 191800,
-  "matchedQuestionId": null, "source": "LIVE" }
-```
+> **없앴다(2026-12-06).** 옛 면접 표(`IV_INTERVIEW` · `IV_CANDIDATE` · `IV_ROOM` 등)와 함께 이 절의 경로를 모두 없앴다. 경력 면접 방은 같은 경로를 글자 id 로 다시 만들었다(17장). 신입은 실시간 기능을 쓰지 않아 면접 방이 없다.
 
 ### 2.8 평가와 보고서
 
-| 메서드 | 경로 | 설명 |
-| --- | --- | --- |
-| GET | `/interviews/{id}/criteria` | 평가 항목(트랙·면접 유형별) |
-| GET | `/interviews/{id}/my-evaluation` | 내 평가(메모 포함) |
-| PUT | `/interviews/{id}/my-evaluation` | `{ "memo", "scores": [ { "criterionCode", "score", "comment" } ], "grade", "submitted" }`. 면접 중에도 자동 저장에 쓴다 |
-| GET | `/interviews/{id}/ai-evaluation` | AI 참고 평가. 기본 설정에서는 ADMIN만 볼 수 있고 면접관은 `403 FORBIDDEN`이다(2026-11-18 회의: AI 점수와 등급은 HR만 본다. 백엔드 설정 `app.evaluation.ai-visible-to=ADMIN\|ALL`) |
-| GET | `/interviews/{id}/report` | 최신 보고서 |
-| GET | `/interviews/{id}/report/versions` | 버전 목록(LIVE 초안 → REFINED 보정본) |
-| POST | `/interviews/{id}/report/regenerate` | `202 { "jobId" }`. 실시간 기능을 쓰지 않는 면접(`liveEnabled: false`)이면 `409 LIVE_DISABLED` |
-| GET | `/ai-jobs/{jobId}` | AI 작업 상태 |
-| GET | `/interviews/{id}/jobs` | 이 면접의 작업들 |
-
-```json
-// AiEvaluation
-{ "status": "SUCCEEDED", "model": "fake-llm", "generatedAt": "...",
-  "scores": [ { "criterionCode": "PROBLEM_SOLVING", "criterionName": "문제 해결", "score": 4, "maxScore": 5,
-                "rationale": "...", "evidenceSeqs": [12, 18] } ],
-  "overallComment": "..." }
-```
-
-```json
-// Report
-{ "version": 2, "basis": "REFINED", "detail": "BRIEF", "status": "SUCCEEDED", "generatedAt": "...", "model": "fake-llm",
-  "content": { /* 4.3의 ReportContent */ } }
-```
-
-```json
-// Job
-{ "id": 3301, "type": "REPORT", "status": "RUNNING", "interviewId": 501,
-  "createdAt": "...", "startedAt": "...", "finishedAt": null, "errorCode": null, "errorMessage": null }
-```
+> **없앴다(2026-12-06).** 옛 면접 표(`IV_INTERVIEW` · `IV_CANDIDATE` · `IV_ROOM` 등)와 함께 이 절의 경로를 모두 없앴다. 면접 뒤의 AI 리포트와 메일은 경력의 면접 평가(11장) · 내 면접(12.2)에서 보고, 면접위원의 평가는 리포트 항목마다 적는 내 평가(12.2)다. AI 참고 평가(점수 · 등급)와 AI 작업 조회(`/ai-jobs/{jobId}`)는 없앴다.
 
 ### 2.9 그 밖
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| GET | `/dashboard/summary?recruitmentId=` | 오늘 면접, 진행 중인 방, 평가 대기, 보고서 대기 수와 목록 |
 | GET | `/question-bank?jobCode=&category=&q=` | 질문 은행 |
 | POST | `/question-bank` | `{ "jobCode", "interviewType", "category", "text", "sampleAnswer"? }` (ADMIN) |
-| POST | `/question-bank/from-question/{questionId}` | 면접에서 쓴 질문(2.6의 Question)을 은행에 담는다. 본문 `{ "text"?, "category"? }`(비우면 그 질문의 글·분류). 직무는 면접자의 지원 직무, 유형은 그 면접의 유형. 같은 직무에 같은 글이 있으면 새로 만들지 않고 그 항목을 돌려준다. 그 면접에 배정된 면접관과 ADMIN |
 | DELETE | `/question-bank/{id}` | (ADMIN) |
 | GET | `/health` | `{ "status": "UP", "agent": "UP" }` (인증 없음) |
 
+- 없앴다(2026-12-06): `GET /dashboard/summary`, `POST /question-bank/from-question/{questionId}`(옛 면접의 질문을 담던 것).
+
 ### 2.10 응답 모양 보충
 
-위 표에서 모양을 적지 않은 응답이다.
-
-| 항목 | 모양 |
-| --- | --- |
-| `GET /dashboard/summary` | `{ date, todayCount, liveRoomCount, pendingEvaluationCount, pendingReportCount, todayInterviews[], liveRooms[], pendingEvaluations[], pendingReports[] }`. 목록 항목은 Interview, 각각 최대 100건. ADMIN은 전체, 면접관은 자기 면접 |
-| `POST /recruitments/{id}/assignments/auto` | `{ candidateCount, createdInterviewCount, assignedInterviewCount, unassignedInterviewCount, briefingJobCount, unassigned[{ interviewId, candidateId, candidateName, jobCode, type }] }` |
-| `GET /candidates/{id}/progress` | `{ candidateId, currentStage{ type, status }, items[{ interviewId, seq, type, mode, status, scheduledAt, reportStatus, current }] }` |
-| Candidate 상세의 `interviews[]` | Interview 전체(2.5의 모양) |
-| `GET /rooms/{id}`, 방 생성·시작·종료 응답 | `{ id, interviewId, status, createdAt, startedAt, endedAt, lastSeq, refined }` |
-| `GET /rooms/{id}/follow-ups` 항목 | `{ id, clientId, basedOnSeq, text, rationale, used, questionId, createdAt }`. `clientId`는 WebSocket `followup.suggested`의 `items[].id`와 같다. `POST /follow-ups/{id}/use`의 `{id}`는 숫자 `id` |
-| `GET /interviews/{id}/criteria` 항목 | `{ code, name, description, maxScore }` |
-| `GET /interviews/{id}/my-evaluation` | `{ interviewId, memo, scores[{ criterionCode, score, comment }], grade, submitted, updatedAt, submittedAt }`. 없으면 빈 값 |
-| `PUT /interviews/{id}/my-evaluation` | null인 필드는 바꾸지 않는다(일부만 보내도 된다). `grade`는 자유 문자열(20자) |
-| `PATCH /interviews/{id}` 본문 | `{ scheduledAt?, durationMinutes?, mode?, status? }`. `WAITING`인 면접에 일정을 넣으면 `SCHEDULED`. 신입 파일 · 경력 가져오기로 만든 면접은 `scheduledAt` 을 지금 값과 다르게 바꿀 수 없다(409 `INTERVIEW_SCHEDULE_FROM_FILE`. 2026-11-30 더함): 그런 면접은 화면이 날짜를 올린 줄에서 읽어, 여기서만 바꾸면 화면과 어긋난다. 같은 값을 다시 보내거나 다른 항목만 고치는 것은 된다. 백엔드 설정 `app.interview.reschedule-from-file=true` 로 다시 열 수 있다 |
-| `GET /interviews/{id}/report` (없음) | 모든 필드 null, `status`만 가장 최근 보고서 작업의 상태(없으면 null) |
-| `GET /interviews/{id}/ai-evaluation` (없음) | `status`는 가장 최근 작업의 상태(없으면 null), `scores`는 빈 배열 |
-| `GET /interviews/{id}/report/versions` | 최신 버전이 먼저. 항목은 Report 전체 |
-| UploadBatch `errors[]` | 항목에 `code`(오류 코드)가 더 있다. 이력 목록에서는 `errors`가 빈 배열이고 한 건 조회에서 채워진다 |
-| `GET /uploads/template` | 가상 50행 샘플. `?empty=true`면 열 이름만 |
-| 면접자 목록의 `status`, `interviewers`, `briefingStatus`, `currentStage` | "지금 차수" 면접의 것. 지금 차수 = 끝나지 않은(DONE·CANCELED 아닌) 첫 면접. 남은 면접이 없으면 마지막으로 완료된(DONE) 면접. 취소된 면접은 세지 않으며, 모두 취소됐으면 지금 차수가 없다(`currentStage`는 null) |
-| Interview의 `reportStatus` | 가장 최근 보고서 작업의 상태 |
-| 생성 응답의 HTTP 코드 | 202로 적힌 것 외에는 200. 삭제는 204 |
-| Agent 콜백(5장)의 응답 | utterances·follow-ups `{ saved }`, refined-transcript `{ saved, jobId }`, events `{ ok }` |
-| 추가 오류 코드 | `CONFLICT`(409, 같은 것을 동시에 저장해 겹쳤을 때. 다시 보내면 된다), `ROOM_NOT_LIVE`, `ROOM_ALREADY_ENDED`, `INTERVIEW_CANCELED`, `JOB_ALREADY_EXISTS`, `FILE_UNREADABLE`, `SSO_NOT_IMPLEMENTED`(501) |
-
-권한: 면접 단위의 조회(면접 상세, 사전 리포트, 질문, 질문 피드백, 평가 항목, 내 평가, 보고서, 작업, 방·전사·꼬리질문 후보)는 배정된 면접관 또는 ADMIN이고, 배정되지 않은 면접관은 `403 FORBIDDEN`이다(AI 참고 평가는 2.8). 면접자 상세와 진행(2.3)은 그 면접자의 면접 가운데 하나에라도 배정된 면접관 또는 ADMIN. 면접 목록(2.5)과 면접자 목록(2.3)은 면접관에게 자신이 배정된 것만 준다. 그 밖의 조회(채용·직무, 면접관 목록, 질문 은행, 시스템 상태, 페르소나)는 로그인한 사용자 모두. 면접 단위의 쓰기(방, 평가, 질문, 브리핑 생성, 보고서 재생성, 면접 수정)는 배정된 면접관 또는 ADMIN. 면접은 배정된 면접관이 모두 평가를 제출하면 `DONE`이 된다.
+> **없앴다(2026-12-06).** 옛 면접 표(`IV_INTERVIEW` · `IV_CANDIDATE` · `IV_ROOM` 등)와 함께 이 절의 경로를 모두 없앴다. 남은 경로의 모양은 각 장에 적었다. 생성 응답의 HTTP 코드는 202로 적힌 것 외에는 200, 삭제는 204다.
 
 ### 2.11 관리자 집계 (ADMIN)
 
-읽기 전용 집계다. 세 엔드포인트 모두 `recruitmentId`가 필수이고 ADMIN만 부를 수 있다. 비율은 0~1, 분모가 0이면 `null`. 평균·표준편차는 소수 둘째 자리까지.
-
-| 메서드 | 경로 | 설명 |
-| --- | --- | --- |
-| GET | `/admin/operations?recruitmentId=&date=` | 당일 운영 현황판. `date`(YYYY-MM-DD)를 생략하면 오늘 |
-| GET | `/admin/quality?recruitmentId=` | AI 품질 점검: AI 점수와 면접관 점수의 차이, 꼬리질문 채택률, 화자 판정, 질문 매칭, 보고서 소요 시간 |
-| GET | `/admin/interviewer-stats?recruitmentId=` | 면접관 편차: 면접관별 점수 분포와 평균의 차이 |
-
-```json
-// GET /admin/operations
-{ "date": "2026-11-13", "generatedAt": "...",
-  "agent": { "status": "UP", "rooms": 3,
-             "providers": [ { "role": "stt.live", "health": "OK", "waiting": 0 } ] },
-  "summary": { "total": 40, "waiting": 0, "scheduled": 20, "live": 5, "evaluating": 3, "done": 12, "attention": 2 },
-  "items": [ {
-      "interview": { /* 2.5의 Interview */ },
-      "startedAt": "...", "endedAt": null,
-      "elapsedMinutes": 12,        // 방을 시작한 뒤 지난 시간(LIVE). 끝났으면 진행한 시간
-      "lateMinutes": 0,            // 예정 시각보다 늦은 시간. 아직 시작 전이면 지금까지 늦은 시간
-      "overtimeMinutes": 0,        // 예정 길이를 넘긴 시간
-      "utteranceCount": 31, "lastUtteranceAt": "...",
-      "silentMinutes": 0,          // LIVE일 때 마지막 전사(없으면 시작) 뒤 지난 시간
-      "audioConnected": true,      // Agent가 아는 마이크 연결 상태. Agent가 그 방을 모르면 null
-      "queueDepth": 0, "droppedChunks": 0,
-      "alerts": ["OVERTIME"] } ] }
-```
-
-`alerts` 값(기준은 백엔드 설정 `app.operations.*`):
-
-| 값 | 뜻 | 기본 기준 |
-| --- | --- | --- |
-| `NOT_STARTED` | 예정 시각이 지났는데 시작하지 않음 | 5분 |
-| `OVERTIME` | 예정 길이를 넘겨 진행 중 | 5분 |
-| `NO_AUDIO` | 진행 중인데 마이크 단말이 붙어 있지 않음 | Agent 기준 |
-| `SILENT` | 진행 중인데 전사가 한동안 없음(마이크·STT 문제 가능성) | 3분 |
-| `STT_BACKLOG` | 전사 대기가 밀리거나 건너뛴 구간이 있음 | 대기 5 이상 또는 건너뜀 1 이상 |
-| `JOB_FAILED` | 이 면접의 가장 최근 AI 평가·보고서 작업이 실패 | - |
-| `AGENT_DOWN` | Agent에 연결할 수 없음(진행 중인 방에만 붙는다) | - |
-
-값이 없을 때: `elapsedMinutes`는 시작 전이면 null, `lateMinutes`·`overtimeMinutes`·`silentMinutes`·`queueDepth`·`droppedChunks`는 해당 없으면 0. Agent가 DOWN이면 `agent.rooms`는 null, `providers`는 빈 배열. 늦게 시작한 면접은 `lateMinutes`로만 알 수 있고 alert는 붙지 않는다(이미 시작했으므로). 전사 시각은 백엔드가 저장한 시각 기준이다.
-
-`summary.attention`은 `alerts`가 하나라도 있는 면접 수다. `items`는 `alerts`가 있는 것 먼저, 그다음 예정 시각 순. Agent가 여러 대면 `agent`와 방별 연결 정보는 백엔드가 물어본 한 대의 것이라, 다른 대가 맡은 방은 `audioConnected: null`로 온다.
-
-```json
-// GET /admin/quality
-{ "generatedAt": "...", "endedInterviewCount": 42,
-  "scoreGap": {                       // AI 점수와 면접관 점수(제출된 평가의 평균). 면접 × 평가 항목 단위로 비교
-    "comparedCount": 120,
-    "meanDiff": 0.21,                 // AI - 면접관. 양수면 AI가 후하다
-    "meanAbsDiff": 0.64,
-    "withinOneRate": 0.91,            // 차이가 1점 이내인 비율
-    "byCriterion": [ { "criterionCode": "PROBLEM_SOLVING", "criterionName": "문제 해결", "comparedCount": 30,
-                       "aiMean": 3.8, "interviewerMean": 3.6, "meanDiff": 0.2, "meanAbsDiff": 0.6 } ] },
-  "aiCoverage": { "expected": 168, "scored": 150, "rate": 0.89 },   // AI가 근거를 찾아 점수를 낸 항목의 비율
-  "followUps": { "suggested": 310, "used": 58, "adoptionRate": 0.19, "roomCount": 40 },
-  "speaker": { "utteranceCount": 2400,
-               "byMethod": { "MANUAL": 35, "QUESTION_MATCH": 210, "RULE": 1900, "LLM": 240, "CHANNEL": 0, "NONE": 15 },
-               "manualRate": 0.01,    // 사람이 화자를 지정하거나 고친 비율
-               "unknownRate": 0.01 }, // 화자를 정하지 못한 비율
-  "questions": { "prepared": 400, "asked": 260, "askedRate": 0.65, "autoMatched": 90, "autoMatchedRate": 0.35,
-                 "bySource": [ { "source": "JD", "prepared": 120, "asked": 66, "askedRate": 0.55 } ] },  // 출처별 사용률
-  "reports": { "liveCount": 42, "refinedCount": 40,
-               "liveSecondsMedian": 38, "liveSecondsMax": 95,        // 방 종료 → 초안 보고서
-               "refinedSecondsMedian": 240, "refinedSecondsMax": 610 }, // 방 종료 → 보정본 보고서
-  "jobs": [ { "type": "REPORT", "succeeded": 82, "failed": 1 } ] }
-```
-
-- `questions.autoMatchedRate`의 분모는 `asked`다(물은 질문 가운데 자동으로 인식된 비율).
-- `questions.bySource`는 준비된 질문의 출처(`JD`, `RESUME`, `BANK`)마다 한 항목이고 이 순서로 항상 세 개가 온다. 그 출처의 질문이 없으면 수는 0, `askedRate`는 null. 세 항목의 `prepared`·`asked` 합은 위의 `prepared`·`asked`와 같다.
-- `speaker`는 지금 저장된 전사(보정본이 있으면 보정본) 기준이다.
-
-```json
-// GET /admin/interviewer-stats
-{ "generatedAt": "...",
-  "overall": { "evaluationCount": 80, "meanScore": 3.62, "stdDev": 0.71 },   // 제출된 평가의 항목 점수 전체
-  "items": [ {
-      "interviewer": { "id": 2, "name": "박준호", "department": "SW개발1팀" },
-      "assignedCount": 14, "submittedCount": 12, "pendingCount": 2,   // pending = 면접은 끝났는데 미제출
-      "meanScore": 3.9, "stdDev": 0.5,
-      "deviationFromOverall": 0.28,     // meanScore - overall.meanScore
-      "deviationFromPeers": 0.35,       // 같은 면접을 본 다른 면접관들의 평균과의 차이의 평균. 비교할 면접이 없으면 null
-      "peerComparedCount": 10,
-      "scoreDistribution": { "1": 0, "2": 3, "3": 10, "4": 25, "5": 10 },
-      "gradeDistribution": { "A": 4, "B": 6, "C": 2 },
-      "byCriterion": [ { "criterionCode": "PROBLEM_SOLVING", "criterionName": "문제 해결", "meanScore": 4.0 } ] } ] }
-```
-
-제출된(`submitted: true`) 평가만 집계한다. `items`는 `submittedCount`가 많은 순. 점수가 없는 면접관도 배정이 있으면 포함한다(평균은 `null`).
+> **없앴다(2026-12-06).** 옛 면접 표(`IV_INTERVIEW` · `IV_CANDIDATE` · `IV_ROOM` 등)와 함께 이 절의 경로를 모두 없앴다. 운영 현황판 · AI 품질 · 면접관 편차(`/admin/operations` · `/admin/quality` · `/admin/interviewer-stats`)는 새 표로 다시 만들 때 이 문서에 먼저 넣는다.
 
 ### 2.12 면접 페르소나
 
@@ -439,7 +172,7 @@
 - 처음 값: 견본 다섯(전통형, 행동 탐색형, 상황 가정형, 기술 심층형, 컬처핏형)을 표가 비어 있을 때 백엔드가 넣는다.
 - 오류: `PERSONA_NOT_FOUND`(404), `PERSONA_NAME_REQUIRED`(400) "페르소나명을 적어 주세요.", `PERSONA_DESCRIPTION_REQUIRED`(400) "설명을 적어 주세요.", `PERSONA_STYLE_REQUIRED`(400) "면접 스타일을 적어 주세요.", `TEXT_TOO_LONG`(400) "페르소나명은 20자까지 적을 수 있습니다." / "설명은 120자까지 적을 수 있습니다.", `BADGE_COLOR_INVALID`(400) "쓸 수 없는 배지 색입니다."(PATCH 에서 지금 색과 같으면 검사하지 않는다), `PERSONA_NAME_TAKEN`(409), `PERSONA_IN_USE`(409) "면접위원이 이 페르소나로 만든 질문이 있어 삭제할 수 없습니다. 더 쓰지 않으려면 사용을 꺼 주세요." 면접에 고를 때의 오류(`PERSONA_LOCKED`, `PERSONA_NOT_AVAILABLE`)는 2.5.
 - 없앤 것(2026-12-04): `questionType` · `followUpType` · `fit` · `recommended` · `custom`, `PERSONA_LAST_ONE` · `PERSONA_BUILT_IN`. 면접의 기본 선택은 질문 다시 만들기 작업 때 정리할 때까지 "쓰는 것 가운데 만든 순서가 가장 앞선 것"이다.
-- **반영 상태**(2026-12-05): frontend(모의 서버 포함), backend(새 DB 구상의 표 `persona`. 글자 ID · 지움 표시), Agent 로 가는 `persona`(4.1 · 4.3) 모두 이 모양이다. PERSONA_IN_USE 는 면접위원이 다시 만든 질문이 있을 때와, 이 페르소나를 고른 면접이 시작 · 끝났을 때(2.5 의 고르기가 남아 있는 동안) 난다.
+- **반영 상태**(2026-12-05): frontend(모의 서버 포함), backend(새 DB 구상의 표 `persona`. 글자 ID · 지움 표시), Agent 로 가는 `persona`(4.1 · 4.3) 모두 이 모양이다. PERSONA_IN_USE 는 면접위원이 이 페르소나로 다시 만든 질문 묶음(신입 · 경력, 지우지 않은 것)이 있을 때 난다(2026-12-06. 면접마다 고르는 2.5 를 없애 "시작 · 끝난 면접" 조건은 없앴다).
 
 ### 2.13 시스템 상태
 
@@ -450,15 +183,15 @@
 ```json
 { "checkedAt": "...",
   "services": [ { "key": "LLM", "name": "LLM", "detail": "질문 · 꼬리질문 · 보고서", "status": "DEGRADED", "note": "응답이 평소보다 느립니다." } ],
-  "waits": [ { "key": "BRIEFING", "label": "사전 리포트와 질문 만들기", "seconds": 45, "usual": 30 } ],
-  "queue": [ { "key": "BRIEFING", "label": "사전 리포트와 질문", "waiting": 3, "running": 2 } ],
+  "waits": [ { "key": "REPORT", "label": "AI 리포트 만들기", "seconds": 45, "usual": 30 } ],
+  "queue": [ { "key": "REPORT", "label": "AI 리포트", "waiting": 3, "running": 2 } ],
   "dailySessions": [ { "date": "2026-11-18", "count": 5 } ] }
 ```
 
 - `services[].key`: `BACKEND`, `DB`, `AGENT`, `STT`, `LLM`. `status`는 `ServiceStatus`. `STT`와 `LLM`은 Agent `/health` 응답의 `sttStatus`·`llmStatus`를 따르고, 그 값이 없으면 `AGENT`의 상태를 따른다.
-- `waits`: AI 작업 종류(`JobType`)마다, 최근에 성공한 작업이 접수부터 끝까지 걸린 시간의 평균(초. 대기열에서 기다린 시간 포함). `seconds`는 가장 최근 5건, `usual`은 가장 최근 50건. 성공한 작업이 없는 종류는 빠진다.
-- `queue`: AI 작업 종류마다 `PENDING`(`waiting`)과 `RUNNING`(`running`) 수.
-- `dailySessions`: 오늘을 포함한 최근 7일에 시작한 면접 방의 수(날짜 오름차순, 채용 구분 없이 전체). 0건인 날도 넣어 항상 7개다. 마지막이 오늘이다.
+- `waits`: 경력 면접의 AI 리포트(`key: REPORT`)를 최근에 다 만든 것이 면접을 끝낸 때부터 다 만들 때까지 걸린 시간의 평균(초. 기다린 시간 포함). `seconds`는 가장 최근 5건, `usual`은 가장 최근 50건. 다 만든 것이 없으면 빈 목록이다(2026-12-06. 앞에는 AI 작업 종류마다였다. 사전 리포트 · 질문 만들기는 신입 · 경력이 스스로 돌려 여기에 없고, 저녁 자동 생성(14장)에서 본다).
+- `queue`: AI 리포트의 기다림(`PENDING` · `RETRY`. `waiting`)과 하는 중(`RUNNING`. `running`) 수. 항목은 늘 하나다.
+- `dailySessions`: 오늘을 포함한 최근 7일에 시작한 경력 면접 방(17장)의 수(날짜 오름차순). 0건인 날도 넣어 항상 7개다. 마지막이 오늘이다.
 - `DB`가 `DOWN`이면 `waits`·`queue`·`dailySessions`는 빈 목록이다.
 
 ### 2.14 아직 명세에 없는 화면 시안
@@ -466,7 +199,6 @@
 프런트엔드의 모의 서버에만 있는 것이다. 만들기로 정해지면 이 문서에 먼저 넣는다.
 
 - 관리 > AI 모델(작업별 모델 보기와 바꾸기): Agent가 실행 중에 모델을 바꾸는 기능이 먼저 필요하다.
-- 관리 > 등록의 "매칭 파일 올리기"와 "채용 시스템에서 불러오기": 매칭 파일의 형식과 채용 시스템의 읽기 전용 DB 테이블을 받은 뒤 정한다. 그때까지 2.4의 임시 자동 매칭이 남아 있다.
 
 ## 3. 프론트 ↔ Agent WebSocket (`/ws/v1/rooms/{roomId}`)
 
@@ -479,8 +211,8 @@
 | 텍스트(JSON) | `{ "type": "auth", "ticket": "<JWT>" }` 연결 후 5초 안에 첫 메시지로 보낸다 |
 | 바이너리 | 오디오 프레임. **PCM 16비트 리틀엔디언, 모노, 16kHz.** 프레임 길이는 자유(권장 100ms = 3200바이트). `audio: true` 단말만 |
 | 텍스트 | `{ "type": "role", "role": "INTERVIEWER" \| "CANDIDATE" \| "AUTO" }` 지금부터의 말을 누구 것으로 볼지. `AUTO`면 자동 판정으로 돌아간다 |
-| 텍스트 | `{ "type": "question.asked", "questionId": 7001 }` 면접관이 화면에서 "이 질문 했음"을 누름 |
-| 텍스트 | `{ "type": "question.added", "questionId": 7010 }` 면접 중에 질문을 더했음(직접 추가, 꼬리질문 채택). Agent가 질문 목록을 다시 읽어 이 질문도 말로 인식한다 |
+| 텍스트 | `{ "type": "question.asked", "questionId": "EQI2026120600000001" }` 면접관이 화면에서 "이 질문 했음"을 누름 |
+| 텍스트 | `{ "type": "question.added", "questionId": "EFR2026120600000003" }` 면접 중에 질문을 더했음(꼬리질문 채택). Agent가 질문 목록을 다시 읽어 이 질문도 말로 인식한다 |
 | 텍스트 | `{ "type": "followup.request" }` 지금까지의 대화로 꼬리질문을 바로 요청 |
 | 텍스트 | `{ "type": "utterance.fix", "seq": 12, "speaker": "CANDIDATE" }` 화자를 사람이 고침 |
 | 텍스트 | `{ "type": "ping" }` |
@@ -488,12 +220,12 @@
 ### 3.2 서버 → 클라이언트
 
 ```json
-{ "type": "ready", "roomId": 9001, "audio": true, "sttModel": "whisper-large-v3", "llmModel": "...", "lastSeq": 0 }
+{ "type": "ready", "roomId": "ERM2026120600000001", "audio": true, "sttModel": "whisper-large-v3", "llmModel": "...", "lastSeq": 0 }
 { "type": "transcript.partial", "seq": 13, "text": "그때 가장 어려웠던 건" }
 { "type": "transcript.final", "seq": 13, "speaker": "CANDIDATE", "speakerMethod": "LLM",
   "rawText": "...", "refinedText": "...", "startMs": 201000, "endMs": 214500 }
 { "type": "transcript.updated", "seq": 12, "speaker": "CANDIDATE", "speakerMethod": "MANUAL" }
-{ "type": "question.matched", "seq": 14, "questionId": 7001, "similarity": 0.83 }
+{ "type": "question.matched", "seq": 14, "questionId": "EQI2026120600000001", "similarity": 0.83 }
 { "type": "followup.suggested", "basedOnSeq": 13, "items": [ { "id": "f-13-1", "text": "...", "rationale": "..." } ] }
 { "type": "followup.matched", "seq": 15, "id": "f-13-1", "similarity": 0.81 }
 { "type": "status", "stt": "OK", "llm": "OK", "queueDepth": 0, "audioConnected": true }
@@ -508,7 +240,8 @@
 - `status`의 `stt`·`llm` 값: `OK` | `DEGRADED`(직전 호출 실패) | `DOWN`(연속 실패). `queueDepth`는 그 방에서 아직 끝나지 않은 발화 조각 수.
 - `OVERLOADED` 오류는 방의 큐가 밀려 청크를 건너뛸 때 온다(연결은 유지된다). 건너뛴 구간은 사후 STT가 채운다.
 - `followup.suggested`의 `items[].id`는 `f-<기준 seq>-<번호>` 형식이고, 백엔드 follow-ups의 `clientId`와 같다.
-- `question.matched`의 `questionId`는 준비된 질문(2.6의 Question)의 id다. 질문 은행과의 유사도는 화자 판정에만 쓰이고 이 이벤트로는 오지 않는다.
+- `roomId` · `questionId` 는 글자다(2026-12-06. 17장의 방 id `ERM…`, 질문 id `EQI…` 또는 채택한 꼬리 질문 `EFR…`. 앞에는 숫자였다).
+- `question.matched`의 `questionId`는 방 정보(5장 context)의 `questions[].id` 가운데 하나다. 질문 은행과의 유사도는 화자 판정에만 쓰이고 이 이벤트로는 오지 않는다.
 - `followup.matched`는 면접관이 제안된 꼬리질문을 누르지 않고 (비슷하게) 말로 물었을 때 온다. `id`는 `followup.suggested`의 `items[].id`, `seq`는 그 말의 발화 번호다. 한 후보에 한 번만 온다. 한 말이 준비된 질문과 꼬리질문 후보 모두와 기준 이상으로 비슷하면 더 비슷한 쪽의 이벤트 하나만 온다(같으면 `question.matched`). 받은 프론트(마이크를 보내는 단말)는 누른 것과 같이 `POST /follow-ups/{id}/use`로 질문 목록에 올리고 "물었음"으로 표시한다.
 
 ## 4. 백엔드 → Agent (`/internal/v1`, `X-Internal-Key`)
@@ -519,9 +252,9 @@
 | --- | --- | --- |
 | GET | `/health` (접두사 없음) | `{ "status": "UP", "llm": "fake", "stt": "fake" }`. 선택 항목 `llmStatus`·`sttStatus`(`ServiceStatus`)가 있으면 백엔드의 시스템 상태(2.13)가 그 값을 쓴다(Agent에 아직 반영하지 않았다) |
 | POST | `/internal/v1/briefings` | 사전 리포트와 질문 생성 |
-| POST | `/internal/v1/evaluations` | AI 참고 평가 |
+| POST | `/internal/v1/evaluations` | AI 참고 평가. 2026-12-06 부터 백엔드는 부르지 않는다(AI 참고 평가를 없앴다. Agent 의 경로는 남아 있다) |
 | POST | `/internal/v1/reports` | 면접 후 보고서 |
-| POST | `/internal/v1/rooms/{roomId}/finalize` | 방 마무리(남은 음성 처리, 사후 STT 예약). `202` |
+| POST | `/internal/v1/rooms/{roomId}/finalize` | 방 마무리(남은 음성 처리, 사후 STT 예약). `202`. `roomId` 는 글자(`ERM…`) |
 | POST | `/internal/v1/blind/check` | `{ "texts": [] }` → `{ clean, rulesVersion, results[{ index, clean, violations[{ topic, label, matched, ruleType }] }] }` (검수·테스트용) |
 | GET | `/internal/v1/stats` | 운영·부하 테스트용: 방 수, 큐 깊이, provider 호출 수 |
 
@@ -584,6 +317,7 @@
 { "track": "EXPERIENCED", "detail": "DETAILED", "basis": "REFINED", "interviewType": "JOB", "jobTitle": "...", "jdText": "...",
   "transcript": [ ], "briefingSummary": { }, "aiEvaluation": { "scores": [], "overallComment": "" },
   "previousRounds": [ { "type": "JOB", "headline": "...", "checkPoints": [] } ] }
+// aiEvaluation · previousRounds 는 2026-12-06 부터 백엔드가 보내지 않는다(선택 항목)
 // 응답
 { "content": { /* ReportContent */ }, "model": "..." }
 ```
@@ -610,7 +344,7 @@
 { "flushed": true, "postSttScheduled": true, "audioRetention": "MEMORY_ONLY" }
 ```
 
-`finalize`는 남은 음성의 처리와 저장을 끝낸 뒤 응답한다(백엔드가 응답 직후 초안 기준 평가를 시작하기 때문). Agent는 메모리(또는 설정된 저장소)에 모아 둔 방 전체 음성으로 사후 STT를 돌리고, 끝나면 5.3의 콜백을 부른 뒤 음성을 버린다(`audio.retention` 설정이 `MEMORY_ONLY`일 때).
+`finalize`는 남은 음성의 처리와 저장을 끝낸 뒤 응답한다(백엔드가 응답 직후 초안 기준 리포트를 만들기 때문. 17.4). Agent는 메모리(또는 설정된 저장소)에 모아 둔 방 전체 음성으로 사후 STT를 돌리고, 끝나면 5.3의 콜백을 부른 뒤 음성을 버린다(`audio.retention` 설정이 `MEMORY_ONLY`일 때).
 
 ## 5. Agent → 백엔드 (`/internal/v1`, `X-Internal-Key`)
 
@@ -619,20 +353,23 @@
 | GET | `/internal/v1/rooms/{roomId}/context` | 방을 열 때 한 번 읽는다 |
 | POST | `/internal/v1/rooms/{roomId}/utterances` | 확정 전사 저장(묶음). `(roomId, seq)`가 같으면 덮어쓴다 |
 | POST | `/internal/v1/rooms/{roomId}/follow-ups` | 꼬리질문 후보 저장 |
-| PUT | `/internal/v1/rooms/{roomId}/refined-transcript` | 사후 STT 보정 전사 전체. `seq`는 1부터 다시 매긴다(실시간 전사의 seq와 다를 수 있다). 받으면 백엔드가 전사를 통째로 바꾸고, 보정 전사로 AI 평가를 다시 한 뒤 `REFINED` 보고서를 만든다 |
+| PUT | `/internal/v1/rooms/{roomId}/refined-transcript` | 사후 STT 보정 전사 전체. `seq`는 1부터 다시 매긴다(실시간 전사의 seq와 다를 수 있다). 받으면 백엔드가 보정 전사를 통째로 바꾸고, 방이 끝났으면 `REFINED` 리포트를 다시 만든다(17.4) |
 | POST | `/internal/v1/rooms/{roomId}/events` | `{ "type": "POST_STT_FAILED" \| "AUDIO_DROPPED" \| "QUESTION_ASKED", "message", "data" }` |
 
 ```json
 // GET context 응답
-{ "roomId": 9001, "interviewId": 501, "status": "LIVE", "track": "NEW_GRAD", "interviewType": "JOB", "mode": "OFFLINE",
+{ "roomId": "ERM2026120600000001", "interviewId": "EIV2026120600000001", "status": "LIVE", "track": "EXPERIENCED", "interviewType": "JOB", "mode": "OFFLINE",
   "jobTitle": "SW개발", "jdText": "...",
   "candidateBrief": "블라인드 처리된 지원자 요약 텍스트 (사전 리포트 headline + keyPoints)",
-  "questions": [ { "id": 7001, "source": "RESUME", "category": "프로젝트", "text": "..." } ],
+  "questions": [ { "id": "EQI2026120600000001", "source": "QUESTION_TYPE", "category": "프로젝트", "text": "..." } ],
   "questionBank": [ { "id": 31, "category": "CS기초", "text": "..." } ],
   "persona": { "name": "행동 탐색형", "description": "...", "interviewStyle": "...", "questionLength": "LONG", "followUpGuide": "...", "guard": "..." } }
 ```
 
 `persona`(선택)는 이 면접에 적용되는 페르소나다. Agent는 꼬리질문의 표현에 반영한다(Agent에 아직 반영하지 않았다).
+
+- 2026-12-06 부터 `roomId` · `interviewId` · `questions[].id` · `matchedQuestionId` 는 글자다(17장). `questions` 는 그 방의 메인 면접위원(17.2)에게 보이는 질문 가운데 숨기지 않은 것이다. 저장 응답은 utterances · follow-ups `{ saved }`, refined-transcript `{ saved, jobId }`(`jobId` 는 늘 null), events `{ ok }`.
+- `matchedQuestionId` 가 있는 확정 전사와 `QUESTION_ASKED` 이벤트(`data: { questionId, seq }`)는 메인 면접위원의 "물었음"으로 남는다(17.3).
 
 ```json
 // POST utterances 요청
@@ -642,33 +379,30 @@
 { "basedOnSeq": 13, "items": [ { "clientId": "f-13-1", "text": "...", "rationale": "..." } ] }
 // PUT refined-transcript 요청
 { "sttModel": "whisper-large-v3", "items": [ { "seq": 1, "speaker": "INTERVIEWER", "speakerMethod": "QUESTION_MATCH",
-               "rawText": "...", "refinedText": "...", "startMs": 0, "endMs": 5200, "matchedQuestionId": 7001 } ] }
+               "rawText": "...", "refinedText": "...", "startMs": 0, "endMs": 5200, "matchedQuestionId": "EQI2026120600000001" } ] }
 ```
 
 ## 6. 흐름 요약
 
 ### 면접 전
 
-1. ADMIN이 엑셀 업로드 → 백엔드가 행 단위로 면접자 저장, 실패 행은 오류 목록.
-2. 자동 매칭 실행 → 면접(`Interview`, 직무 → 인성)과 면접관 배정 생성.
-3. 면접마다 브리핑 작업 → 백엔드가 Agent `/briefings` 호출 → 요약과 질문 저장.
+1. 신입: 관리자가 채용 시즌에 지원자 파일 · 면접 일정 파일을 올린다(10장). 경력: 채용 시스템에서 지원자 정보와 면접 일정을 불러온다(11장).
+2. 백엔드가 지원자마다 사전 리포트, 지원자 × 면접 종류마다 기본 질문 묶음을 만든다(Agent `/briefings`. 실패하면 스스로 다시 시도). 면접위원은 내 화면(12장)에서 질문을 나만 다시 만들 수 있다.
 
 ### 면접 중
 
-0. 실시간 기능을 쓰지 않는 면접(`liveEnabled: false`, 신입 대면)은 아래 1~4를 하지 않는다. 방을 열어 준비된 질문과 예상 꼬리질문을 보며 진행하고, 메모와 평가만 저장한다.
-1. 면접관이 방 입장 → `POST /rooms/{id}/ticket` → Agent WebSocket 연결, `auth`.
-2. `POST /rooms/{id}/start`. 마이크 단말이 PCM을 보낸다.
+0. 신입은 실시간 기능을 쓰지 않는다. 조 면접 화면(12.1)에서 준비된 질문과 예상 꼬리질문을 보며 진행한다.
+1. 경력 면접위원이 방에 들어간다: `POST /interviews/{EIV…}/room` → `POST /rooms/{ERM…}/ticket` → Agent WebSocket 연결, `auth`(17장).
+2. `POST /rooms/{id}/start`(면접일에만). 마이크 단말이 PCM을 보낸다. 마이크 입장권을 받은 사람이 메인 면접위원이 된다.
 3. Agent: 말소리 구간으로 자름 → Whisper → LLM 다듬기 → 화자 판정 → `transcript.final`. 면접관 말이면 준비된 질문·제안한 꼬리질문과 유사도 비교 → `question.matched` 또는 `followup.matched`. 지원자 답이 끝나면 꼬리질문 생성 → `followup.suggested`.
-4. Agent는 확정 전사와 꼬리질문 후보를 백엔드에 저장(5장).
-5. 면접관 메모는 프론트가 `PUT /my-evaluation`으로 자동 저장.
+4. Agent는 확정 전사와 꼬리질문 후보를 백엔드에 저장(5장). 면접위원마다 질문 목록 · 물었음 · 채택이 따로다(17.3).
+5. 면접위원 메모는 `PUT /interviews/{id}/my-memo` 로 자동 저장(8장).
 
 ### 면접 후
 
-1. `POST /rooms/{id}/end` → 백엔드가 Agent `finalize` 호출 → AI 평가 작업 → 보고서 작업(`LIVE`). `liveEnabled: false`인 면접은 상태만 `EVALUATING`으로 바뀐다.
-2. Agent가 사후 STT를 끝내면 `PUT refined-transcript` → 백엔드가 전사를 바꾸고, AI 평가를 다시 한 뒤 `REFINED` 보고서를 새 버전으로 올린다. 화면은 "보정본으로 갱신됨"을 알린다. 초안 작업이 보정본보다 늦게 끝나면 그 초안은 저장하지 않는다(최신 버전이 초안으로 돌아가지 않게).
-3. 경력(`DETAILED`)은 같은 흐름에서 상세 보고서를 만들며, 제한 시간이 길다.
-
-> 7 ~ 15장은 세 레포가 합의하기 전의 제안이다. 네 벌(공통 문서의 원본과 세 레포의 복사본)에 같은 내용으로 들어 있다(2026-11-29에 맞췄다. 그 전에는 7 ~ 14장이 백엔드 복사본에만, 15장이 Agent 복사본에만 있었다).
+1. `POST /rooms/{id}/end` → 백엔드가 AI 리포트 줄을 기다림(`PENDING`)으로 넣고, 작업이 Agent `finalize` 를 부른 뒤 `LIVE` 전사로 리포트를 만든다(17.4). 에이전트가 없거나 꺼져 있거나 실시간 기능을 끈 면접은 만들지 않는다(`SKIPPED`).
+2. Agent가 사후 STT를 끝내면 `PUT refined-transcript` → 백엔드가 보정 전사를 바꾸고 `REFINED` 리포트를 다시 만든다. 그 리포트가 만들어지면 면접위원에게 메일을 보낸다(메일 설정이 켜져 있을 때).
+3. 관리자는 경력 > 면접 평가(11장), 면접위원은 내 면접(12.2)에서 리포트 · 메일 상태를 본다.
 
 ## 7. 에이전트 관리 (제안. 새 목업 v2 기준, 세 레포 합의 전)
 
@@ -879,7 +613,7 @@
 | GET | `/admin/departments?q=` | | `{ items: [{ code, name, memberCount, admin }] }` 부서 이름 · 코드로 찾기(8개까지. `q` 가 비면 빈 목록). `admin` 은 이미 관리자 권한이 있는 부서인가. 2026-12-06 더함. **ADMIN** |
 | DELETE | `/admin/departments/{code}` | | 204. 그 부서의 관리자 권한을 뺀다. 2026-12-06 더함. **ADMIN** |
 | PATCH | `/admin/users/{id}` | `{ role }` | `User`. 역할 바꾸기. **ADMIN** |
-| GET | `/interviews/{id}/my-memo` | | `{ memo, savedAt }` 저장한 적이 없으면 `{ "memo": "", "savedAt": null }` |
+| GET | `/interviews/{id}/my-memo` | | `{ memo, savedAt }` 저장한 적이 없으면 `{ "memo": "", "savedAt": null }`. `{id}` 는 경력 면접 키(`EIV…`. 2026-12-06) |
 | PUT | `/interviews/{id}/my-memo` | `{ memo }` | `{ memo, savedAt }` 저장한 값 |
 
 - `/admin/users…` 는 관리자가 아니면 `403 FORBIDDEN`.
@@ -991,6 +725,8 @@
 - 4,000자까지다. 넘는 부분은 잘라서 저장한다(오류가 아니다. 백엔드 설정 `app.memo.max-length`). 앞뒤 공백은 떼지 않는다. `memo` 를 보내지 않으면 빈 메모로 저장한다.
 
 ## 9. 기존 API에 더한 값 (제안. 새 목업 v2 기준, 세 레포 합의 전)
+
+> 2026-12-06: 9.1 · 9.2 · 9.3 · 9.7 이 더한 값은 17장의 경력 면접 방에 그대로 있다(id 만 글자로 바뀌었다). 9.4 의 2.6 질문은 17장의 질문이다.
 
 - 새 목업 화면이 **이미 있는 API**에서 읽는 값 가운데 백엔드가 주지 않던 것을 더했다. 모두 **추가**다: 기존 필드 · 경로 · 열거형은 그대로이고, 새 값을 읽지 않는 쪽은 영향을 받지 않는다.
 - 예외는 9.2 하나다. 면접 시작(`POST /rooms/{id}/start`)에 오류가 하나 늘었다(설정으로 끌 수 있다).
@@ -1433,7 +1169,7 @@
 면접 일정 `GET /experienced/schedule` → `{ items, days[{ date, count }], total, dayCount, byType[{ interviewType, interviewTypeName, count }], kindMissing, unscheduled[], applicantCount, lastSync, interviewerCount }`.
 
 - `items[]`: `{ interviewId, applicant{ applicantId, name, applicantType, applyDeptCode, applyDeptName }, interviewType, interviewTypeName, kindMissing, matchStatus, date, startTime, endTime, scheduledAt, endedAt, room, interviewers[{ employeeNo, name, department, knoxId }], status }`
-- `interviewId` 는 **우리 면접(2.5)의 id(숫자)** 다. 면접 방 · 내 메모 · 질문 API 가 이 번호를 쓴다. 맞는 면접 유형이 없어 면접을 만들지 못한 일정은 채용 시스템의 번호(문자열) 그대로다.
+- `interviewId` 는 **경력 면접 키(`EIV…`)** 다(2026-12-06. 앞에는 옛 면접의 숫자 id 였다). 면접 방(17장) · 내 메모(8장) · 질문 API 가 이 키를 쓴다. `status` 는 그 면접의 방에서 온다: 방이 없거나 시작 전이면 `SCHEDULED`, 진행 중이면 `IN_PROGRESS`, 끝났으면 `DONE`.
 - `status`: `SCHEDULED`(시작 전) · `IN_PROGRESS`(면접 방에서 시작함) · `DONE`(면접 방에서 끝냄). 아무도 시작하지 않은 면접은 면접 시간이 지나도 `SCHEDULED` 다.
 - `kindMissing`: 그 지원자의 유형에 면접 종류 코드와 맞는 면접 종류가 없다(또는 한 번도 쓰지 않은 면접 종류다).
 - `matchStatus`(2026-12-05 더함. 새 DB 구상 `experienced-db.md` 3.11절): 불러올 때 지원자의 유형 + 면접 종류 코드로 면접 종류(에이전트)를 맞춘 결과. `MATCHED`(맞춤) · `DUPLICATE`(같은 지원자의 같은 면접 종류에 맞춘 일정이 이미 있다. 빠른 일정 하나만 맞춘다. 겹친 일정은 줄만 보이고 면접은 만들지 않는다) · `UNKNOWN_KIND`(그 유형에 없는 면접 종류) · `NO_TYPE`(지원자의 유형을 정하지 못함) · `NO_APPLICANT`(우리 쪽에 없는 지원자). `kindMissing` 은 앞과 같이 읽을 때 정한다.
@@ -1444,8 +1180,7 @@
 
 - `items[]`: `{ interviewId, applicant, interviewType, interviewTypeName, scheduledAt, endedAt, room, report, mail{ total, sent, failed, retrying }, state }`
 - `report`(작업 상태): `{ status, attempts, maxAttempts, doneAt, error, nextRetryAt, skipReason }`
-  - `status`: `PENDING`(시작 전) · `RUNNING` · `SUCCEEDED` · `FAILED` · `SKIPPED`(만들지 않음). 기존 리포트 작업은 스스로 다시 시도하지 않는다. 그래서 `attempts` 는 0 또는 1, `maxAttempts` 는 1, `nextRetryAt` 은 늘 `null` 이고 `RETRY` 상태는 없다.
-  - 2026-12-05 부터 이 값은 경력의 AI 리포트 표(새 DB 구상 `experienced-db.md` 3.25절. 면접마다 한 줄)에서 읽는다. 리포트는 그대로 기존 리포트 작업(2.8)이 만들고, 그 상태와 내용을 그 표에 옮겨 적는다. `doneAt` 은 리포트를 다 만든 때다(앞에는 리포트 작업이 끝난 때였다).
+  - `status`: `PENDING`(시작 전) · `RUNNING` · `RETRY`(실패해 `nextRetryAt` 에 다시 한다) · `SUCCEEDED` · `FAILED`(`maxAttempts` 번 모두 실패) · `SKIPPED`(만들지 않음. `skipReason`: `NO_AGENT` · `AGENT_OFF` · `LIVE_OFF`). 2026-12-06 부터 경력의 AI 리포트 표(면접마다 한 줄)에 상태를 두고 백엔드가 스스로 만든다(17.4). `maxAttempts` 는 서버 설정(`app.experienced.report.max-attempts`, 기본 3). `doneAt` 은 리포트를 다 만든 때다.
   - `skipReason`: `NO_AGENT` · `AGENT_OFF` · `LIVE_OFF`. 면접 뒤의 작업이 하나도 접수되지 않은 면접에서만 `SKIPPED` 가 된다.
 - `state`: `RUNNING` · `DONE`(리포트가 만들어졌고, 메일을 보내는 설정이면 모두에게 보냈다) · `CHECK`(리포트 작업이나 메일이 실패했다) · `SKIPPED`.
 - `mail`: 면접위원 수(`total`)와 보낸 수 · 실패한 수 · 다시 보낼 때를 기다리는 수. `counts.mailDone` 은 모두에게 보낸 면접의 수다.
@@ -1475,9 +1210,9 @@
   - **다시 추출이 끝나면** 사전 리포트와 기본 질문을 스스로 다시 만든다(새 줄이 지금 쓰는 줄이 되고 앞의 줄은 지난 줄로 남는다). 면접일이 오늘이거나 지났거나 면접을 시작한 면접 종류의 질문은 그대로 둔다. 면접위원이 다시 만든 질문도 그대로 둔다.
   - 오류가 나면 `maxAttempts`(기본 3)번까지 5분 뒤에 다시 시도한다(`RETRY`). 만드는 중인 채 30분을 넘긴 줄은 오류로 친다. 설정은 `app.experienced.generation.*` 다.
   - 스스로 만드는 것은 `app.experienced.generate-on-sync`(기본 true)로 끈다. 정해진 때에 한꺼번에 만드는 자동 생성은 없다(`lastBatchAt` · `nextBatchAt` 은 `null`).
-  - 기본 질문은 그 면접 종류의 맞춘 일정에 이어진 면접(`interviewId`)의 사전 리포트 · 질문(2.5 · 2.6)으로도 옮겨 적는다. 면접 방이 그 질문을 읽는다(시작했거나 취소한 면접에는 옮겨 적지 않는다).
+  - 면접 방(17장)은 이 기본 질문 묶음을 바로 읽는다(2026-12-06. 앞에는 옛 면접의 질문으로 옮겨 적었다).
   - **첨부파일에서 뽑은 글은 아직 Agent 로 보내지 않는다**(글 안의 이름 · 블라인드 항목을 가리는 일이 정해지지 않았다). 어느 파일을 쓸 수 있었는지만 남긴다.
-- **다시 만들기의 고른 질문만(2026-12-06 더함)**: 10.3 의 "고른 질문만 다시 만들기"와 같다. 새 묶음은 이어진 면접(`interviewId`)의 질문으로도 옮겨 적는다(면접 방이 읽는다).
+- **다시 만들기의 고른 질문만(2026-12-06 더함)**: 10.3 의 "고른 질문만 다시 만들기"와 같다.
   - **고른 질문만 다시 만들기(2026-12-06 더함)**: body `{ interviewType, questionIds: ["질문 id", …] }`. 그 면접 종류의 지금 질문(`interviews[].questions[]`) 가운데 고른 질문(과 그 질문의 예상 꼬리 질문)만 새로 만들고 나머지는 그대로 둔다. 사전 리포트는 다시 만들지 않는다. `questionIds` 가 없거나 비어 있으면 앞과 같다.
     - **요청 안에서 Agent 를 부르고**(12.3 과 같다) 끝난 모습을 돌려준다(`RUNNING` 이 아니다). 고른 질문을 바꾼 새 묶음이 지금 쓰는 묶음이 되고 `round` 가 1 오른다. 그 질문의 `regenerated` 가 `true` 다(10.3 과 같다).
     - `interviewType` 이 없으면 400 `VALIDATION`. 지금 정상으로 만들어진 질문(`OK` · `SHORT` · `FALLBACK`)이 없거나 고른 id 가 그 질문이 아니면 409 `QUESTION_CHANGED`(화면은 지원자를 새로 읽는다). 예상 꼬리 질문만 고르는 것은 받지 않는다(같은 409). 잠김 · 만드는 중 · 없는 면접 종류는 앞과 같은 409.
@@ -1510,7 +1245,7 @@
 ## 12. 면접위원 (제안. 새 목업 v2 기준, 세 레포 합의 전)
 
 면접위원 화면이 쓰는 API. 경로는 모두 `/api/v1/me/...` 이고, **로그인한 사람의 사번으로 거른다**(역할을 보지 않는다. 관리자도 자기가 면접위원으로 들어 있는 것만 본다).
-주인 패키지: 신입은 `newgrad`, 경력은 `experienced`, 면접위원마다 다시 만든 질문은 `myquestion`(IV_MY_QSET).
+주인 패키지: 신입은 `newgrad`, 경력은 `experienced`(면접위원마다 다시 만든 질문도 질문 묶음 표에 있다. 옛 `myquestion` 은 2026-12-06 에 없앴다).
 
 ### 12.1 신입: 내 조와 조 면접
 
@@ -1567,26 +1302,24 @@
 | POST | `/me/experienced/interviews/{id}/questions/reset` | 다시 만든 것을 버리고 처음 질문으로 |
 | PUT | `/me/experienced/interviews/{id}/evaluation` | 끝난 면접에 내 평가를 적는다(2026-12-05 더함). body `{ items: [{ itemId, result }] }` → 면접 하나 |
 
-- `{id}` 는 우리 면접의 id(11장의 `interviewId`)다. 면접 방(2.6) · 질문(2.5) · 내 메모(8장)가 같은 번호를 쓴다.
+- `{id}` 는 경력 면접 키(11장의 `interviewId`, `EIV…`)다. 면접 방 · 질문(17장) · 내 메모(8장)가 같은 키를 쓴다.
 - 목록의 한 줄: 관리자 경력의 일정 한 줄(11.2) + `report`(끝난 면접의 리포트 작업 상태, 아니면 `null`).
 - 면접 하나: 일정 한 줄 + `{ agent, brief, myPersona, defaultPersona, regen, defaultRenewed, durationMinutes, followUp{ pick, max }, myMemo, regenLocked, questions[], questionNote, report, myMail, myEvaluation }`.
   - `myEvaluation`(2026-12-05 더함. 끝난 면접에만, 아니면 `null`): `{ items[{ itemId, name, description, result }], past[{ name, result }], savedAt }`. 그 면접 종류(에이전트)의 지금 리포트 항목(7장)마다 내가 적은 글(`result`. 적지 않았으면 `""`)이다. `itemId` 는 리포트 항목 ID(글자 `RPI…`). `past`: 지금은 없는 항목에 적어 둔 글(적을 때의 항목 이름으로). `savedAt`: 마지막으로 저장한 때(없으면 `null`). **적은 나만 본다**(관리자 화면 · 다른 면접위원 · AI 리포트 · 메일에 나오지 않는다).
   - `brief`: 그 지원자의 지금 쓰는 사전 리포트(11.2 와 같은 것).
-  - `regen`: 12.1 과 같은 모양이다. 2026-12-05 부터 내가 다시 만든 질문은 새 표의 내 질문 묶음이고, `reasons` · `note` 는 저장하지 않아 늘 `[]` · `""` 이다(요청에서는 받기만 한다). `round` 는 내가 다시 만든 횟수다. 앞 판에서 다시 만든 질문은 새로 다시 만들거나 처음 질문으로 돌아갈 때까지 그대로 보인다.
+  - `regen`: 12.1 과 같은 모양이다. 내가 다시 만든 질문은 내 질문 묶음이고, `reasons` · `note` 는 저장하지 않아 늘 `[]` · `""` 이다(요청에서는 받기만 한다). `round` 는 내가 다시 만든 횟수다. 다시 만든 적이 없으면 `null`.
   - `defaultRenewed`(2026-12-05 더함): 내가 다시 만든 뒤에 기본 질문이 새로 만들어졌는가(첨부파일 다시 추출 · 관리자의 다시 만들기). 내 질문은 그대로이고 화면이 알려 주기만 한다. 다시 만든 적이 없으면 `false`.
-  - `myPersona`: 지금 질문에 쓰인 페르소나(다시 만들 때 고른 것, 아니면 `defaultPersona`). `defaultPersona`: 그 면접에 적용되는 페르소나(기존 규칙).
+  - `myPersona`: 지금 질문에 쓰인 페르소나(다시 만들 때 고른 것, 아니면 `defaultPersona`). `defaultPersona`: 기본 질문 묶음을 만들 때 쓴 페르소나(없으면 `null`. 2026-12-06).
   - `followUp.pick`: 그 에이전트의 꼬리 질문 추천 수. `followUp.max`: 질문 하나에 자동으로 추천하는 횟수(`app.experienced.follow-up-max`, 기본 2. 문서에 정해진 값이 없어 설정으로 뒀다).
   - `regenLocked`: 면접이 시작됐다(진행 중 · 완료).
-  - `questions[]`: 12.1 의 질문 + `{ baseText, rewritten }`. Agent 가 만든 문장을 그대로 쓰므로 `baseText` 는 `text` 와 같고 `rewritten` 은 false 다. 기본 질문의 `id` 는 그 면접의 질문 번호(숫자. 면접 방의 질문과 같다)이고, 내가 다시 만든 질문의 `id` 는 글자(`EQI…`)다.
+  - `questions[]`: 12.1 의 질문 + `{ baseText, rewritten }`. Agent 가 만든 문장을 그대로 쓰므로 `baseText` 는 `text` 와 같고 `rewritten` 은 false 다. 질문의 `id` 는 기본 질문이든 내가 다시 만든 질문이든 글자(`EQI…`)이고 면접 방의 질문 id 와 같다(2026-12-06).
   - `questionNote`: 질문이 없을 때의 까닭.
   - `report`: 끝난 면접에만. 11.2 의 `report`(작업 상태 + `model`, `content`). `myMail`: 끝난 면접에만. 내게 보내는 메일의 작업 상태(11.2 의 `mails[]` 한 줄에서 면접위원 칸을 뺀 것).
 - 다시 만들기 요청: `{ personaId, reasons[], note }`(12.1 과 같다). 응답은 면접 하나.
   - **고른 질문만 다시 만들기(2026-12-06 더함)**: `questionIds: ["질문 id", …]` 를 주면 12.1 의 같은 이름의 규칙대로 지금 내게 보이는 질문 가운데 그 질문(과 예상 꼬리 질문)만 새로 만든다. 페르소나는 지금 내 질문에 적용된 것(다시 만든 적이 없으면 페르소나 없이), 질문의 순서와 수는 그대로, 보이는 질문이 아니면 409 `QUESTION_CHANGED`, 가져올 새 질문이 없으면 502 `REGEN_FAILED`.
-  - 기본 질문을 보고 있으면 id 는 그 면접의 질문 번호(숫자)다. 서버가 기본 질문 묶음의 같은 순서 · 같은 글의 질문으로 맞춰 바꾼다(맞지 않으면 409 `QUESTION_CHANGED`). 앞 판에서 다시 만든 질문(`IV_MY_QSET`)을 보고 있으면 고를 수 없다(409 `QUESTION_CHANGED`. 처음 질문으로 돌아간 뒤 고른다).
   - `questions[]` 에 `regenerated`(12.1 과 같다)를 더했다. 내 묶음이 아니면 늘 `false` 다.
 - 내 평가 저장: 보낸 항목만 바꾼다. 지금 리포트 항목에 없는 `itemId` 는 버린다. `result` 는 앞뒤 공백을 떼고 1,000자까지다. 글을 다 지운 항목은 지운다(다시 적으면 되살아난다). 처음 적을 때의 항목 이름 · 순서를 함께 남겨, 뒤에 항목이 지워져도 `past` 로 보인다.
-- **면접 중 · 뒤의 기록(2026-12-05. 새 DB 구상 `experienced-db.md` 3.18 ~ 3.26절)**: 면접 방(2.7) · 받아 적은 말 · 꼬리 질문 추천 · 내 메모(8장)의 경로와 응답은 그대로다(방 번호 · 질문 번호는 숫자). 백엔드가 경력 면접의 것을 면접ID 로 경력의 표에도 남긴다: 방, 받아 적은 말, 추천, 채택(누른 사람의 사번으로. `POST /follow-ups/{id}/use`), 메모. 응답의 `used`(2.7)는 아직 면접위원마다 따로가 아니다.
-- **면접 방의 질문 목록(`GET /interviews/{id}/questions`)은 다시 만든 질문으로 바뀌지 않는다.** 면접위원마다 따로인 "물었음"이 아직 없어서다. 다시 만든 질문은 면접 전 화면(이 API)에서만 보인다.
+- **면접 중 · 뒤의 기록(2026-12-06)**: 면접 방 · 받아 적은 말 · 꼬리 질문 추천 · 채택 · 물었음 · 메모는 경력의 표가 원본이다(17장). 면접 방의 질문 목록은 면접위원마다 따로다: 내가 다시 만든 묶음이 있으면 그 질문, 없으면 기본 질문 묶음.
 
 ### 12.3 규칙과 오류
 
@@ -1792,3 +1525,87 @@ Agent `/health` 응답에 더한 값(4장):
 - "배지 색" 그룹의 추가 내용 1 · 2 는 비우거나 `0`~`255` 의 수 셋을 빈칸으로 띄워 적는다. 아니면 400 `CODE_EXTRA_INVALID` "색은 0~255 의 수 셋을 빈칸으로 띄워 적어 주세요(예: 20 40 160)." 비운 색은 회색으로 그린다.
 - "유형" 그룹의 추가 내용 1 은 `NEW_GRAD` 나 `EXPERIENCED` 여야 한다. 아니면 400 `CODE_EXTRA_INVALID` "유형의 추가 내용 1에는 구분을 NEW_GRAD(신입)나 EXPERIENCED(경력)로 적어 주세요."
 - 오류: `CODE_GROUP_NOT_FOUND`(404), `CODE_NOT_FOUND`(404), `CODE_GROUP_CODE_REQUIRED`(400) "그룹 코드를 적어 주세요.", `CODE_GROUP_CODE_INVALID`(400) "그룹 코드는 영문 대문자로 시작하고 영문 대문자 · 숫자 · 밑줄(_)만 쓸 수 있습니다.", `CODE_GROUP_NAME_REQUIRED`(400) "그룹 이름을 적어 주세요.", `CODE_GROUP_CODE_TAKEN`(409) "이미 있는 그룹 코드입니다.", `CODE_GROUP_NAME_TAKEN`(409) "같은 이름의 코드 그룹이 이미 있습니다.", `CODE_REQUIRED`(400) "코드 값을 적어 주세요.", `CODE_INVALID`(400) "코드 값은 영문 대문자나 숫자로 시작하고 영문 대문자 · 숫자 · 밑줄(_)만 쓸 수 있습니다.", `CODE_TAKEN`(409) "같은 코드 값이 이 그룹에 이미 있습니다.", `CODE_NAME_REQUIRED`(400) "이름을 적어 주세요.", `CODE_NAME_TAKEN`(409) "같은 이름의 코드가 이 그룹에 이미 있습니다.", `CODE_ORDER_INVALID`(400) "코드 순서가 맞지 않습니다. 다시 읽어 주세요.", `TEXT_TOO_LONG`(400).
+
+## 17. 경력 면접 방 (2026-12-06. 새 DB 구상 `experienced-db.md` 의 면접 중 · 뒤의 표, 세 레포 합의 전)
+
+옛 면접 방(2.7)을 경력의 표로 다시 만든 것이다. 경로는 2.7 과 같고 id 가 글자다. 신입은 실시간 기능을 쓰지 않아 면접 방이 없다. 주인 패키지는 backend `experienced`.
+
+| id | 머리글자 | 무엇 |
+| --- | --- | --- |
+| 면접 | `EIV` | 경력 면접 일정 한 줄(11장의 `interviewId`) |
+| 방 | `ERM` | 면접 방(면접마다 하나) |
+| 질문 | `EQI` | 질문 묶음의 질문(기본 묶음 또는 내가 다시 만든 묶음) |
+| 꼬리 질문 추천 | `EFR` | Agent 가 추천한 꼬리 질문. 채택하면 질문 목록에 이 id 로 나온다 |
+| 받아 적은 말 | `EUT` | 확정 전사(응답에는 `seq` 로 나온다) |
+
+### 17.1 경로
+
+권한: 그 면접의 면접위원(일정의 면접위원 사번)만. 관리자도 면접위원이 아니면 `403 FORBIDDEN` 이다.
+
+| 메서드 | 경로 | 설명 |
+| --- | --- | --- |
+| POST | `/interviews/{EIV}/room` | 방 만들기(이미 있으면 그 방) → Room |
+| GET | `/rooms/{ERM}` | Room |
+| POST | `/rooms/{ERM}/start` | `CREATED → LIVE`(면접일에만. 9.2) → Room |
+| POST | `/rooms/{ERM}/end` | `LIVE → ENDED` → Room. AI 리포트 작업을 넣는다(17.4) |
+| POST | `/rooms/{ERM}/ticket` | `{ "audio": true }` → Ticket. 실시간 기능을 쓰지 않는 면접 종류면 `409 LIVE_DISABLED`, 끝난 방이면 `409 ROOM_ALREADY_ENDED` |
+| GET | `/rooms/{ERM}/utterances?afterSeq=` | `{ items[Utterance] }` 지금 쓰는 전사(보정 전사가 있으면 그것) |
+| GET | `/rooms/{ERM}/follow-ups` | `{ items[FollowUp] }` |
+| POST | `/follow-ups/{EFR}/use` | `{ "method": "CLICK" \| "SPOKEN" }`(선택. 기본 `CLICK`) → Question. 나만 채택한다 |
+| GET | `/interviews/{EIV}/questions` | `{ items[Question] }` 내게 보이는 질문 |
+| PATCH | `/questions/{EQI 또는 EFR}` | `{ "asked": true \| false, "askedAtSeq"?: 12 }` → Question. 내 물었음만 바꾼다 |
+| GET · PUT | `/interviews/{EIV}/my-memo` | 8장 |
+
+```json
+// Room
+{ "id": "ERM2026120600000001", "interviewId": "EIV2026120600000001", "status": "LIVE",
+  "createdAt": "...", "startedAt": "...", "endedAt": null, "endedBy": null, "lastSeq": 12, "refined": false }
+// Ticket
+{ "ticket": "<JWT, 5분>", "agentWsUrl": "ws://localhost:8000/ws/v1/rooms/ERM2026120600000001", "expiresIn": 300 }
+// Utterance
+{ "seq": 12, "speaker": "CANDIDATE", "speakerMethod": "LLM", "rawText": "...", "refinedText": "...",
+  "startMs": 184200, "endMs": 191800, "matchedQuestionId": "EQI2026120600000001", "source": "LIVE" }
+// FollowUp
+{ "id": "EFR2026120600000003", "clientId": "f-13-1", "basedOnSeq": 13, "text": "...", "rationale": "...",
+  "origin": "ANSWER", "used": false, "questionId": null, "createdAt": "..." }
+// Question
+{ "id": "EQI2026120600000001", "interviewId": "EIV2026120600000001", "source": "QUESTION_TYPE", "category": "프로젝트",
+  "intent": "", "text": "...", "orderNo": 1, "fallback": false, "expected": false, "hidden": false,
+  "parentQuestionId": null, "asked": true, "askedAtSeq": 12 }
+```
+
+- 입장권 JWT(HS256, 비밀키 `ROOM_TICKET_SECRET` 은 백엔드와 Agent 가 공유) 클레임: `sub`(사용자 id), `name`, `roomId`(글자 `ERM…`), `audio`(boolean), `exp`.
+- `endedBy`: 방을 끝낸 사람의 이름(9.1). `refined`: 보정 전사가 들어왔는가.
+- FollowUp 의 `origin`: `ANSWER`(답을 듣고 Agent 가 추천) · `PREPARED`(준비된 질문의 예상 꼬리 질문을 Agent 가 골라 추천. 15.2). `used` · `questionId` 는 **나의** 채택이다: 채택했으면 `true` 와, 질문 목록에 나오는 id(`PREPARED` 는 그 예상 꼬리 질문의 `EQI`, `ANSWER` 는 추천 자체의 `EFR`).
+- Question 의 `source`: `QUESTION_TYPE`(준비된 질문) · `FOLLOW_UP`(예상 꼬리 질문, 또는 채택한 `ANSWER` 추천. 둘 다 `parentQuestionId` 에 부모 질문 id). `expected`: 준비된 예상 꼬리 질문인가. `hidden`: 화면에 보이지 않는 것(아래).
+
+### 17.2 메인 면접위원
+
+- 마이크 입장권(`audio: true`)을 받은 면접위원이 그 방의 메인 면접위원이 된다. 이미 메인이 있으면 방이 `LIVE` 가 아닐 때만 바뀐다(진행 중에 다른 사람이 마이크 입장권을 받아도 메인은 그대로다).
+- Agent 가 읽는 방 정보(5장 context)의 `questions` 는 메인 면접위원에게 보이는 질문이다. Agent 가 알려 주는 물었음(17.3)도 메인 면접위원의 것으로 남는다.
+
+### 17.3 면접위원마다 따로인 것
+
+- **질문 목록**: 내가 다시 만든 질문 묶음(12.2)이 있으면 그 질문, 없으면 그 지원자 × 면접 종류의 기본 질문 묶음. 질문 id 는 12.2 의 `questions[].id` 와 같다.
+- **예상 꼬리 질문**: 실시간 기능을 쓰는 면접에서는 처음에 숨겨 둔다(`hidden: true`). Agent 가 그것을 `PREPARED` 추천으로 보내고 내가 채택하면 내 목록에서 보인다. 실시간 기능을 쓰지 않으면 처음부터 보인다.
+- **채택**: `POST /follow-ups/{EFR}/use` 는 나의 채택만 남긴다(같은 추천을 다시 채택하면 그대로). `ANSWER` 추천을 채택하면 내 질문 목록 끝에 `EFR` id 의 질문으로 나온다.
+- **물었음**: `PATCH /questions/{id}` 의 `asked` 는 나의 표시만 바꾼다. `false` 면 표시를 지운다. `askedAtSeq` 가 없으면 지금까지의 마지막 `seq` 로 남긴다. Agent 의 `matchedQuestionId`(확정 전사)와 `QUESTION_ASKED` 이벤트는 메인 면접위원의 물었음으로 남는다(이미 있으면 그대로).
+
+### 17.4 면접 뒤의 AI 리포트와 메일
+
+- 방을 끝내면 그 면접의 AI 리포트 줄을 `PENDING` 으로 넣는다. 에이전트가 없거나(`NO_AGENT`) 꺼져 있거나(`AGENT_OFF`) 실시간 기능을 껐으면(`LIVE_OFF`) `SKIPPED` 다.
+- 백엔드가 줄을 가져가(`RUNNING`) 처음 시도에서 Agent `finalize`(4.4)를 부르고, 지금 쓰는 전사로 Agent `/reports`(4.3, `detail: DETAILED`, 보정 전사가 있으면 `basis: REFINED` 아니면 `LIVE`)를 부른다. 실패하면 `RETRY` 로 두고 정해 둔 횟수까지 다시 한다(`app.experienced.report.*`: 기본 3번, 300초 뒤, `RUNNING` 인 채 30분이 지나면 멈춘 것으로 본다).
+- 보정 전사(5장 refined-transcript)가 들어오면 끝난 방의 리포트 줄을 다시 `PENDING` 으로 두고 `REFINED` 로 다시 만든다.
+- `REFINED` 리포트가 만들어지면 면접위원마다 메일 줄을 넣고 보낸다(`app.mail` 이 켜져 있을 때. 꺼져 있으면 11.2 의 `MAIL_OFF`). 다시 시도는 `app.mail.max-attempts` · `retry-delay-seconds`.
+- 리포트 · 메일의 상태는 11.2(관리자 경력 > 면접 평가)와 12.2(내 면접)에서 본다. AI 리포트는 합격 · 불합격을 정하지 않는다.
+
+### 17.5 오류
+
+| 상태 | code | 언제 |
+| --- | --- | --- |
+| 400 | `VALIDATION_FAILED` | 채택 방법이 `CLICK` · `SPOKEN` 이 아니다 |
+| 403 | `FORBIDDEN` | 그 면접의 면접위원이 아니다 |
+| 404 | `INTERVIEW_NOT_FOUND` · `ROOM_NOT_FOUND` · `QUESTION_NOT_FOUND` · `FOLLOW_UP_NOT_FOUND` | 대상이 없다 |
+| 409 | `INTERVIEW_NOT_TODAY` | 면접일이 아닌 날 시작하려 했다(백엔드 설정 `app.room.start-only-on-interview-day`) |
+| 409 | `ROOM_ALREADY_LIVE` · `ROOM_NOT_LIVE` · `ROOM_ALREADY_ENDED` | 방의 상태가 맞지 않는다 |
+| 409 | `LIVE_DISABLED` | 실시간 기능을 쓰지 않는 면접 종류에 입장권을 달라고 했다 |
