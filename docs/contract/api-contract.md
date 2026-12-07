@@ -1128,7 +1128,7 @@
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| GET | `/experienced/applicant-sync` | 가져온 정보마다 건수, 마지막으로 불러온 기록과 그 결과(지원자별) |
+| GET | `/experienced/applicant-sync` | 가져온 정보마다 건수, 마지막으로 불러온 기록과 그 결과(새로 받은 지원자) |
 | POST | `/experienced/applicant-sync` | 지금 불러온다(새 지원자만 받는다). 응답은 위와 같은 모양. 불러오는 중이면 409 `IMPORT_RUNNING` |
 | GET | `/experienced/applicants?q=&applicantType=&questionState=&needsCheck=&page=&size=` | 지원자 목록, 질문 생성 결과, 첨부파일 요약 |
 | GET | `/experienced/applicants/{applicantId}` | 지원자 한 명: 사전 리포트, 면접 종류마다 질문, 첨부파일마다 추출 결과 |
@@ -1136,7 +1136,7 @@
 | POST | `/experienced/questions/regenerate-check` | 확인이 필요한 지원자 모두 다시 만들기 |
 | POST | `/experienced/applicants/{applicantId}/attachments/re-extract` | 첨부파일 다시 추출. body `{ seq? }` |
 | POST | `/experienced/attachments/re-extract-check` | 확인이 필요한 첨부파일 모두 다시 추출 |
-| GET | `/experienced/schedule?q=&date=` | 가져온 면접 일정(보기만 한다) |
+| GET | `/experienced/schedule?q=&date=&from=&to=&page=&size=` | 가져온 면접 일정(보기만 한다). 기간 · 페이지는 2026-12-07 더함 |
 | GET | `/experienced/reports?q=&state=&page=&size=` | 끝난 면접마다 AI 리포트 · 메일의 상태 |
 | GET | `/experienced/reports/{interviewId}` | 끝난 면접 한 건: AI 리포트 내용과 면접위원마다 메일 상태 |
 
@@ -1149,8 +1149,7 @@
   "lastSync": { "importId": "EXI2026120500000002", "at": "2026-12-05T09:00:00+09:00", "by": "김서연",
                 "applicants": 24, "added": 2, "existing": 22, "skipped": 22, "untyped": 0, "attachments": 4, "interviews": 46, "scheduleAlerts": 0, "kept": 8 },
   "applicantCount": 24, "untypedCount": 1, "hiddenCount": 0,
-  "results": [{ "applicantId": "EX-2026-0023", "name": "류소민", "result": "NEW", "applicantType": "CAREER" },
-              { "applicantId": "EX-2026-0001", "name": "김도현", "result": "EXISTS", "applicantType": null }],
+  "results": [{ "applicantId": "EX-2026-0023", "name": "류소민", "result": "NEW", "applicantType": "CAREER" }],
   "lastFailure": null,
   "running": false }
 ```
@@ -1164,7 +1163,7 @@
   - `kept`: 면접일이 지나 면접 일정을 그대로 두는 지원자 수(지금 기준으로 센다).
 - `untypedCount`(2026-12-06 더함): 지금 목록에 보이는 지원자 가운데 유형이 없는 지원자 수(유형이 없으면 질문을 만들지 않는다. 화면이 알린다). `hiddenCount`(2026-12-06 더함): 아래 "30일 뒤 숨기기"로 목록에서 빠진 지원자 수. `applicantCount` · `items[].rows` 는 숨긴 지원자를 빼고 센다.
 - **30일 뒤 숨기기(2026-12-06. 목업과 같다)**: 유형이 있는 지원자 가운데 마지막 면접일 + 30일이 지난 지원자는 경력의 목록 · 면접 일정 · AI 리포트 · 면접위원 화면 어디에도 나오지 않는다(지원자 한 명 · 면접 하나를 주소로 열어도 404). 줄은 지우지 않고 읽을 때 뺀다. 날 수는 백엔드 설정 `app.experienced.hide-days`(기본 30). 유형이 없는 지원자는 숨기지 않는다(유형이 없음을 확인해야 해서). **마지막 면접일은 맞춰진 일정(`matchStatus` 가 `MATCHED`)만으로 센다(2026-12-07. 새 DB 구상 `experienced-db.md` 2절 4번)**: 겹친 일정(`DUPLICATE`) · 그 유형에 없는 면접 종류의 일정(`UNKNOWN_KIND`)은 세지 않는다. 그런 일정만 있는 지원자는 숨기지 않고, 마지막 면접일이 지났는지로 거는 잠금(`closed`, 첨부파일 · 질문의 `locked`)도 걸리지 않는다.
-- `results[]`: 그 불러오기에서 받은 지원자마다 한 줄. 새로 받은 지원자(`NEW`)가 먼저, 그다음 건너뛴 지원자(`EXISTS`), 각각 지원자 ID 순. `applicantType` 은 `NEW` 일 때 그때 정한 유형 코드(유형이 없으면 `null`), `EXISTS` 이면 `null`. 불러온 적이 없으면 빈 배열.
+- `results[]`: 그 불러오기에서 새로 받은 지원자(`NEW`)마다 한 줄, 지원자 ID 순. `applicantType` 은 그때 정한 유형 코드(유형이 없으면 `null`). 불러온 적이 없으면 빈 배열. **2026-12-07 부터 건너뛴 지원자(`EXISTS`)는 싣지 않는다**: 불러올 때마다 이미 있는 지원자 전부가 실려 응답이 지원자 수만큼 커졌다(화면은 새로 받은 지원자만 보인다). 건너뛴 수는 `lastSync.existing` · `skipped` 다. `result` 칸은 그대로 둔다(늘 `NEW`).
 - `lastFailure`: 가장 최근의 불러오기가 실패했으면 `{ importId, at, by, reason }`, 아니면 `null`. 실패한 불러오기는 아무것도 바꾸지 않는다(모두 되돌린다).
 - `running`: 지금 불러오는 중인가.
 
@@ -1195,7 +1194,13 @@
   - `text`: 뽑은 글(실패 · 추출 중이면 빈 글). `chars`: 빈칸을 뺀 글자 수. `round`: 화면에서 다시 추출한 횟수.
   - `issue`: 글자 적음 · 실패인가. `check`: 확인이 필요한가(`issue` 이고 `locked` 가 아니다).
 
-면접 일정 `GET /experienced/schedule` → `{ items, days[{ date, count }], total, dayCount, byType[{ interviewType, interviewTypeName, count }], kindMissing, unscheduled[], applicantCount, lastSync, interviewerCount }`.
+면접 일정 `GET /experienced/schedule` → `{ items, days[{ date, count }], total, dayCount, byType[{ interviewType, interviewTypeName, count }], kindMissing, unscheduled[], applicantCount, lastSync, interviewerCount, matched, page, size }`.
+
+- **기간 · 페이지(2026-12-07 더함)**: 일정이 많으면 "전체"가 일정 전부(수천 건, 수 MB)를 한 번에 보냈다.
+  - `from` · `to`(`YYYY-MM-DD`, 둘 다 선택): 그 날짜들 사이(두 날 포함)의 일정만. `date` 를 주면 `date` 가 먼저다(그날만). 날짜 꼴이 아니면 맞는 줄이 없다(`date` 와 같다).
+  - `page`(0부터) · `size`: 거른 일정(`q` · `date` · `from` · `to`)을 시각 순으로 줄 세운 뒤 그 쪽만 `items` 에 싣는다. `size` 는 1 ~ 200(없거나 0 이하면 20, 넘으면 200). **`page` · `size` 를 둘 다 주지 않으면 앞과 같이 거른 일정 모두를 싣는다**(그때 `page` 는 0, `size` 는 `matched`).
+  - `matched`: 거른 일정의 수(쪽으로 자르기 전). `total` 은 앞과 같이 거르기 전 전체 일정의 수다.
+  - `days` 는 앞과 같이 `q` 에만 맞춘 날마다의 수다(`date` · `from` · `to` 로 거르기 전).
 
 - `items[]`: `{ interviewId, applicant{ applicantId, name, applicantType, applyDeptCode, applyDeptName }, interviewType, interviewTypeName, kindMissing, matchStatus, date, startTime, endTime, scheduledAt, endedAt, room, interviewers[{ employeeNo, name, department, knoxId }], status }`
 - `interviewId` 는 **경력 면접 키(`EIV…`)** 다(2026-12-06. 앞에는 옛 면접의 숫자 id 였다). 면접 방(17장) · 내 메모(8장) · 질문 API 가 이 키를 쓴다. `status` 는 그 면접의 방에서 온다: 방이 없거나 시작 전이면 `SCHEDULED`, 진행 중이면 `IN_PROGRESS`, 끝났으면 `DONE`.
