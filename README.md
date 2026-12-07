@@ -79,7 +79,7 @@ app/
   api/             내부 REST(4장)와 오류 형식
   providers/       LLM·STT·Embedding 인터페이스, 레지스트리, 구현(fake, openai_compatible, openai_http, whisper_http)
   prompts/         작업별 프롬프트(버전 포함)
-  graphs/          LangGraph 그래프: briefing, refine, followup, evaluation, report
+  graphs/          LangGraph 그래프: briefing, refine, followup, evaluation, report, rule_test
   blind/           블라인드/금지 항목 규칙과 필터
   audio/           VAD, 청크 분할, AudioStore(memory | file)
   speaker/         화자 판정 체인
@@ -108,5 +108,5 @@ AGENTS.md          OpenCode가 읽는 규칙
 | [docs/concurrency.md](docs/concurrency.md) | 동시 20개 방: 설정, 부하 테스트 결과, 증설 기준, Redis |
 | [docs/blind-rules.md](docs/blind-rules.md) | 블라인드/금지 질문 규칙과 바꾸는 법 |
 | [docs/prompts.md](docs/prompts.md) | 프롬프트 목록과 규칙 |
-| [docs/open-questions.md](docs/open-questions.md) | 가정으로 구현한 것과 바꿀 위치, API 명세에 있지만 아직 만들지 않은 것(6장) |
+| [docs/open-questions.md](docs/open-questions.md) | 가정으로 구현한 것과 바꿀 위치, API 명세의 선택 항목을 반영한 기록(6장) |
 | [docs/contract/api-contract.md](docs/contract/api-contract.md) | API 명세(세 레포 공통 원본의 복사본) |

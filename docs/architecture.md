@@ -16,7 +16,7 @@
                                     (memory | redis)   └─ BackendOutbox ──REST──▶ 백엔드 (전사·꼬리질문·보정 전사 저장)
 ```
 
-- REST(브리핑·평가·보고서·블라인드 검사)는 상태가 없다. 입력을 받아 결과를 돌려준다.
+- REST(브리핑·평가·보고서·꼬리 질문 테스트·대상 조건 테스트·블라인드 검사)는 상태가 없다. 입력을 받아 결과를 돌려준다.
 - 상태가 있는 것은 실시간 방뿐이다. 여러 인스턴스가 같아야 하는 값(seq, 마이크 잠금, 방 주인)은 `RoomStateStore`에, 방의 대화 문맥과 음성은 방 주인 인스턴스의 메모리에 있다.
 - 객체는 `app/container.py`에서 한 번 조립한다.
 
@@ -26,7 +26,7 @@
 | --- | --- | --- |
 | `app/api/` | 내부 REST(API 명세 4장), 오류 형식, `X-Internal-Key` 검사 | `router`, `ApiError` |
 | `app/live/` | WebSocket(API 명세 3장), 방 파이프라인, 꼬리질문 시점, 사후 STT | `RoomManager`, `RoomSession`, `LocalHub`, `FollowUpScheduler` |
-| `app/graphs/` | LangGraph 그래프 5종과 구조화 출력 | `GraphRunner`, `call_structured` |
+| `app/graphs/` | LangGraph 그래프 6종(briefing, refine, followup, evaluation, report, rule_test)과 구조화 출력 | `GraphRunner`, `call_structured` |
 | `app/prompts/` | 작업별 프롬프트 | `build_*` |
 | `app/providers/` | 모델 인터페이스, 레지스트리, 구현 | `LLMProvider`, `STTProvider`, `ProviderSet` |
 | `app/blind/` | 금지 항목 규칙과 필터 | `BlindFilter` |
@@ -53,7 +53,7 @@ blind_filter ─▶ summarize ─▶ jd_questions ─▶ resume_questions ─▶
 
 ## 4. 면접 중: 방 파이프라인
 
-`app/live/session.py`의 `RoomSession`이 방 하나를 맡는다. 방 정보(context)의 `persona`는 아직 쓰지 않는다([open-questions.md](open-questions.md) 6장).
+`app/live/session.py`의 `RoomSession`이 방 하나를 맡는다. 방 정보(context)의 `persona`는 면접 중 꼬리질문의 묻는 방식에 쓴다(2026-12-06. `app/live/followups.py`, [open-questions.md](open-questions.md) 6장).
 
 ```
 feed(PCM) ─▶ AudioStore.append            (방 전체 음성을 모은다: 사후 STT용)
@@ -78,7 +78,7 @@ feed(PCM) ─▶ AudioStore.append            (방 전체 음성을 모은다: �
 | --- | --- |
 | `role` | 그 뒤에 만들어지는 청크의 화자를 지정(MANUAL). `AUTO`면 자동 판정 |
 | `utterance.fix` | 발화의 화자를 고치고 `transcript.updated` 방송, 백엔드에 같은 seq로 다시 저장 |
-| `question.asked` | 한 질문으로 표시, 백엔드에 `QUESTION_ASKED` 이벤트. 모르는 질문 id면 context를 다시 읽는다 |
+| `question.asked` | 마이크 단말이 보낸 것만 받는다(듣기만 하는 단말의 것은 버린다). 한 질문으로 표시, 백엔드에 `QUESTION_ASKED` 이벤트. 모르는 질문 id면 context를 다시 읽는다 |
 | `question.added` | context를 다시 읽어 면접 중에 더한 질문을 비교 대상에 넣는다 |
 | `followup.request` | 꼬리질문을 바로 만든다 |
 | `ping` | 그 단말에만 `pong` |
