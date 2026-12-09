@@ -868,6 +868,7 @@
 | GET | `/new-grad/applicants?q=&applicantType=&applyDivision=&questionState=&page=&size=` | 지원자 목록과 질문 생성 결과 |
 | GET | `/new-grad/applicants/{applicantNo}` | 지원자 한 명: 사전 리포트와 면접 종류마다 질문 |
 | POST | `/new-grad/applicants/{applicantNo}/questions/regenerate` | 그 지원자의 질문 다시 만들기(사전 리포트가 없거나 "다시 만들 것"이면 사전 리포트도). body `{ interviewType? }` |
+| POST | `/new-grad/applicants/{applicantNo}/pre-interview-report/regenerate` | 그 지원자의 사전 리포트만 다시 만들기(질문은 그대로. 2026-12-09 더함). body 없음 |
 | POST | `/new-grad/questions/regenerate-check` | 확인이 필요한 지원자 모두 다시 만들기. body `{ startAt? }`(없으면 지금, 있으면 그 시각으로 예약) |
 | GET | `/new-grad/questions/regenerate-plan` | 예약해 둔 "모두 다시 만들기" |
 | DELETE | `/new-grad/questions/regenerate-plan` | 그 예약 취소(204) |
@@ -944,9 +945,11 @@
 ```
 
 - `brief.history` 는 올린 줄에서 그대로 만든다(학력, 경력, 대내외활동, 수상, 어학 · 자격). `points` · `checks` 는 AI 가 만든 요약(4.1 의 `keyPoints` · `checkPoints`)이고 아직 만들지 않았으면 빈 배열이다. `headline` 은 AI 요약의 것이고, 없으면 올린 줄로 만든다. 기본사항이 없으면 `brief` 가 null 이다.
-- `briefInfo.regeneratedAt` · `regeneratedBy`: 화면에서 다시 만든 적이 있으면 그 때와 사람. `changedAttachments` · `stale` 은 경력에서 쓰는 값이라 신입은 항상 `[]` · `false`.
+- `briefInfo.regeneratedAt` · `regeneratedBy`: 화면에서 다시 만든 적이 있으면 그 때와 사람(질문을 다시 만든 것과 사전 리포트만 다시 만든 것 가운데 늦은 쪽. 2026-12-09). `changedAttachments` · `stale` 은 경력에서 쓰는 값이라 신입은 항상 `[]` · `false`.
 - `briefInfo` 의 사전 리포트 상태(2026-12-05): 사전 리포트는 지원자마다 하나이고 질문보다 먼저 만든다. `status`: `NONE`(만들기 전) · `RUNNING` · `RETRY` · `SUCCEEDED` · `FAILED`(가장 최근에 만들려던 것). `generatedAt` 은 지금 쓰는 리포트를 만든 때(없으면 null), `attempts` · `maxAttempts` · `nextRetryAt` · `showingPrevious` · `needsRegeneration` · `regenerationCause` 는 질문의 것과 같은 뜻이다. `reason` 은 실패 · 다시 시도의 까닭. 사전 리포트가 끝내 실패하면 질문은 사전 리포트 없이 만든다.
 - `interviews[]` 의 `questions[]` 는 지금 쓰는 질문이다(다시 만드는 중 · 실패여도 앞의 것이 보인다). 질문의 `id` 는 글자다(`NGI` + 날짜 8자리 + 번호 8자리. 2026-12-05. 앞에는 숫자였다). `typeName` 은 만든 때의 질문 유형 이름, `priority` 는 그 유형의 우선순위(유형을 찾지 못하면 순서), `basis` 는 참고한 지원자 정보(아직 늘 `[]`).
+- `briefInfo.locked` · `lockedDate`(2026-12-09 더함): 사전 리포트만 다시 만들 수 없는가와 그 까닭이 된 면접일. 면접 종류 가운데 하나라도 질문이 잠겼으면(`interviews[].locked`) `true` 이고, `lockedDate` 는 잠긴 면접 종류 가운데 가장 이른 면접일(없으면 null)이다. 마감한 시즌도 `true` 다.
+- `interviews[].briefChanged`(2026-12-09 더함): 그 면접 종류의 지금 질문이 사전 리포트를 따로 다시 만들기 **전에** 만든 것인가. 지금 쓰는 사전 리포트가 화면에서 따로 다시 만든 것이고 질문이 그 리포트로 만든 것이 아니면 `true`. 질문을 다시 만들면(고른 질문만 다시 만들기 포함) 그 묶음은 지금 리포트로 만든 것이 되어 `false` 다.
 - `interviews[].round`: 사람이 "다시 만들기"로 만든 횟수(저녁 자동 생성이 다시 만든 것은 세지 않는다). `regeneratedBy`: 마지막으로 다시 만들기를 누른 사람의 이름.
 - `interviews[].judgments`: 질문 유형별 판단 결과의 자리다. **아직 늘 `[]`**(Agent 가 판단 결과를 돌려주지 않는다). `lastAttemptedAt`: 마지막으로 시도한 때.
 - `interviews[].target` · `maxFollowUps`: 만들기를 접수할 때의 에이전트 설정(만든 적이 없으면 지금 설정). `round`: 화면에서 다시 만든 횟수.
@@ -1027,6 +1030,9 @@
     - **요청 안에서 Agent 를 부르고**(12.3 과 같다) 끝난 모습을 돌려준다(`RUNNING` 이 아니다). 고른 질문을 바꾼 새 묶음이 지금 쓰는 묶음이 되고 `round` 가 1 오른다. 그 질문의 `regenerated` 가 `true` 다(12.1 과 같은 뜻. 관리자 화면의 `questions[]` 에도 더했다).
     - `interviewType` 이 없으면 400 `VALIDATION`. 지금 정상으로 만들어진 질문(`OK` · `SHORT` · `FALLBACK`)이 없거나 고른 id 가 그 질문이 아니면 409 `QUESTION_CHANGED`(화면은 지원자를 새로 읽는다). 예상 꼬리 질문만 고르는 것은 받지 않는다(같은 409). 잠김 · 만드는 중 · 없는 면접 종류는 앞과 같은 409.
     - 질문의 순서와 수는 그대로다. 새 질문은 Agent 가 새로 만든 묶음에서 같은 질문 유형의 것을 먼저 가져온다. 가져올 것이 없으면 502 `REGEN_FAILED`(앞의 질문이 그대로 쓰인다. 다시 시도하지 않는다).
+- **사전 리포트만 다시 만들기(2026-12-09 더함)**: `POST …/applicants/{applicantNo}/pre-interview-report/regenerate`(body 없음). 그 지원자의 사전 리포트만 새로 만들고 질문은 그대로 둔다. 응답은 접수한 뒤의 지원자 팝업(`briefInfo.status` 가 `RUNNING`)이고, 끝나면 그 리포트가 지금 쓰는 것이 된다(질문을 저절로 다시 만들지 않는다. 그 전에 만든 질문은 `briefChanged`).
+  - 질문이 잠긴 면접 종류가 하나라도 있으면 409 `BRIEF_LOCKED`(면접위원이 이미 보고 있는 사전 리포트를 바꾸지 않는다), 이미 만드는 중이거나 다시 시도를 기다리면 409 `BRIEF_RUNNING`, 마감한 시즌이면 409 `SEASON_CLOSED`.
+  - 관리자 화면의 지원자 팝업은 면접 종류 하나를 골라 질문을 만들 때("질문 만들기" · "질문 다시 만들기" · 고른 질문 다시 만들기) 사전 리포트를 함께 만들지 않는다(사전 리포트가 없거나 "다시 만들 것"일 때만 함께. 앞 줄의 규칙 그대로). 사전 리포트는 이 경로로 따로 다시 만든다.
 - **지원자 정보를 다시 올렸을 때**(2026-12-05): 그 정보의 줄이 달라진 지원자의 사전 리포트 · 질문은 `needsRegeneration` 이 되고(질문은 그대로 보인다) 저녁 자동 생성이 다시 만든다. 기본사항에서 빠진 지원자의 사전 리포트 · 질문은 지워지고, 그 지원자가 다시 들어와도 되살아나지 않는다(`NONE`).
 - **저녁 자동 생성**: 마감하지 않은 모든 채용 시즌에서 아직 만들지 않은 것(`NONE`)과 다시 만들 것(`needsRegeneration`)을 면접일이 가까운 것부터 만든다. 실패한 것(`FAILED`)은 다시 만들지 않는다(화면의 "다시 만들기"로 만든다).
 - 지금 질문을 만들 수 있는 면접 종류는 코드가 `JOB` · `PERSONALITY` 인 것뿐이다(기존 면접의 `interviewType`). 신입에 새로 더한 면접 종류(코드 `KIND_` + 번호)는 `FAILED`("맞는 면접 종류가 없습니다…")로 보이고 다시 만들 수 없다.
@@ -1062,6 +1068,8 @@
 | 409 | `QUESTION_EXPORT_EMPTY` | 받을 수 있는(정상으로 만들어진) 질문이 없다 |
 | 409 | `QUESTION_CHANGED` | 고른 질문만 다시 만들려는데 고른 id 가 지금 질문이 아니다(2026-12-06 더함) |
 | 502 | `REGEN_FAILED` | 고른 질문만 다시 만들기에서 Agent 가 질문을 만들지 못했다(2026-12-06 더함) |
+| 409 | `BRIEF_LOCKED` | 질문이 잠긴 면접 종류가 있어 사전 리포트를 다시 만들 수 없다(2026-12-09 더함) |
+| 409 | `BRIEF_RUNNING` | 이미 사전 리포트를 만드는 중이거나 다시 시도를 기다리는 중이다(2026-12-09 더함) |
 
 ### 10.4 채용 시즌 (2026-12-05. 새 DB 구상 `new-grad-db.md` 와 목업의 채용 시즌 화면)
 
@@ -1132,7 +1140,8 @@
 | POST | `/experienced/applicant-sync` | 지금 불러온다(새 지원자만 받는다). 응답은 위와 같은 모양. 불러오는 중이면 409 `IMPORT_RUNNING` |
 | GET | `/experienced/applicants?q=&applicantType=&questionState=&needsCheck=&page=&size=` | 지원자 목록, 질문 생성 결과, 첨부파일 요약 |
 | GET | `/experienced/applicants/{applicantId}` | 지원자 한 명: 사전 리포트, 면접 종류마다 질문, 첨부파일마다 추출 결과 |
-| POST | `/experienced/applicants/{applicantId}/questions/regenerate` | 그 지원자의 질문과 사전 리포트 다시 만들기. body `{ interviewType? }` |
+| POST | `/experienced/applicants/{applicantId}/questions/regenerate` | 그 지원자의 질문 다시 만들기(지금 쓰는 사전 리포트가 없으면 사전 리포트도). body `{ interviewType? }` |
+| POST | `/experienced/applicants/{applicantId}/pre-interview-report/regenerate` | 그 지원자의 사전 리포트만 다시 만들기(질문은 그대로. 2026-12-09 더함). body 없음 |
 | POST | `/experienced/questions/regenerate-check` | 확인이 필요한 지원자 모두 다시 만들기 |
 | POST | `/experienced/applicants/{applicantId}/attachments/re-extract` | 첨부파일 다시 추출. body `{ seq? }` |
 | POST | `/experienced/attachments/re-extract-check` | 확인이 필요한 첨부파일 모두 다시 추출 |
@@ -1183,6 +1192,7 @@
 지원자 한 명 `GET /experienced/applicants/{applicantId}` → `{ applicant, brief, briefInfo, interviews[], questionState, attachments[], attachmentState }`.
 
 - `brief` · `briefInfo` · `interviews[]` 는 10.2 와 같은 모양이다. `brief.history` 의 label 은 학력 · 근무경력 · 연구경력 · 활동 · 첨부파일이다.
+  - `briefInfo.locked` · `lockedDate` · `interviews[].briefChanged`(2026-12-09 더함)는 10.2 와 같은 뜻이다. 경력은 면접일이 지난 지원자(`applicant.closed`)도 `locked` 다.
   - `briefInfo`(2026-12-05 바뀜. 새 DB 구상 `experienced-db.md` 3.13 · 3.14절): 사전 리포트의 상태(`status` · `generatedAt` · `attempts` · `maxAttempts` · `nextRetryAt` · `showingPrevious` · `reason`)를 10.2 와 같은 뜻으로 준다. `needsRegeneration` 은 늘 `false`, `regenerationCause` 는 늘 `null` 이다. `missingAttachments`(더함): 지금 쓰는 사전 리포트가 쓰지 못한 첨부파일의 파일 이름. `changedAttachments`: 지금 쓰는 사전 리포트를 만든 뒤에 추출 결과가 바뀐 첨부파일의 파일 이름, `stale` 은 그것이 하나라도 있는가.
   - `interviews[].questions[]` 의 `id` 는 글자다(`EQI` + 날짜 8자리 + 번호 8자리. 2026-12-05. 앞에는 그 면접의 질문 번호(숫자)였다). `judgments` 는 늘 `[]`, `lastAttemptedAt` 은 마지막으로 시도한 때다.
   - `interviews[].round` 는 사람이 "다시 만들기"로 만든 횟수다(다시 추출로 다시 만든 것은 세지 않는다). `regeneratedBy` 는 누른 사람의 이름(사번을 저장하고 이름은 사내 사람 정보(`USERS`)에서 찾는다).
@@ -1252,6 +1262,7 @@
     - **요청 안에서 Agent 를 부르고**(12.3 과 같다) 끝난 모습을 돌려준다(`RUNNING` 이 아니다). 고른 질문을 바꾼 새 묶음이 지금 쓰는 묶음이 되고 `round` 가 1 오른다. 그 질문의 `regenerated` 가 `true` 다(10.3 과 같다).
     - `interviewType` 이 없으면 400 `VALIDATION`. 지금 정상으로 만들어진 질문(`OK` · `SHORT` · `FALLBACK`)이 없거나 고른 id 가 그 질문이 아니면 409 `QUESTION_CHANGED`(화면은 지원자를 새로 읽는다). 예상 꼬리 질문만 고르는 것은 받지 않는다(같은 409). 잠김 · 만드는 중 · 없는 면접 종류는 앞과 같은 409.
     - 질문의 순서와 수는 그대로다. 새 질문은 Agent 가 새로 만든 묶음에서 같은 질문 유형의 것을 먼저 가져온다. 가져올 것이 없으면 502 `REGEN_FAILED`(앞의 질문이 그대로 쓰인다. 다시 시도하지 않는다).
+- **사전 리포트만 다시 만들기(2026-12-09 더함)**: 10.3 의 같은 이름의 규칙과 같다(`POST /experienced/applicants/{applicantId}/pre-interview-report/regenerate`). 질문이 잠긴 면접 종류가 있거나 면접일이 지난 지원자면 409 `BRIEF_LOCKED`, 만드는 중이면 409 `BRIEF_RUNNING`. 다시 추출이 끝난 뒤의 자동 다시 만들기(사전 리포트와 질문을 함께)는 그대로다.
 - **질문 잠금**: 그 면접 종류의 면접일이 오늘이거나 지났거나, 면접을 시작했거나, 지원자의 마지막 면접일이 지났으면 다시 만들 수 없다. 면접일이 오늘이고 면접을 시작하지 않았는데 질문이 하나도 없으면 잠기지 않는다(신입과 같다. 가져올 때도 만든다).
 - 지금 질문을 만들 수 있는 면접 종류는 코드가 `JOB` · `PERSONALITY` 인 것뿐이다. 그 밖의 코드는 `FAILED`("맞는 면접 종류가 없습니다")로 보이고, 그 코드의 일정은 면접을 만들지 않는다.
 - **첨부파일**(2026-12-05. 새 DB 구상 `experienced-db.md` 2절 5번): 불러올 때 새로 받은 지원자의 목록만 받기 전(`WAITING`)으로 넣는다. 원본 파일은 불러오기가 끝난 뒤 하나씩 받아 파일 저장소에 두고(DB 에 넣지 않는다) 글자를 뽑는다. 받지 못하면 `DOWNLOAD_FAILED`. 이미 있는 지원자의 파일은 다시 받지 않는다.
@@ -1271,6 +1282,8 @@
 | 409 | `QUESTION_NOTHING` | 다시 만들 질문이 없다 |
 | 409 | `QUESTION_CHANGED` | 고른 질문만 다시 만들려는데 고른 id 가 지금 질문이 아니다(2026-12-06 더함) |
 | 502 | `REGEN_FAILED` | 고른 질문만 다시 만들기에서 Agent 가 질문을 만들지 못했다(2026-12-06 더함) |
+| 409 | `BRIEF_LOCKED` | 질문이 잠긴 면접 종류가 있거나 면접일이 지난 지원자라 사전 리포트를 다시 만들 수 없다(2026-12-09 더함) |
+| 409 | `BRIEF_RUNNING` | 이미 사전 리포트를 만드는 중이거나 다시 시도를 기다리는 중이다(2026-12-09 더함) |
 | 409 | `APPLICANT_CLOSED` | 면접일이 지난 지원자의 첨부파일은 다시 추출할 수 없다 |
 | 409 | `EXTRACT_RUNNING` | 이미 추출하는 중이다 |
 | 409 | `EXTRACT_NOTHING` | 다시 추출할 첨부파일이 없다 |
