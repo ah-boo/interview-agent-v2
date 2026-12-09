@@ -19,6 +19,8 @@ from app.schemas.internal import (
     EvaluationResponse,
     FinalizeRequest,
     FinalizeResponse,
+    FollowUpRedoRequest,
+    FollowUpRedoResponse,
     FollowUpTestRequest,
     FollowUpTestResponse,
     HealthModel,
@@ -69,6 +71,12 @@ def _worst(*states: str) -> str:
 @router.post("/briefings", response_model=BriefingResponse)
 async def briefings(body: BriefingRequest, c: Container = Depends(get_container)) -> BriefingResponse:
     return await c.graphs.briefing(body)
+
+
+@router.post("/briefings/follow-ups", response_model=FollowUpRedoResponse)
+async def briefings_follow_ups(body: FollowUpRedoRequest, c: Container = Depends(get_container)) -> FollowUpRedoResponse:
+    """관리자 지원자 팝업에서 고른 예상 꼬리질문만 다시 만든다(API 명세 4.1.1. 2026-12-09)."""
+    return await c.graphs.follow_ups_again(body)
 
 
 @router.post("/evaluations", response_model=EvaluationResponse)

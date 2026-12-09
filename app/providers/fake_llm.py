@@ -18,6 +18,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 
 from app.providers.base import LLMProvider, RoleConfig
 from app.providers.fake_responses import RESPONDERS
+from app.providers import fake_responses_more  # noqa: F401 - 나눈 응답 규칙을 등록한다
 
 _TASK_RE = re.compile(r"<task>\s*([\w.]+)\s*</task>")
 _BLOCK_RE = re.compile(r"<([A-Za-z_][\w.-]*)>\n(.*?)\n</\1>", re.DOTALL)

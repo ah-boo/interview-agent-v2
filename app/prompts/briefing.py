@@ -19,6 +19,8 @@ MORE_TASK = "briefing.more_questions"
 MORE_VERSION = "v4"
 FOLLOW_UPS_TASK = "briefing.follow_ups"
 FOLLOW_UPS_VERSION = "v1"
+FOLLOW_UPS_AGAIN_TASK = "briefing.follow_ups_again"  # 2026-12-09: 고른 예상 꼬리질문만 다시 만든다
+FOLLOW_UPS_AGAIN_VERSION = "v1"
 
 _SUMMARY = f"""
 너는 면접관을 돕는 채용 보조자다. 지원자 자료와 직무 기술서(JD)를 읽고, 면접관이 면접 직전에 1분 안에 읽을 요약을 쓴다.
@@ -85,6 +87,16 @@ _PERSONA_RULE = """
 """
 _FOLLOW_UPS = f"""
 너는 면접 질문을 준비하는 채용 보조자다. <questions>의 질문마다, 지원자가 답한 뒤에 이어서 물을 예상 꼬리질문을 <count>에 적힌 수만큼 미리 만든다.
+- 꼬리질문은 그 질문의 답에서 더 확인할 것을 묻는다: 본인이 직접 한 일, 판단의 근거, 구체적인 수치와 결과, 어려웠던 점과 해결.
+- 같은 질문의 꼬리질문끼리 서로 다른 것을 묻는다. 원래 질문을 되풀이하지 않는다. 한 꼬리질문은 한 가지만 묻는다.
+- 지원자의 답을 아직 모르므로 특정한 답을 전제로 묻지 않는다. 지원자 자료(<profile>)에 없는 내용을 전제로 묻지 않는다.
+- {FAIRNESS}
+{JSON_ONLY}
+형식: {{"items": [{{"order": 1, "followUps": [""]}}]}}  (order는 <questions>의 order 그대로)
+"""
+_FOLLOW_UPS_AGAIN = f"""
+너는 면접 질문을 준비하는 채용 보조자다. <questions>의 질문마다, 지원자가 답한 뒤에 이어서 물을 예상 꼬리질문을 그 질문의 count 수만큼 새로 만든다.
+- 그 질문의 keep에 있는 꼬리질문은 그대로 쓴다. 그것과 같은 것을 묻지 않는다. 앞에 만들었던 것을 바꾸는 것이므로 새로운 각도로 묻는다.
 - 꼬리질문은 그 질문의 답에서 더 확인할 것을 묻는다: 본인이 직접 한 일, 판단의 근거, 구체적인 수치와 결과, 어려웠던 점과 해결.
 - 같은 질문의 꼬리질문끼리 서로 다른 것을 묻는다. 원래 질문을 되풀이하지 않는다. 한 꼬리질문은 한 가지만 묻는다.
 - 지원자의 답을 아직 모르므로 특정한 답을 전제로 묻지 않는다. 지원자 자료(<profile>)에 없는 내용을 전제로 묻지 않는다.
@@ -196,4 +208,15 @@ def build_follow_ups(*, track: str, interview_type: str, job_title: str, profile
         FOLLOW_UPS_TASK, FOLLOW_UPS_VERSION, _FOLLOW_UPS + rule,
         tag("track", track), tag("interview_type", interview_type), tag("job_title", job_title),
         tag("profile", profile), tag("questions", questions), tag("count", str(count)), *persona_tags,
+    )
+
+
+def build_follow_ups_again(*, track: str, interview_type: str, job_title: str, profile: dict[str, Any],
+                           questions: list[dict[str, Any]], persona: dict[str, Any] | None = None) -> list[BaseMessage]:
+    """고른 예상 꼬리질문만 다시 만든다. questions 는 [{order, text, intent, keep, count}]. 페르소나가 왔으면 꼬리질문의 방식에 반영한다."""
+    rule, persona_tags = _persona_parts(persona, _FOLLOW_UPS_PERSONA_RULE)
+    return build_messages(
+        FOLLOW_UPS_AGAIN_TASK, FOLLOW_UPS_AGAIN_VERSION, _FOLLOW_UPS_AGAIN + rule,
+        tag("track", track), tag("interview_type", interview_type), tag("job_title", job_title),
+        tag("profile", profile), tag("questions", questions), *persona_tags,
     )

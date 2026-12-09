@@ -136,6 +136,36 @@ class BriefingResponse(CamelModel):
     model: str
 
 
+# ---------- 4.1.1 briefings/follow-ups (2026-12-09) ----------
+class FollowUpRedoQuestion(CamelModel):
+    """예상 꼬리질문을 다시 만들 질문 하나: 질문 글, 그대로 둘 꼬리질문(겹치지 않게), 새로 만들 수."""
+
+    text: str = Field(min_length=1, max_length=2000)
+    intent: str = Field(default="", max_length=2000)
+    keep: list[str] = Field(default_factory=list, max_length=10)
+    count: int = Field(default=1, ge=1, le=10)
+
+
+class FollowUpRedoRequest(CamelModel):
+    """고른 예상 꼬리질문만 다시 만든다(API 명세 4.1.1). 질문 · 요약은 만들지 않는다."""
+
+    track: Track
+    interview_type: InterviewType
+    job_title: str = ""
+    candidate: CandidateInput = Field(default_factory=CandidateInput)
+    persona: PersonaSetting | None = None
+    questions: list[FollowUpRedoQuestion] = Field(min_length=1, max_length=50)
+
+
+class FollowUpRedoItem(CamelModel):
+    follow_ups: list[str] = Field(default_factory=list)  # 요청의 count 까지. 만들지 못하면 그보다 적거나 빈 배열
+
+
+class FollowUpRedoResponse(CamelModel):
+    questions: list[FollowUpRedoItem]  # 요청의 questions 와 같은 순서 · 같은 수
+    model: str
+
+
 # ---------- 4.2 evaluations ----------
 class Criterion(CamelModel):
     code: str

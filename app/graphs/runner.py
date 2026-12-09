@@ -7,6 +7,7 @@ from typing import Any
 from app.blind.filter import BlindFilter
 from app.graphs.briefing import build_briefing_graph
 from app.graphs.evaluation import build_evaluation_graph
+from app.graphs.follow_ups_again import build_follow_ups_again_graph
 from app.graphs.followup import FollowUpCandidate, build_followup_graph, build_followup_test_graph
 from app.graphs.refine import build_refine_graph
 from app.graphs.report import build_report_graph
@@ -17,6 +18,8 @@ from app.schemas.internal import (
     BriefingResponse,
     EvaluationRequest,
     EvaluationResponse,
+    FollowUpRedoRequest,
+    FollowUpRedoResponse,
     FollowUpTestRequest,
     FollowUpTestResponse,
     ReportRequest,
@@ -31,6 +34,8 @@ class GraphRunner:
         self.providers = providers
         # 면접 전후(품질 우선)는 llm.quality, 면접 중(속도 우선)은 llm.fast
         self._briefing = build_briefing_graph(providers.llm_quality, blind)
+        # 고른 예상 꼬리질문만 다시 만들기: 사전 리포트의 예상 꼬리질문과 같은 모델(2026-12-09)
+        self._follow_ups_again = build_follow_ups_again_graph(providers.llm_quality, blind)
         self._evaluation = build_evaluation_graph(providers.llm_quality, blind)
         self._report = build_report_graph(providers.llm_quality, blind)
         self._refine = build_refine_graph(providers.llm_fast)
@@ -42,6 +47,10 @@ class GraphRunner:
 
     async def briefing(self, request: BriefingRequest) -> BriefingResponse:
         return (await self._briefing.ainvoke({"request": request}))["response"]
+
+    async def follow_ups_again(self, request: FollowUpRedoRequest) -> FollowUpRedoResponse:
+        """고른 예상 꼬리질문만 다시 만든다(질문 · 요약은 만들지 않는다). 아무것도 남기지 않는다."""
+        return (await self._follow_ups_again.ainvoke({"request": request}))["response"]
 
     async def evaluation(self, request: EvaluationRequest) -> EvaluationResponse:
         return (await self._evaluation.ainvoke({"request": request}))["response"]
