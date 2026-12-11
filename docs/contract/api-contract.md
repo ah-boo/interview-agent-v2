@@ -959,7 +959,7 @@
                     "target": 5, "maxFollowUps": 2, "locked": false, "interviewDate": "2026-11-30", "round": 0, "regeneratedBy": "",
                     "generatedAt": "2026-11-28T09:11:06+09:00", "reason": "", "status": "OK", "defaultPersona": null,
                     "attempts": 1, "maxAttempts": 3, "nextRetryAt": null, "lastAttemptedAt": "2026-11-28T09:10:58+09:00",
-                    "showingPrevious": false, "needsRegeneration": false, "regenerationCause": null, "judgments": [],
+                    "showingPrevious": false, "needsRegeneration": false, "regenerationCause": null,
                     "missingAttachments": [], "changedAttachments": [], "check": false,
                     "questions": [ { "id": "NGI2026112800000914", "order": 1, "text": "…", "followUps": ["…", "…"], "typeName": "직무", "priority": 1, "basis": [], "fallback": false } ] } ],
   "questionState": "OK" }
@@ -972,7 +972,7 @@
 - `briefInfo.locked` · `lockedDate`(2026-12-09 더함): 사전 리포트만 다시 만들 수 없는가와 그 까닭이 된 면접일. 면접 종류 가운데 하나라도 질문이 잠겼으면(`interviews[].locked`) `true` 이고, `lockedDate` 는 잠긴 면접 종류 가운데 가장 이른 면접일(없으면 null)이다. 마감한 시즌도 `true` 다.
 - `interviews[].briefChanged`(2026-12-09 더함): 그 면접 종류의 지금 질문이 사전 리포트를 따로 다시 만들기 **전에** 만든 것인가. 지금 쓰는 사전 리포트가 화면에서 따로 다시 만든 것이고 질문이 그 리포트로 만든 것이 아니면 `true`. 질문을 통째로 다시 만들면 그 묶음은 지금 리포트로 만든 것이 되어 `false` 다. 고른 질문(또는 예상 꼬리 질문)만 다시 만들면 고르지 않은 것은 앞의 묶음에서 그대로 옮겨 오므로 앞의 묶음을 따른다(그 앞이 `true` 면 계속 `true`. 2026-12-10 바뀜). 질문을 모두 골라 다시 만든 것은 통째와 같다.
 - `interviews[].round`: 사람이 "다시 만들기"로 만든 횟수(저녁 자동 생성이 다시 만든 것은 세지 않는다). `regeneratedBy`: 마지막으로 다시 만들기를 누른 사람의 이름.
-- `interviews[].judgments`: 질문 유형별 판단 결과의 자리다. **아직 늘 `[]`**(Agent 가 판단 결과를 돌려주지 않는다). `lastAttemptedAt`: 마지막으로 시도한 때.
+- `interviews[].lastAttemptedAt`: 마지막으로 시도한 때. (질문 유형별 판단 결과 `judgments` 는 2026-12-11 없앴다. 늘 `[]` 였고 화면이 읽지 않았으며, 저장할 DB 표도 지웠다.)
 - `interviews[].target` · `maxFollowUps`: 만들기를 접수할 때의 에이전트 설정(만든 적이 없으면 지금 설정). `round`: 화면에서 다시 만든 횟수.
 - `questions[]`: 기존 질문(2.6)에서 브리핑이 만든 것. `typeName` = 질문의 `category`, `priority` = 순서(`order` 와 같다), `followUps` = 예상 꼬리 질문의 글, `basis` 는 항상 `[]`(기존 질문에 "참고한 지원자 정보" 값이 없다). `defaultPersona` 는 항상 null 이다.
 - 면접 종류의 `kindOff` 는 쓰다가 끈 것일 때만 `true` 로 온다(아니면 필드가 없다).
@@ -1216,7 +1216,7 @@
 - `brief` · `briefInfo` · `interviews[]` 는 10.2 와 같은 모양이다. `brief.history` 의 label 은 학력 · 근무경력 · 연구경력 · 활동 · 첨부파일이다.
   - `briefInfo.locked` · `lockedDate` · `interviews[].briefChanged`(2026-12-09 더함)는 10.2 와 같은 뜻이다. 경력은 면접일이 지난 지원자(`applicant.closed`)도 `locked` 다.
   - `briefInfo`(2026-12-05 바뀜. 새 DB 구상 `experienced-db.md` 3.13 · 3.14절): 사전 리포트의 상태(`status` · `generatedAt` · `attempts` · `maxAttempts` · `nextRetryAt` · `showingPrevious` · `reason`)를 10.2 와 같은 뜻으로 준다. `needsRegeneration` 은 늘 `false`, `regenerationCause` 는 늘 `null` 이다. `missingAttachments`(더함): 지금 쓰는 사전 리포트가 쓰지 못한 첨부파일의 파일 이름. `changedAttachments`: 지금 쓰는 사전 리포트를 만든 뒤에 추출 결과가 바뀐 첨부파일의 파일 이름, `stale` 은 그것이 하나라도 있는가.
-  - `interviews[].questions[]` 의 `id` 는 글자다(`EQI` + 날짜 8자리 + 번호 8자리. 2026-12-05. 앞에는 그 면접의 질문 번호(숫자)였다). `judgments` 는 늘 `[]`, `lastAttemptedAt` 은 마지막으로 시도한 때다.
+  - `interviews[].questions[]` 의 `id` 는 글자다(`EQI` + 날짜 8자리 + 번호 8자리. 2026-12-05. 앞에는 그 면접의 질문 번호(숫자)였다). `lastAttemptedAt` 은 마지막으로 시도한 때다.
   - `interviews[].round` 는 사람이 "다시 만들기"로 만든 횟수다(다시 추출로 다시 만든 것은 세지 않는다). `regeneratedBy` 는 누른 사람의 이름(사번을 저장하고 이름은 사내 사람 정보(`USERS`)에서 찾는다).
 - `attachments[]`: `{ attachmentId, seq, docType, fileName, fileSize, kind, method, status, extractionStatus, reason, text, chars, check, round, reextractedBy, extractedAt, locked, issue }`
   - `attachmentId`(2026-12-05 더함): 첨부파일 ID(`EXA` + 날짜 8자리 + 번호 8자리).
