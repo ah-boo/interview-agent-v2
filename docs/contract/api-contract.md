@@ -1260,7 +1260,7 @@
 - `mails[]`: 면접위원 한 줄 + 작업 상태(`report` 와 같은 모양).
   - `status`: `PENDING`(다시 받아 적은 전사로 리포트가 만들어지기를 기다리거나, 보낼 차례를 기다린다) · `RUNNING`(보내는 중) · `RETRY`(실패해 `nextRetryAt` 에 다시 보낸다) · `SUCCEEDED`(`doneAt` 에 보냈다) · `FAILED`(`maxAttempts` 번 모두 실패했거나 받는 사람의 녹스 아이디가 없다. `error` 에 까닭) · `SKIPPED`.
   - `skipReason`: `MAIL_OFF`(메일 설정이 꺼져 있다) · `NO_REPORT`(리포트를 만들지 않는 면접이다).
-  - 2026-12-05 부터 경력의 메일 발송 표(`experienced-db.md` 3.26절. 면접 × 면접위원마다 한 줄)에서 읽는다. 줄이 없는 면접위원은 `PENDING`(또는 위의 `SKIPPED`)이다.
+  - 2026-12-05 부터 경력의 메일 발송 표(`experienced-db.md` 3.25절. 면접 × 면접위원마다 한 줄)에서 읽는다. 줄이 없는 면접위원은 `PENDING`(또는 위의 `SKIPPED`)이다.
 
 ### 11.3 규칙과 오류
 
@@ -1360,7 +1360,7 @@
     - 그대로 둔 질문에 한 내 물었음 표시는 남고, 새로 만든 질문의 표시는 지운다. `regen.round` 는 1 오른다.
 - 처음 질문으로 요청: `{ interviewType }`(보내지 않으면 그 조의 면접 종류). 다시 만든 묶음은 지우지 않고 지난 묶음으로 남긴다(2026-12-07. 새 DB 구상 `new-grad-generation-db.md` 2절 6번. 경력도 같다. 화면에는 나오지 않는다): `regen` 이 `null` 이 되고 기본 질문이 보인다. 다음에 다시 만들면 `regen.round` 는 앞의 횟수에 이어서 센다.
 - 내가 다시 만든 질문은 시즌 · 지원자 · 면접 종류 · 나(사번)마다 하나다(`new_grad_question_set` 의 면접위원 묶음). 조를 옮겨도 따라간다.
-- **물었음 표시(2026-12-05 더함. 새 DB 구상 `new-grad-generation-db.md` 3.5절의 `new_grad_question_asked_mark`)**: 면접위원마다 따로다(같은 조의 다른 면접위원 · 관리자에게 보이지 않는다). 앞에는 화면이 브라우저에만 두었다.
+- **물었음 표시(2026-12-05 더함. 새 DB 구상 `new-grad-generation-db.md` 3.4절의 `new_grad_question_asked_mark`)**: 면접위원마다 따로다(같은 조의 다른 면접위원 · 관리자에게 보이지 않는다). 앞에는 화면이 브라우저에만 두었다.
   - 응답(읽기 · 바꾸기 모두): `{ items: { "접수번호": ["질문 id", "질문 id#꼬리 순번", …] } }`. 지금 내게 보이는 질문(12.1 의 `questions[]`)에 한 표시만 온다. 예상 꼬리 질문은 `질문 id#순번`(순번은 그 질문의 `followUps[]` 에서 0부터). 표시가 없는 지원자는 빠진다.
   - 바꾸기 요청: `{ interviewType, questionId, followUp, asked }`. `followUp` 은 예상 꼬리 질문이면 0부터의 순번, 질문이면 `null`(또는 없음). `asked` 는 켜면 `true`, 끄면 `false`. `interviewType` 은 보내지 않으면 그 조의 면접 종류로 본다(다르면 400 `INTERVIEW_TYPE_INVALID`).
   - 꼬리 질문을 켜면 위 질문도 함께 켜고, 질문을 끄면 그 꼬리 질문의 표시도 함께 끈다.
