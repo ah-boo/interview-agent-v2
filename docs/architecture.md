@@ -16,7 +16,7 @@
                                     (memory | redis)   └─ BackendOutbox ──REST──▶ 백엔드 (전사·꼬리질문·보정 전사 저장)
 ```
 
-- REST(브리핑·평가·보고서·꼬리 질문 테스트·대상 조건 테스트·블라인드 검사)는 상태가 없다. 입력을 받아 결과를 돌려준다.
+- REST(브리핑·예상 꼬리질문 다시 만들기·평가·보고서·꼬리 질문 테스트·대상 조건 테스트·블라인드 검사)는 상태가 없다. 입력을 받아 결과를 돌려준다.
 - 상태가 있는 것은 실시간 방뿐이다. 여러 인스턴스가 같아야 하는 값(seq, 마이크 잠금, 방 주인)은 `RoomStateStore`에, 방의 대화 문맥과 음성은 방 주인 인스턴스의 메모리에 있다.
 - 객체는 `app/container.py`에서 한 번 조립한다.
 
@@ -26,7 +26,7 @@
 | --- | --- | --- |
 | `app/api/` | 내부 REST(API 명세 4장), 오류 형식, `X-Internal-Key` 검사 | `router`, `ApiError` |
 | `app/live/` | WebSocket(API 명세 3장), 방 파이프라인, 꼬리질문 시점, 사후 STT | `RoomManager`, `RoomSession`, `LocalHub`, `FollowUpScheduler` |
-| `app/graphs/` | LangGraph 그래프 6종(briefing, refine, followup, evaluation, report, rule_test)과 구조화 출력 | `GraphRunner`, `call_structured` |
+| `app/graphs/` | LangGraph 그래프 7종(briefing, follow_ups_again, refine, followup, evaluation, report, rule_test)과 구조화 출력 | `GraphRunner`, `call_structured` |
 | `app/prompts/` | 작업별 프롬프트 | `build_*` |
 | `app/providers/` | 모델 인터페이스, 레지스트리, 구현 | `LLMProvider`, `STTProvider`, `ProviderSet` |
 | `app/blind/` | 금지 항목 규칙과 필터 | `BlindFilter` |
@@ -43,13 +43,26 @@
 ```
 blind_filter ─▶ summarize ─▶ jd_questions ─▶ resume_questions ─▶ blind_check ─┬─▶ finalize
    (프로필에서 금지 키 삭제,                                       (출력에 금지 항목?) │
-    금지 문장 가림)                    ▲                                             │
-                                       └──────────── 있으면 1회 다시 생성 ◀──────────┘
+    금지 문장 가림)  ▲                                                               │
+                     └──────────── 있으면 요약부터 1회 다시 생성 ◀───────────────────┘
 ```
 
 `finalize`는 재생성 뒤에도 남은 금지 항목을 지운다(요약은 문장을 가리고, 질문은 통째로 뺀다). 응답의 `excluded`는 입력에서 걸러진 주제 코드다.
 
 요청의 `persona`는 질문을 만드는 프롬프트에 싣고, `predictedFollowUps`가 1 이상이면 질문이 다 정해진 뒤 한 번의 호출로 `questions[].followUps`를 만든다(2026-11-30. `app/graphs/briefing.py`의 `add_follow_ups`). `applicantType` · `applicantTypeName`은 요약과 질문을 만드는 프롬프트에 참고 정보로 싣는다(2026-12-06. 이름이 있으면 이름, 없으면 코드. 예상 꼬리질문에는 싣지 않는다). `summary.checkItems`는 명세에서 없앴다([open-questions.md](open-questions.md) 6장).
+
+### 고른 예상 꼬리질문만 다시 만들기 (2026-12-09)
+
+`POST /internal/v1/briefings/follow-ups` → `GraphRunner.follow_ups_again` → 그래프(`app/graphs/follow_ups_again.py`). API 명세 4.1.1이다.
+
+```
+blind_filter ─▶ generate ─▶ check
+```
+
+- 요청은 질문마다 `text`, `intent`, `keep`(그대로 둘 꼬리질문), `count`(새로 만들 수)를 준다. 응답의 `questions[]`는 요청과 같은 순서로 `followUps`만 담는다.
+- `check`는 금지 항목이 든 것, 원래 질문 · `keep` · 서로와 0.9 이상 비슷한 것, `count`를 넘는 것을 뺀다. 그래서 요청한 수보다 적게 돌아올 수 있다.
+- 모델이 실패하면 502가 아니라 빈 `followUps`로 200을 돌려준다. 백엔드는 앞의 꼬리질문을 그대로 둔다.
+- 모델은 `llm.quality`, 프롬프트는 `briefing.follow_ups_again`이다([prompts.md](prompts.md)).
 
 ## 4. 면접 중: 방 파이프라인
 
@@ -132,4 +145,4 @@ feed(PCM) ─▶ AudioStore.append            (방 전체 음성을 모은다: �
 | 백엔드 context 읽기 실패 | 빈 context로 시작(질문 매칭 없음), `error BACKEND_UNAVAILABLE`, 뒤에서 다시 읽는다 |
 | 이벤트 버스·상태 저장소(Redis) 끊김 | 전사·백엔드 저장·음성 모으기는 계속. 단말로 가는 이벤트만 빠진다(로그). seq는 세션 카운터로 잇는다 |
 | 큐가 밀림 | 3개 이상 기다리면 partial과 다듬기 생략. 8개가 차거나 20초 넘게 기다린 청크는 실시간 전사를 건너뛰고 `error OVERLOADED`(사후 STT가 채운다) |
-| REST에서 모델 실패 | `502 MODEL_FAILED` (백엔드가 작업을 FAILED로 두고 다시 시도) |
+| REST에서 모델 실패 | `502 MODEL_FAILED` (백엔드가 작업을 FAILED로 두고 다시 시도). 예외: 브리핑 안의 예상 꼬리질문 · 모자란 질문 더 만들기와 `briefings/follow-ups`는 실패해도 502를 내지 않고 그 부분만 비운다 |

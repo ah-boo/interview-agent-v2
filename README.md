@@ -79,7 +79,7 @@ app/
   api/             내부 REST(4장)와 오류 형식
   providers/       LLM·STT·Embedding 인터페이스, 레지스트리, 구현(fake, openai_compatible, openai_http, whisper_http)
   prompts/         작업별 프롬프트(버전 포함)
-  graphs/          LangGraph 그래프: briefing, refine, followup, evaluation, report, rule_test
+  graphs/          LangGraph 그래프: briefing, follow_ups_again, refine, followup, evaluation, report, rule_test
   blind/           블라인드/금지 항목 규칙과 필터
   audio/           VAD, 청크 분할, AudioStore(memory | file)
   speaker/         화자 판정 체인

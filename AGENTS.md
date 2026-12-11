@@ -56,7 +56,7 @@
 ## 4. 기능 추가 순서
 
 1. API 명세에 있는 일인가? 없으면 6장 절차부터.
-2. 타입(`app/schemas/`) → 3. 프롬프트(`app/prompts/`) → 4. 그래프(`app/graphs/`, 블라인드 검사 포함) → 5. fake 응답(`app/providers/fake_responses.py`) → 6. `GraphRunner`와 API(또는 방 파이프라인)에 연결 → 7. 테스트 → 8. 문서.
+2. 타입(`app/schemas/`) → 3. 프롬프트(`app/prompts/`) → 4. 그래프(`app/graphs/`, 블라인드 검사 포함) → 5. fake 응답(새 작업은 `app/providers/fake_responses_more.py`. `fake_responses.py`는 400줄에 닿아 더 늘리지 않는다) → 6. `GraphRunner`와 API(또는 방 파이프라인)에 연결 → 7. 테스트 → 8. 문서.
 3. 자주 하는 작업은 skill에 절차가 있다(`.opencode/skills/<이름>/SKILL.md`).
 
 | skill | 언제 |
@@ -91,7 +91,7 @@
 1. 원본은 세 레포 공통 문서의 `03-api-contract.md`이고, 이 레포의 `docs/contract/api-contract.md`는 복사본이다.
 2. 바꿔야 하면 먼저 제안을 올린다(무엇을, 왜, 어느 레포가 영향을 받는지). 세 명이 합의한 뒤에 고친다.
 3. 합의되면 API 명세 네 개(원본과 세 레포의 복사본)를 **같은 날** 같은 내용으로, 문서만 담은 PR로 먼저 올린다(제목에 `[API 변경]`, 세 명 모두 확인). 이 레포의 코드(`app/schemas/`, 구현, 테스트: `tests/test_api_backend.py`, `tests/test_ws.py`의 모양 검사)는 그 뒤에 따로 올리고, 다른 레포와 같은 날이 아니어도 된다.
-4. 필드를 더하는 것은 기능 플래그 없이 가능하다(받는 쪽이 모르는 필드는 무시한다: `CamelModel`의 `extra="ignore"`). 이름을 바꾸거나 지우는 것은 받는 쪽이 먼저 둘 다 받게 한 뒤에 한다.
+4. 필드를 더하는 것은 기능 플래그 없이 가능하다(받는 쪽이 모르는 필드는 무시한다: `CamelModel`의 `extra="ignore"`. `null`로 온 칸은 오지 않은 것으로 보고 기본값을 쓴다. 꼭 있어야 하는 칸이 `null`이면 형식 오류다. `app/schemas/common.py`, 2026-12-06). 이름을 바꾸거나 지우는 것은 받는 쪽이 먼저 둘 다 받게 한 뒤에 한다.
 5. API 명세에 없는데 이 레포가 정해서 쓰는 것은 `docs/open-questions.md`에 적고 API 명세에 더해 달라고 제안한다. (`blind/check` 응답 모양과 `/internal/v1/stats`는 그렇게 API 명세 4장에 들어갔다.)
 
 ## 7. 브랜치 규칙 (3명이 동시에 작업, `dev` + `main`)
@@ -104,7 +104,7 @@
 - PR은 작게 올린다(리뷰하는 사람이 15분 안에 읽을 크기, 한 가지 목적). 보통 한 기능 폴더 + 테스트 + 문서다. 여러 폴더를 건드리는 리팩터링은 따로 PR로 먼저 올린다.
 - 덜 끝난 기능은 설정 플래그 뒤에 두고 합친다. 예: 새 화자 판정기는 구현을 넣되 `SPEAKER_CHAIN` 기본값에는 넣지 않는다. 새 provider는 `providers.yaml` 기본값을 바꾸지 않는다. 새 AudioStore는 `AUDIO_STORE` 기본값을 바꾸지 않는다.
 - 작업 중에 범위 밖의 아이디어나 개선점이 나오면 그 자리에서 만들지 않고 세 레포 공통 문서의 `09-backlog.md`(할 목록)에 적는다. 적는 법은 그 문서 맨 위에 있다.
-- 충돌이 잦은 파일: `app/container.py`, `app/providers/registry.py`(impl 표), `app/providers/fake_responses.py`, `app/settings/sections.py`, `README.md`의 환경변수 표. 이 파일들은 줄을 **더하기만** 하고 기존 줄의 순서·정렬을 바꾸지 않는다.
+- 충돌이 잦은 파일: `app/container.py`, `app/providers/registry.py`(impl 표), `app/providers/fake_responses.py` · `fake_responses_more.py`, `app/settings/sections.py`, `README.md`의 환경변수 표. 이 파일들은 줄을 **더하기만** 하고 기존 줄의 순서·정렬을 바꾸지 않는다.
 - 통과의 기준은 `pytest`다. PR에 그 결과를 붙인다.
 - 커밋 메시지(= PR 제목)는 `<영역>: <무엇을 왜>` 한 줄, 한국어. 예: `speaker: 되묻기 구간 규칙 추가`. 영역은 기능 폴더나 패키지 이름이다. API 명세를 바꾸면 앞에 `[API 변경]`을 붙인다. `dev`에는 스쿼시로 합치므로 PR 제목이 그대로 커밋 한 줄이 된다.
 - 리뷰는 1명, 영역이 다른 사람이 본다. API 명세를 바꾸는 PR은 세 명 모두 확인한다.
@@ -125,6 +125,7 @@
 - 면접 종류는 `JOB`, `PERSONALITY` 두 가지다(`app/schemas/common.py`의 `InterviewType`).
 - 신입(`NEW_GRAD`) 면접은 백엔드 기본 설정(`app.live.new-grad-enabled=false`)에서 실시간 기능을 쓰지 않는다. 그런 면접은 방 정보 조회·WebSocket·`finalize` 호출이 오지 않고 사전 리포트 요청(`POST /internal/v1/briefings`)만 온다. 경력(`EXPERIENCED`)은 실시간 기능을 쓴다.
 - **API 명세의 선택 항목을 모두 반영했다(2026-12-06)**: 사전 리포트 요청의 `applicantType` · `applicantTypeName`(요약 · 질문의 참고 정보), 방 정보의 `persona`(면접 중 꼬리질문의 묻는 방식), `/health`의 `llmStatus`·`sttStatus`. `persona`와 `predictedFollowUps` → `questions[].followUps`는 2026-11-30에 만들었다. 응답의 `summary.checkItems`는 명세에서 없앴다(읽는 곳이 없다). 모두 가짜 모델로만 확인했다. Agent는 모르는 항목을 무시한다(`CamelModel`의 `extra="ignore"`). 기록은 `docs/open-questions.md` 6장에 있다.
+- 고른 예상 꼬리질문만 다시 만드는 경로가 있다(2026-12-09. `POST /internal/v1/briefings/follow-ups`, API 명세 4.1.1, 그래프 `app/graphs/follow_ups_again.py`). 백엔드가 관리자의 지원자 팝업과 면접위원의 사전 준비에서 부른다. 모델이 실패하면 502가 아니라 빈 배열을 돌려주고, 백엔드는 앞의 꼬리질문을 그대로 둔다. 가짜 모델로만 확인했다.
 - 연속으로 실패한 모델을 잠시 부르지 않는 차단기가 있다(`app/providers/base.py`). 주 모델이 실패하거나 느릴 때 대신 쓸 모델로 넘어가는 것도 있다(`app/providers/failover.py`. 값을 `.env`에 넣어야 돈다. `docs/providers.md`의 "대신 쓸 모델").
 
 ## 10. 문서 위치

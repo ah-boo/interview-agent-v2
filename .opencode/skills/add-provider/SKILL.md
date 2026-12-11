@@ -10,7 +10,7 @@ description: LLM·STT·임베딩 provider를 새로 더하거나, fake에서 사
 | 역할 | 쓰는 곳 | 인터페이스 |
 | --- | --- | --- |
 | `llm.fast` | 다듬기, 화자 판정, 꼬리질문(면접 중), 꼬리 질문 테스트 | `LLMProvider` |
-| `llm.quality` | 브리핑, 평가, 보고서, 대상 조건 테스트 | `LLMProvider` |
+| `llm.quality` | 브리핑, 예상 꼬리질문 다시 만들기, 평가, 보고서, 대상 조건 테스트 | `LLMProvider` |
 | `stt.live` | 면접 중 청크 전사 | `STTProvider` |
 | `stt.post` | 면접 뒤 방 전체 재전사 | `STTProvider` |
 | `embedding.default` (선택) | 질문 매칭 | `EmbeddingProvider` |

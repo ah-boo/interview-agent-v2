@@ -35,7 +35,9 @@ description: 새 AI 작업(LLM을 쓰는 기능)을 더할 때 쓴다. 프롬프
   - 전사의 seq를 인용하는 출력은 실제로 있는 seq만 남긴다(`app/graphs/evaluation.py`의 `validate`).
 - 근거 없이 채우지 않게 한다: 입력이 비면 모델을 부르지 않고 빈 결과를 낸다.
 
-## 4. fake 응답 — `app/providers/fake_responses.py`
+## 4. fake 응답 — `app/providers/fake_responses_more.py`
+
+- 새 작업의 응답 규칙은 이 파일에 더한다(2026-12-09 부터). `fake_responses.py`는 400줄에 닿아 더 늘리지 않는다. 등록하는 방법은 두 파일이 같다.
 
 - `@responder("<TASK>")` 함수를 더한다. 입력 태그(`tags["이름"]`)에서 재료를 뽑아 **형식이 맞는** 결과를 낸다. 같은 입력에 같은 출력이 나와야 한다(무작위 금지).
 - 이것이 없으면 fake LLM은 "응답 규칙이 없습니다"라는 글을 돌려주고 구조화 출력 검증에서 실패한다.

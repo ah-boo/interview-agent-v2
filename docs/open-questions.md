@@ -11,7 +11,7 @@
 | 사내 LLM 실제 호출 | 못 했다. `openai_http`는 가짜 서버로 요청 모양만 테스트했다. `openai_compatible`(ChatOpenAI)은 객체가 만들어지는 것까지만 확인했다 | [providers.md](providers.md) 5장 |
 | DS API Hub Whisper 실제 호출 | 못 했다. 규격을 모른다. `whisper_http`는 가짜 서버로 multipart 모양만 테스트했다 | [providers.md](providers.md) 4장 |
 | 실제 Redis (pub/sub, 잠금, Sentinel) | 못 했다(Redis 없음). `RedisRoomStateStore`, `RedisEventBus`는 가짜 Redis 객체로 코드 경로만 돌려 봤고, `build_redis_client`(연결·Sentinel)는 실행해 본 적이 없다. 인스턴스 두 대의 동작은 메모리 구현을 공유시켜 흉내 낸 테스트로만 확인했다 | [setup.md](setup.md) 5장 |
-| 실제 백엔드와의 연동 | **확인했다(2026-11-13, 로컬).** 백엔드(local, H2)와 함께 띄워 context 조회 → 전사·꼬리질문 저장 → finalize → 사후 STT → refined-transcript 콜백 → 백엔드의 AI 평가·보고서(LIVE, REFINED)까지 돌렸다. 모델은 fake였다 | API 명세 5장 |
+| 실제 백엔드와의 연동 | **확인했다(2026-11-13, 로컬).** 백엔드(local, H2)와 함께 띄워 context 조회 → 전사·꼬리질문 저장 → finalize → 사후 STT → refined-transcript 콜백 → 백엔드의 AI 평가·보고서(LIVE, REFINED)까지 돌렸다. 모델은 fake였다. 2026-12-06 에 다시 붙여 보고 `null`로 오는 칸(`jdText` 등) 때문에 요청이 400 이 되던 것을 찾아 고쳤다 | API 명세 5장 |
 | 실제 음성(VAD 임계값, 청크 경계) | 못 했다. 합성 소리로만 확인했다 | [audio-pipeline.md](audio-pipeline.md) |
 | 실제 면접 대화의 화자 판정 정확도 | 못 했다. 합성 대화 수치만 있다 | [speaker-separation.md](speaker-separation.md) |
 | 프롬프트 품질 | 못 봤다. fake LLM으로 흐름만 확인했다 | [prompts.md](prompts.md) 4장 |
@@ -40,6 +40,8 @@
 | 60분 면접 전사 전체가 LLM 문맥에 한 번에 들어간다 | 안 들어가면 `app/graphs/evaluation.py`, `report.py`에 나누어 요약하는 단계 |
 | 평가 근거는 면접관이 아닌 발화(`CANDIDATE`, `UNKNOWN`)만 인정한다 | `app/graphs/evaluation.py`의 `validate` |
 | 브리핑의 JD 질문은 질문 은행 문장을 그대로 쓰면 `source: BANK`, 새로 만들면 `JD` | `app/graphs/briefing.py`, `app/prompts/briefing.py` |
+| 백엔드는 값이 없는 칸을 `null`로 보낸다. `null`로 온 칸은 오지 않은 것으로 보고 기본값을 쓴다(꼭 있어야 하는 칸이 `null`이면 형식 오류) | `app/schemas/common.py`의 `CamelModel` |
+| 질문 은행 ID는 글자(`QBK…`)로 온다. 숫자로 와도 받는다 | `app/schemas/internal.py`의 `BankQuestion.id` |
 | 블라인드 기준은 임시(일반 원칙) | `config/blind_rules.yaml` ([blind-rules.md](blind-rules.md)) |
 | 실시간·보정 전사는 블라인드로 가리지 않는다(기록이므로) | 가려야 하면 `app/live/session.py`, `post_stt.py`에 단계 추가 |
 | 방의 음성과 대화 문맥은 주인 인스턴스의 메모리에만 둔다(인스턴스가 죽으면 그 방의 사후 STT는 못 한다) | 견뎌야 하면 `AudioStore`를 공유 저장소 구현으로, 문맥은 백엔드의 `/rooms/{id}/utterances`에서 복구 |
@@ -62,6 +64,7 @@
 | `POST /internal/v1/follow-ups/test` (새 목업 v2 기준 제안, 합의 전) | 꼬리 질문 추천 탭의 "테스트". 요청 `{ answer, prompt, count(1~3), ban, track, interviewTypeName }` → 응답 `{ items: [string] }`. API 명세 15.1 |
 | 꼬리 질문의 `origin` (새 목업 v2 기준 제안, 합의 전) | `followup.suggested`의 `items[]`와 백엔드 follow-ups 저장 요청의 `items[]`에 `origin`을 더했다. 지금은 늘 `ANSWER`다. 방 정보에 미리 만든 예상 꼬리 질문이 오지 않아 `PREPARED`로 추천하는 경로가 없다. API 명세 15.2 |
 | 방 정보의 `followUp` (새 목업 v2 기준 제안, 합의 전) | 방 정보(context) 응답의 `followUp: { prompt, count, ban } \| null`을 읽어 실시간 꼬리 질문에 쓴다. 지침과 금지 질문은 프롬프트에 들어가고, `count`(1~3으로 맞춘다)는 한 번에 추천하는 수의 상한이다. 없거나 `null`이면 설정 없이 3개까지 만든다. "질문 하나에 자동으로 추천하는 횟수"를 세는 규칙은 Agent에 없다(지원자의 답이 끝날 때마다 만든다). API 명세 15.3 |
+| `/health`의 `models` (합의 전) | 모델 역할별 구현 · 모델 이름 목록(`role`, `impl`, `model`). API 명세 15.4 |
 | `OVERLOADED` 오류 이벤트 | 방의 큐가 밀려 청크를 건너뛸 때(연결은 유지, 5초에 한 번) |
 
 ## 4. API 변경 제안 (합의 전, 구현하지 않았다)
