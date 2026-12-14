@@ -335,7 +335,7 @@
 
 ### 4.1.2 `POST /internal/v1/briefings/restyle` (2026-12-15 더함)
 
-신입 기본 질문 묶음이 끝나면 백엔드가 사용 중인 페르소나마다 부른다(10.3 의 "페르소나 묶음"). 질문을 새로 만들지 않고, 이미 만든 질문과 예상 꼬리질문의 **말투만** 그 페르소나에 맞게 바꾼다.
+신입 기본 질문 묶음이 끝나면 백엔드가 사용 중인 페르소나마다 부른다(10.3 의 "페르소나 묶음"). 경력도 2026-12-15 부터 같이 부른다(`track: EXPERIENCED`. 11.3). 질문을 새로 만들지 않고, 이미 만든 질문과 예상 꼬리질문의 **말투만** 그 페르소나에 맞게 바꾼다.
 
 ```json
 // 요청
@@ -1228,7 +1228,7 @@
 | GET | `/experienced/applicant-sync` | 가져온 정보마다 건수, 마지막으로 불러온 기록과 그 결과(새로 받은 지원자) |
 | POST | `/experienced/applicant-sync` | 지금 불러온다(새 지원자만 받는다). 응답은 위와 같은 모양. 불러오는 중이면 409 `IMPORT_RUNNING` |
 | GET | `/experienced/applicants?q=&applicantType=&questionState=&needsCheck=&page=&size=` | 지원자 목록, 질문 생성 결과, 첨부파일 요약 |
-| GET | `/experienced/applicants/{applicantId}` | 지원자 한 명: 사전 리포트, 면접 종류마다 질문, 첨부파일마다 추출 결과 |
+| GET | `/experienced/applicants/{applicantId}?personaId=` | 지원자 한 명: 사전 리포트, 면접 종류마다 질문, 첨부파일마다 추출 결과(`personaId`: 그 페르소나의 질문으로. 2026-12-15) |
 | POST | `/experienced/applicants/{applicantId}/questions/regenerate` | 그 지원자의 질문 다시 만들기(지금 쓰는 사전 리포트가 없으면 사전 리포트도). body `{ interviewType? }` |
 | POST | `/experienced/applicants/{applicantId}/pre-interview-report/regenerate` | 그 지원자의 사전 리포트만 다시 만들기(질문은 그대로. 2026-12-09 더함). body 없음 |
 | POST | `/experienced/questions/regenerate-check` | 확인이 필요한 지원자 모두 다시 만들기 |
@@ -1289,6 +1289,7 @@
     - 경력만의 것: 면접 종류별 리포트는 그 면접 종류의 기본 질문을 만들 때 함께 만든다(없을 때, 또는 공통 사전 리포트를 새로 만드는 중일 때. 다시 추출로 사전 리포트를 다시 만들면 잠기지 않은 면접 종류의 것도 다시 만든다). 질문만 다시 만들 때는 지금 것을 그대로 쓴다. 만든 까닭은 질문 묶음과 같은 값(`FIRST` · `ATTACHMENT_CHANGED` · `MANUAL`)이다.
     - 이 날 전에 만든 질문은 `checkPoint` 가 `null` 이고, 면접 종류별 리포트가 없으면 `kindSummary.status` 는 `NONE` 이다(다시 만들면 채워진다).
   - `questions[].firstScore` · `answerTypes` · `guide`(2026-12-15 더함. 신입 10.2 와 같다): 첫 질문 지수(0 ~ 100 또는 `null`), 예상 답변 유형 · 평가 가이드(글 배열, 없으면 `[]`). 확인할 점에서 만든 준비된 질문에만 있다(대체 질문 · 꼬리 질문 · 칸을 더하기 전에 만든 질문은 `null` · `[]`). 고른 질문만 다시 만들면 옮겨 온 질문은 앞의 값을 그대로 가진다.
+  - **페르소나 질문(2026-12-15 더함. 신입 10.2 "페르소나 질문"과 같다)**: `interviews[].personas[]`(`{ id, name, tone, state }`) · `personaId` · `personaStale` · `note` 와 `personaId` 쿼리, 질문의 `defaultQuestionId` 는 10.2 와 같은 뜻이다. 고르기 · 다시 만들기는 기본 질문에서만 한다(페르소나 질문의 id 는 409 `QUESTION_CHANGED`). 없는 페르소나면 404 `PERSONA_NOT_FOUND`, 사용하지 않는 페르소나면 400 `PERSONA_NOT_AVAILABLE`.
 - `attachments[]`: `{ attachmentId, seq, docType, fileName, fileSize, kind, method, status, extractionStatus, reason, text, chars, check, round, reextractedBy, extractedAt, locked, issue }`
   - `attachmentId`(2026-12-05 더함): 첨부파일 ID(`EXA` + 날짜 8자리 + 번호 8자리).
   - `extractionStatus`(2026-12-05 더함): 저장된 상태 여섯 가지 그대로. `WAITING`(원본을 받기 전) · `DOWNLOAD_FAILED`(원본 받기 실패) · `RUNNING`(추출 중) · `OK` · `LOW` · `FAILED`(추출 실패). `status` 는 앞과 같은 네 가지다: 받기 전은 `RUNNING`, 받기 실패는 `FAILED` 로 보인다.
@@ -1355,6 +1356,9 @@
     - **기다리지 않는다(2026-12-09 바뀜)**: 10.3 과 같다. 접수한 뒤의 지원자 팝업을 돌려주고, 만드는 동안 그 면접 종류는 `partialRunning: true` 이며 앞의 질문이 그대로 보인다. 다 만들면 우리 면접의 질문으로도 옮겨 적는다.
     - `interviewType` 이 없으면 400 `VALIDATION`. 지금 정상으로 만들어진 질문(`OK` · `SHORT` · `FALLBACK`)이 없거나 고른 id 가 그 질문이 아니면 409 `QUESTION_CHANGED`(화면은 지원자를 새로 읽는다). `"질문 id#f순번"` 의 질문이 지금 질문이 아니거나 그런 순번의 꼬리 질문이 없어도 같은 409 다. 잠김 · 만드는 중 · 없는 면접 종류는 앞과 같은 409.
     - 질문의 순서와 수는 그대로다. 새 질문은 Agent 가 새로 만든 묶음에서 같은 질문 유형의 것을 먼저 가져온다. 만들지 못하면(Agent 오류, 가져올 것이 없음, 서버가 멈춤) 그 면접 종류가 `FAILED` · `showingPrevious: true` 가 되고 앞의 질문이 그대로 쓰인다(다시 시도하지 않는다. 2026-12-09 전에는 502 `REGEN_FAILED` 였다).
+- **페르소나 묶음(2026-12-15 더함. 10.3 "페르소나 묶음"과 같다)**: 기본 질문 묶음이 지금 쓰는 줄이 되면 사용 중인 페르소나마다 말투만 바꾼 페르소나 묶음을 만든다(Agent 4.1.2, `track: EXPERIENCED`). 기본 묶음은 **페르소나 없이** 만든다(그전에는 사용 중인 첫 페르소나로 만들었다).
+  - 경력만의 것: 정해진 때의 자동 생성이 없어서, **불러오기**(`POST /experienced/applicant-sync`)의 끝에 잠기지 않은 면접의 지금 쓰는 기본 묶음에 사용 중인 페르소나의 묶음이 없으면(새로 켠 페르소나, 이 기능 전에 만든 질문) 그 페르소나 묶음만 만든다. 만들다 실패한 것은 다시 고르지 않는다(`generate-on-sync` 가 꺼져 있으면 하지 않는다).
+  - 면접위원이 다시 만든 질문(면접위원 묶음)에는 페르소나 묶음을 만들지 않는다. 페르소나 묶음은 `PERSONA_IN_USE` 에 세지 않는다. 지원자 목록 · 요약 · 확인 필요는 기본 묶음만 센다.
 - **사전 리포트만 다시 만들기(2026-12-09 더함)**: 10.3 의 같은 이름의 규칙과 같다(`POST /experienced/applicants/{applicantId}/pre-interview-report/regenerate`). 질문이 잠긴 면접 종류가 있거나 면접일이 지난 지원자면 409 `BRIEF_LOCKED`, 공통 부분이나 면접 종류별 리포트를 만드는 중이면 409 `BRIEF_RUNNING`. 공통 부분과 함께 질문을 만들 수 있는 면접 종류(맞춘 일정이 있고 쓰는 것)의 면접 종류별 리포트도 다시 만든다(2026-12-15). 다시 추출이 끝난 뒤의 자동 다시 만들기(사전 리포트와 질문을 함께)는 그대로다.
 - **질문 잠금**: 그 면접 종류의 면접일이 오늘이거나 지났거나, 면접을 시작했거나, 지원자의 마지막 면접일이 지났으면 다시 만들 수 없다. 면접일이 오늘이고 면접을 시작하지 않았는데 질문이 하나도 없으면 잠기지 않는다(신입과 같다. 가져올 때도 만든다).
 - 지금 질문을 만들 수 있는 면접 종류는 코드가 `JOB` · `PERSONALITY` 인 것뿐이다. 그 밖의 코드는 `FAILED`("맞는 면접 종류가 없습니다")로 보이고, 그 코드의 일정은 면접을 만들지 않는다.
@@ -1440,10 +1444,10 @@
   - `brief`: 그 지원자의 지금 쓰는 사전 리포트(11.2 와 같은 것).
   - `regen`: 12.1 과 같은 모양이다. 내가 다시 만든 질문은 내 질문 묶음이고, `reasons` · `note` 는 저장하지 않아 늘 `[]` · `""` 이다(요청에서는 받기만 한다). `round` 는 내가 다시 만든 횟수다. 처음 질문으로 돌아가도 다시 만든 묶음은 지난 묶음으로 남으므로 횟수는 이어진다(2026-12-07). 다시 만든 적이 없으면 `null`.
   - `defaultRenewed`(2026-12-05 더함): 내가 다시 만든 뒤에 기본 질문이 새로 만들어졌는가(첨부파일 다시 추출 · 관리자의 다시 만들기). 내 질문은 그대로이고 화면이 알려 주기만 한다. 다시 만든 적이 없으면 `false`.
-  - `myPersona`: 마지막으로 다시 만들 때 고른 페르소나(다시 만든 적이 없으면 `defaultPersona`. 2026-12-10 부터 화면은 쓰지 않는다. 페르소나는 질문마다 본다). `defaultPersona`: 기본 질문 묶음을 만들 때 쓴 페르소나(없으면 `null`. 2026-12-06).
+  - `myPersona`: 마지막으로 다시 만들 때 고른 페르소나(다시 만든 적이 없으면 `defaultPersona`. 2026-12-10 부터 화면은 쓰지 않는다. 페르소나는 질문마다 본다). `defaultPersona`: 기본 질문 묶음을 만들 때 쓴 페르소나(없으면 `null`. 2026-12-06). 2026-12-15 부터 기본 질문은 페르소나 없이 만들므로 새로 만든 기본 질문이면 `null` 이다(11.3 "페르소나 묶음").
   - `followUp.pick`: 그 에이전트의 꼬리 질문 추천 수. `followUp.max`: 질문 하나에 자동으로 추천하는 횟수(`app.experienced.follow-up-max`, 기본 2. 문서에 정해진 값이 없어 설정으로 뒀다).
   - `regenLocked`: 면접이 시작됐다(진행 중 · 완료).
-  - `questions[]`: 12.1 의 질문 + `{ baseText, rewritten }`. Agent 가 만든 문장을 그대로 쓰므로 `baseText` 는 `text` 와 같고 `rewritten` 은 false 다. `checkPoint` · `firstScore` · `answerTypes` · `guide` 는 2026-12-15 부터 준다(11.2 와 같다). `defaultQuestionId` 는 경력에는 아직 없다. 질문의 `id` 는 기본 질문이든 내가 다시 만든 질문이든 글자(`EQI…`)이고 면접 방의 질문 id 와 같다(2026-12-06).
+  - `questions[]`: 12.1 의 질문 + `{ baseText, rewritten }`. Agent 가 만든 문장을 그대로 쓰므로 `baseText` 는 `text` 와 같고 `rewritten` 은 false 다. `checkPoint` · `firstScore` · `answerTypes` · `guide` 는 2026-12-15 부터 준다(11.2 와 같다). `defaultQuestionId` 는 2026-12-15 부터 오지만 면접위원 화면은 아직 기본 질문만 보이므로 늘 `null` 이다(페르소나 칩은 다음 단계). 질문의 `id` 는 기본 질문이든 내가 다시 만든 질문이든 글자(`EQI…`)이고 면접 방의 질문 id 와 같다(2026-12-06).
   - `questionNote`: 질문이 없을 때의 까닭.
   - `report`: 끝난 면접에만. 11.2 의 `report`(작업 상태 + `model`, `content`). `myMail`: 끝난 면접에만. 내게 보내는 메일의 작업 상태(11.2 의 `mails[]` 한 줄에서 면접위원 칸을 뺀 것).
 - 다시 만들기 요청: `{ questionIds[], personaId }`(12.1 과 같다). 응답은 면접 하나.
