@@ -31,6 +31,27 @@ class _CheckQuestion(CamelModel):
     order: int = 0
     text: str = ""
     intent: str = ""
+    first_score: Any = None  # 숫자가 아니어도 받는다(_score 가 걸러 None). 칸 하나 때문에 질문 전체를 버리지 않는다
+    answer_types: list[str] = Field(default_factory=list)
+    guide: list[str] = Field(default_factory=list)
+
+
+def _score(v: Any) -> int | None:
+    """첫 질문 지수: 0 ~ 100 정수로. 없거나 숫자가 아니면 None."""
+    try:
+        return None if v is None else max(0, min(100, round(float(v))))
+    except (TypeError, ValueError):
+        return None
+
+
+def _lines(blind: BlindFilter, rows: list[str], limit: int) -> list[str]:
+    """예상 답변 유형 · 평가 가이드: 빈 줄 · 겹친 줄 · 금지 항목이 든 줄을 빼고 4개 · 한 줄 limit 자까지."""
+    out: list[str] = []
+    for r in rows:
+        t = " ".join(str(r or "").split())[:limit]
+        if t and t not in out and not blind.check_obj([t]):
+            out.append(t)
+    return out[:4]
 
 
 class _CheckQuestions(CamelModel):
@@ -141,7 +162,9 @@ async def check_questions(llm: LLMProvider, blind: BlindFilter, req: BriefingReq
             pair_similarity(text, kept.text) >= 0.9 for kept in questions)
         if ok:
             questions.append(GeneratedQuestion(source="RESUME", category=p.question_type_name, text=text,
-                                               intent=(q.intent if q else "").strip() or p.detail))
+                                               intent=(q.intent if q else "").strip() or p.detail,
+                                               first_score=_score(q.first_score), answer_types=_lines(blind, q.answer_types, 40),
+                                               guide=_lines(blind, q.guide, 80)))
             continue
         spare = fallbacks.get(p.question_type_name, "")
         if spare and not blind.check_obj([spare]):

@@ -165,6 +165,10 @@ class GeneratedQuestion(CamelModel):
     intent: str = ""
     fallback: bool = False  # 질문 유형의 대체 질문을 넣은 것인가
     follow_ups: list[str] = Field(default_factory=list)  # 예상 꼬리질문(요청의 predictedFollowUps 만큼. 없으면 빈 배열)
+    # 신입 확인할 점에서 만든 질문만(2026-12-15. v9 목업의 질문 상세). 대체 질문 · 그 밖의 길은 null · 빈 배열
+    first_score: int | None = None  # 첫 질문 지수 0 ~ 100: 면접의 첫 질문으로 얼마나 알맞은가
+    answer_types: list[str] = Field(default_factory=list)  # 예상 답변 유형(0 ~ 4개)
+    guide: list[str] = Field(default_factory=list)  # 평가 가이드(0 ~ 4개)
 
 
 class BriefingResponse(CamelModel):

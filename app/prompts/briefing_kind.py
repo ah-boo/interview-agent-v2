@@ -20,7 +20,7 @@ KIND_SUMMARY_VERSION = "v1"
 CHECK_POINTS_TASK = "briefing.check_points"
 CHECK_POINTS_VERSION = "v1"
 CHECK_QUESTIONS_TASK = "briefing.check_questions"
-CHECK_QUESTIONS_VERSION = "v1"
+CHECK_QUESTIONS_VERSION = "v2"  # v2(2026-12-15): firstScore · answerTypes · guide
 
 _KIND_SUMMARY = f"""
 너는 면접관을 돕는 채용 보조자다. <question_types>는 이 면접(<interview_type>)에서 확인할 질문 유형이다. 유형마다 지원자 자료(<profile>)에서 그 유형과 관계있는 사실을 요약한다.
@@ -55,9 +55,12 @@ _CHECK_QUESTIONS = f"""
 - 그 유형의 criteria(질문 생성 기준)를 따르고 examples(질문 예시)의 결을 참고한다. 예시를 그대로 베끼지 않는다.
 - 한 질문은 한 가지만 묻는다. 예/아니오로 끝나지 않게 묻는다. 지원자 자료(<profile>)에 없는 내용을 전제로 묻지 않는다.
 - intent에는 무엇을 확인하려는지 짧게 적는다.
+- firstScore에는 이 질문이 면접의 첫 질문으로 얼마나 알맞은지 0 ~ 100 정수로 적는다. 지원자가 부담 없이 자기 경험으로 답을 시작할 수 있고 뒤의 질문으로 이어지기 좋을수록 높다.
+- answerTypes에는 지원자가 할 법한 답의 유형을 2 ~ 3개, 한 줄 30자 안으로 적는다(예: "자기소개서에 쓴 내용을 다시 말함").
+- guide에는 면접위원이 답을 볼 기준을 2 ~ 3개, 한 줄 60자 안으로 적는다(예: "본인이 직접 내린 판단을 설명하는가").
 - {FAIRNESS}
 {JSON_ONLY}
-형식: {{"questions": [{{"order": 1, "text": "", "intent": ""}}]}}
+형식: {{"questions": [{{"order": 1, "text": "", "intent": "", "firstScore": 50, "answerTypes": [""], "guide": [""]}}]}}
 """
 
 

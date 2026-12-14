@@ -85,6 +85,31 @@ async def test_check_question_missing_uses_type_fallback(blind):
     assert out.questions[0].text == _TYPES[0]["fallback"]
 
 
+async def test_check_questions_carry_score_answer_types_and_guide(blind):
+    """확인할 점에서 만든 질문은 첫 질문 지수(0 ~ 100) · 예상 답변 유형 · 평가 가이드를 함께 준다(2026-12-15). 대체 질문은 비운다."""
+    points = {"checkPoints": [{"questionTypeName": t["name"], "title": f"{t['name']} 확인", "detail": "d"} for t in _TYPES]}
+    questions = {"questions": [
+        {"order": 2, "text": "실패에서 무엇을 바꿨나요?", "intent": "i", "firstScore": 140.4,
+         "answerTypes": ["  경험을   설명 ", "경험을 설명", "", "결혼 계획을 말함", "a", "b", "c"], "guide": ["판단 근거를 말하는가"]},
+        {"order": 3, "text": "왜 지원했나요?", "intent": "i", "firstScore": "모름"}]}
+    llm = ScriptedLLM([json.dumps(points), json.dumps(questions)])
+    out = (await build_briefing_graph(llm, blind).ainvoke(
+        {"request": _request(["QUESTIONS", "CHECK_POINTS"], count=3)}))["response"]
+    fallback, failure, motive = out.questions
+    assert fallback.fallback and fallback.first_score is None and fallback.answer_types == [] and fallback.guide == []
+    assert failure.first_score == 100
+    assert failure.answer_types == ["경험을 설명", "a", "b", "c"]  # 빈 줄 · 겹친 줄 · 금지 항목 빼고 넷까지
+    assert failure.guide == ["판단 근거를 말하는가"]
+    assert motive.first_score is None and motive.answer_types == []
+    wire = out.to_wire()["questions"][1]
+    assert wire["firstScore"] == 100 and wire["answerTypes"][0] == "경험을 설명" and wire["guide"] == ["판단 근거를 말하는가"]
+
+
+async def test_fake_check_questions_fill_the_new_fields(providers, blind):
+    out = await GraphRunner(providers, blind).briefing(_request(["QUESTIONS", "CHECK_POINTS"], count=2))
+    assert all(q.first_score is not None and q.answer_types and q.guide for q in out.questions)
+
+
 async def test_check_questions_carry_persona(providers, blind):
     out = await GraphRunner(providers, blind).briefing(
         _request(["QUESTIONS", "CHECK_POINTS"], count=1, persona={"name": "차분한 탐색형"}))

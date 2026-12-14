@@ -72,7 +72,10 @@ def test_briefing_contract_shape(client):
     assert body["kindSummary"] is None and body["checkPoints"] == []
     assert set(body["summary"]) == {"headline", "keyPoints", "strengths", "checkPoints", "timeline"}
     assert set(body["summary"]["timeline"][0]) == {"period", "text"}
-    assert all(set(q) == {"source", "category", "text", "intent", "fallback", "followUps"} for q in body["questions"])
+    # firstScore · answerTypes · guide 는 신입 확인할 점에서 만든 질문만 채운다(2026-12-15). 그 밖에는 null · []
+    assert all(set(q) == {"source", "category", "text", "intent", "fallback", "followUps", "firstScore", "answerTypes", "guide"}
+               for q in body["questions"])
+    assert all(q["firstScore"] is None and q["answerTypes"] == [] and q["guide"] == [] for q in body["questions"])
     assert not any(q["fallback"] for q in body["questions"])  # 질문 유형을 보내지 않으면 대체 질문은 없다
     assert len(body["questions"]) == 10 and body["model"] == "fake-llm"
 

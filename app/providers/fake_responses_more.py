@@ -64,5 +64,9 @@ def _briefing_check_questions(tags: dict[str, str]) -> str:
     """확인할 점마다 질문 하나(2026-12-14). 페르소나가 왔으면 이름을 앞에 붙인다."""
     mark = _persona_mark(tags)
     return _json({"questions": [{"order": int(c.get("order", 0)), "intent": c.get("detail", ""),
-                                 "text": f"{mark}{c.get('questionTypeName', '')}와 관련해 직접 맡았던 일과 그 결과를 구체적으로 말씀해 주세요."}
+                                 "text": f"{mark}{c.get('questionTypeName', '')}와 관련해 직접 맡았던 일과 그 결과를 구체적으로 말씀해 주세요.",
+                                 # 2026-12-15: 첫 질문 지수(차례마다 다르게) · 예상 답변 유형 · 평가 가이드
+                                 "firstScore": max(40, 92 - 11 * int(c.get("order", 1))),
+                                 "answerTypes": ["경험을 구체적으로 설명", "팀 성과 위주로 설명", "자기소개서에 쓴 내용을 다시 말함"],
+                                 "guide": ["본인이 직접 한 일과 판단 근거를 설명하는가", "결과를 숫자나 사실로 말하는가"]}
                                 for c in _load(tags, "check_points", [])]})
