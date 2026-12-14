@@ -291,7 +291,7 @@
   "excluded": ["family"], "model": "..." }
 ```
 
-- **신입의 면접 종류별 요약 · 확인할 점과 거기서 만드는 질문(2026-12-14 더함)**: 신입은 ① 공통 요약(`parts: ["SUMMARY"]`) → ② 면접 종류마다 요약 + 확인할 점 → ③ 질문의 순서로 부른다. 경력은 아래 값을 보내지 않으며, 보내지 않으면 지금까지와 같다(응답의 `kindSummary` 는 null, `checkPoints` 는 `[]`).
+- **신입의 면접 종류별 요약 · 확인할 점과 거기서 만드는 질문(2026-12-14 더함)**: 신입은 ① 공통 요약(`parts: ["SUMMARY"]`) → ② 면접 종류마다 요약 + 확인할 점 → ③ 질문의 순서로 부른다. **경력도 2026-12-15 부터 같은 순서로 부른다**(`track: EXPERIENCED`. 요청 · 응답의 모양은 같다). 아래 값을 보내지 않으면 지금까지와 같다(응답의 `kindSummary` 는 null, `checkPoints` 는 `[]`).
   - ② `parts: ["KIND_SUMMARY", "CHECK_POINTS"]`: 그 면접 종류(`interviewType` · `questionSetting`)의 질문 유형마다 **요약 한 칸**(`kindSummary.items`)과 **확인할 점 하나**(`checkPoints[]`)를 만든다. 질문은 만들지 않는다. 백엔드는 공통 요약(`summary`)을 함께 싣는다(없으면 없이 만든다).
     - 요약: 들어가는 질문 유형은 지원자가 대상 조건에 해당하는 것만이다(`target: ALL` 은 늘. 판단이 어려우면 `unsure` 를 따른다). 순서는 `questionSetting.types` 의 순서. 한 칸은 지원자 정보에 **적혀 있는 사실**만 1 ~ 2문장(`summary`)과 근거가 된 지원자 정보 항목 이름(`sources`, 「지원자 정보.항목」 모양)이다. 면접에서 물어 확인할 것은 쓰지 않는다. `questionTypeName` 은 `types[].name` 그대로.
     - 확인할 점: 요약에 들어간 질문 유형마다 하나. `questionTypeName` · `title`(제목) · `detail`(무엇을 물어 확인할지). 요약의 사실을 보고 면접에서 물어 확인할 것을 쓴다.
@@ -1285,6 +1285,9 @@
   - `briefInfo`(2026-12-05 바뀜. 새 DB 구상 `experienced-db.md` 3.13 · 3.14절): 사전 리포트의 상태(`status` · `generatedAt` · `attempts` · `maxAttempts` · `nextRetryAt` · `showingPrevious` · `reason`)를 10.2 와 같은 뜻으로 준다. `needsRegeneration` 은 늘 `false`, `regenerationCause` 는 늘 `null` 이다. `missingAttachments`(더함): 지금 쓰는 사전 리포트가 쓰지 못한 첨부파일의 파일 이름. `changedAttachments`: 지금 쓰는 사전 리포트를 만든 뒤에 추출 결과가 바뀐 첨부파일의 파일 이름, `stale` 은 그것이 하나라도 있는가.
   - `interviews[].questions[]` 의 `id` 는 글자다(`EQI` + 날짜 8자리 + 번호 8자리. 2026-12-05. 앞에는 그 면접의 질문 번호(숫자)였다). `lastAttemptedAt` 은 마지막으로 시도한 때다.
   - `interviews[].round` 는 사람이 "다시 만들기"로 만든 횟수다(다시 추출로 다시 만든 것은 세지 않는다). `regeneratedBy` 는 누른 사람의 이름(사번을 저장하고 이름은 사내 사람 정보(`USERS`)에서 찾는다).
+  - **면접 종류별 리포트: 요약과 확인할 점(2026-12-15 더함. 신입 10.2 와 같다)**: 공통 사전 리포트 다음에 면접 종류마다 면접 종류별 리포트를 만들고(표 `experienced_interview_kind_report` · `experienced_check_point`), 질문은 그 확인할 점 하나에서 하나씩 만든다. `interviews[].kindSummary` · `questions[].checkPoint` 와 `briefInfo.status`(공통 부분과 면접 종류별 리포트를 묶은 값) · `briefChanged`(면접 종류별 리포트도 본다)는 10.2 와 같은 뜻이다.
+    - 경력만의 것: 면접 종류별 리포트는 그 면접 종류의 기본 질문을 만들 때 함께 만든다(없을 때, 또는 공통 사전 리포트를 새로 만드는 중일 때. 다시 추출로 사전 리포트를 다시 만들면 잠기지 않은 면접 종류의 것도 다시 만든다). 질문만 다시 만들 때는 지금 것을 그대로 쓴다. 만든 까닭은 질문 묶음과 같은 값(`FIRST` · `ATTACHMENT_CHANGED` · `MANUAL`)이다.
+    - 이 날 전에 만든 질문은 `checkPoint` 가 `null` 이고, 면접 종류별 리포트가 없으면 `kindSummary.status` 는 `NONE` 이다(다시 만들면 채워진다).
 - `attachments[]`: `{ attachmentId, seq, docType, fileName, fileSize, kind, method, status, extractionStatus, reason, text, chars, check, round, reextractedBy, extractedAt, locked, issue }`
   - `attachmentId`(2026-12-05 더함): 첨부파일 ID(`EXA` + 날짜 8자리 + 번호 8자리).
   - `extractionStatus`(2026-12-05 더함): 저장된 상태 여섯 가지 그대로. `WAITING`(원본을 받기 전) · `DOWNLOAD_FAILED`(원본 받기 실패) · `RUNNING`(추출 중) · `OK` · `LOW` · `FAILED`(추출 실패). `status` 는 앞과 같은 네 가지다: 받기 전은 `RUNNING`, 받기 실패는 `FAILED` 로 보인다.
@@ -1351,7 +1354,7 @@
     - **기다리지 않는다(2026-12-09 바뀜)**: 10.3 과 같다. 접수한 뒤의 지원자 팝업을 돌려주고, 만드는 동안 그 면접 종류는 `partialRunning: true` 이며 앞의 질문이 그대로 보인다. 다 만들면 우리 면접의 질문으로도 옮겨 적는다.
     - `interviewType` 이 없으면 400 `VALIDATION`. 지금 정상으로 만들어진 질문(`OK` · `SHORT` · `FALLBACK`)이 없거나 고른 id 가 그 질문이 아니면 409 `QUESTION_CHANGED`(화면은 지원자를 새로 읽는다). `"질문 id#f순번"` 의 질문이 지금 질문이 아니거나 그런 순번의 꼬리 질문이 없어도 같은 409 다. 잠김 · 만드는 중 · 없는 면접 종류는 앞과 같은 409.
     - 질문의 순서와 수는 그대로다. 새 질문은 Agent 가 새로 만든 묶음에서 같은 질문 유형의 것을 먼저 가져온다. 만들지 못하면(Agent 오류, 가져올 것이 없음, 서버가 멈춤) 그 면접 종류가 `FAILED` · `showingPrevious: true` 가 되고 앞의 질문이 그대로 쓰인다(다시 시도하지 않는다. 2026-12-09 전에는 502 `REGEN_FAILED` 였다).
-- **사전 리포트만 다시 만들기(2026-12-09 더함)**: 10.3 의 같은 이름의 규칙과 같다(`POST /experienced/applicants/{applicantId}/pre-interview-report/regenerate`). 질문이 잠긴 면접 종류가 있거나 면접일이 지난 지원자면 409 `BRIEF_LOCKED`, 만드는 중이면 409 `BRIEF_RUNNING`. 다시 추출이 끝난 뒤의 자동 다시 만들기(사전 리포트와 질문을 함께)는 그대로다.
+- **사전 리포트만 다시 만들기(2026-12-09 더함)**: 10.3 의 같은 이름의 규칙과 같다(`POST /experienced/applicants/{applicantId}/pre-interview-report/regenerate`). 질문이 잠긴 면접 종류가 있거나 면접일이 지난 지원자면 409 `BRIEF_LOCKED`, 공통 부분이나 면접 종류별 리포트를 만드는 중이면 409 `BRIEF_RUNNING`. 공통 부분과 함께 질문을 만들 수 있는 면접 종류(맞춘 일정이 있고 쓰는 것)의 면접 종류별 리포트도 다시 만든다(2026-12-15). 다시 추출이 끝난 뒤의 자동 다시 만들기(사전 리포트와 질문을 함께)는 그대로다.
 - **질문 잠금**: 그 면접 종류의 면접일이 오늘이거나 지났거나, 면접을 시작했거나, 지원자의 마지막 면접일이 지났으면 다시 만들 수 없다. 면접일이 오늘이고 면접을 시작하지 않았는데 질문이 하나도 없으면 잠기지 않는다(신입과 같다. 가져올 때도 만든다).
 - 지금 질문을 만들 수 있는 면접 종류는 코드가 `JOB` · `PERSONALITY` 인 것뿐이다. 그 밖의 코드는 `FAILED`("맞는 면접 종류가 없습니다")로 보이고, 그 코드의 일정은 면접을 만들지 않는다.
 - **첨부파일**(2026-12-05. 새 DB 구상 `experienced-db.md` 2절 5번): 불러올 때 새로 받은 지원자의 목록만 받기 전(`WAITING`)으로 넣는다. 원본 파일은 불러오기가 끝난 뒤 하나씩 받아 파일 저장소에 두고(DB 에 넣지 않는다) 글자를 뽑는다. 받지 못하면 `DOWNLOAD_FAILED`. 이미 있는 지원자의 파일은 다시 받지 않는다.
@@ -1439,7 +1442,7 @@
   - `myPersona`: 마지막으로 다시 만들 때 고른 페르소나(다시 만든 적이 없으면 `defaultPersona`. 2026-12-10 부터 화면은 쓰지 않는다. 페르소나는 질문마다 본다). `defaultPersona`: 기본 질문 묶음을 만들 때 쓴 페르소나(없으면 `null`. 2026-12-06).
   - `followUp.pick`: 그 에이전트의 꼬리 질문 추천 수. `followUp.max`: 질문 하나에 자동으로 추천하는 횟수(`app.experienced.follow-up-max`, 기본 2. 문서에 정해진 값이 없어 설정으로 뒀다).
   - `regenLocked`: 면접이 시작됐다(진행 중 · 완료).
-  - `questions[]`: 12.1 의 질문 + `{ baseText, rewritten }`. Agent 가 만든 문장을 그대로 쓰므로 `baseText` 는 `text` 와 같고 `rewritten` 은 false 다. 질문의 `id` 는 기본 질문이든 내가 다시 만든 질문이든 글자(`EQI…`)이고 면접 방의 질문 id 와 같다(2026-12-06).
+  - `questions[]`: 12.1 의 질문 + `{ baseText, rewritten }`. Agent 가 만든 문장을 그대로 쓰므로 `baseText` 는 `text` 와 같고 `rewritten` 은 false 다. `checkPoint` 는 2026-12-15 부터 준다(11.2 와 같다). `firstScore` · `answerTypes` · `guide` · `defaultQuestionId` 는 경력에는 아직 없다. 질문의 `id` 는 기본 질문이든 내가 다시 만든 질문이든 글자(`EQI…`)이고 면접 방의 질문 id 와 같다(2026-12-06).
   - `questionNote`: 질문이 없을 때의 까닭.
   - `report`: 끝난 면접에만. 11.2 의 `report`(작업 상태 + `model`, `content`). `myMail`: 끝난 면접에만. 내게 보내는 메일의 작업 상태(11.2 의 `mails[]` 한 줄에서 면접위원 칸을 뺀 것).
 - 다시 만들기 요청: `{ questionIds[], personaId }`(12.1 과 같다). 응답은 면접 하나.
