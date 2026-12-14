@@ -899,7 +899,7 @@
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
 | GET | `/new-grad/applicant-files` | 지원자 파일 8종의 올린 기록 |
-| POST | `/new-grad/applicant-files` | 지원자 파일 하나 올리기(multipart: `file`, `table`, 선택 `applicantType`) |
+| POST | `/new-grad/applicant-files` | 지원자 파일 하나 올리기(multipart: `file`, `table`. 2026-12-14 `applicantType` 없앰) |
 | GET | `/new-grad/applicants?q=&applicantType=&applyDivision=&questionState=&page=&size=` | 지원자 목록과 질문 생성 결과 |
 | GET | `/new-grad/applicants/{applicantNo}` | 지원자 한 명: 사전 리포트와 면접 종류마다 질문 |
 | POST | `/new-grad/applicants/{applicantNo}/questions/regenerate` | 그 지원자의 질문 다시 만들기(사전 리포트가 없거나 "다시 만들 것"이면 사전 리포트도). body `{ interviewType? }` |
@@ -909,7 +909,7 @@
 | DELETE | `/new-grad/questions/regenerate-plan` | 그 예약 취소(204) |
 | GET | `/new-grad/questions/export?date=&interviewTypes=&followUps=&countOnly=` | 면접 질문 엑셀에 넣을 줄 |
 | GET | `/new-grad/schedule-files` | 일정 파일 네 칸(면접 종류 × 파일)의 올린 기록 |
-| POST | `/new-grad/schedule-files` | 일정 파일 하나 올리기(multipart: `file`, `kind` = `APPLICANT` \| `INTERVIEWER`, `interviewType` = `PERSONALITY` \| `JOB`, 선택 `applicantType`) |
+| POST | `/new-grad/schedule-files` | 일정 파일 하나 올리기(multipart: `file`, `kind` = `APPLICANT` \| `INTERVIEWER`, `interviewType` = `PERSONALITY` \| `JOB`. 2026-12-14 `applicantType` 없앰) |
 | GET | `/new-grad/schedule?interviewType=` | 조 목록, 조가 없는 지원자, 요약. `interviewType` = `PERSONALITY` \| `JOB` \| `ALL` |
 | GET | `/new-grad/schedule/members?q=&groupCode=&interviewType=` | 조에 넣을 면접위원 찾기 |
 | GET | `/new-grad/schedule/applicants?q=&interviewType=` | 조에 넣을 지원자 찾기 |
@@ -927,7 +927,7 @@
 - **올린 기록을 따로 저장하지 않는다(2026-12-05)**: `GET …/applicant-files` 의 `upload` 는 그 시즌 · 그 정보의 줄에서 읽는다. `uploadedAt` · `uploadedBy` = 가장 늦게 넣은 줄의 때 · 사람(이름. 사용자 목록에 없는 사번이면 `"-"`, 서버가 넣은 줄이면 `null`). 일정 파일 네 칸도 같다(그 시즌 · 그 면접 종류의 지원자 일정 · 면접위원 일정 줄에서 읽는다. 조 고치기로 넣은 줄도 센다).
 - 2026-12-06: `upload` 에서 `fileName` · `rows`(줄 수) · `kept` · `edits` · `editedAt` · `editedBy` 를 뺐다(새 DB 구상에 올린 기록 표가 없다). 파일 이름 · 줄 수 · 그대로 둔 수는 **올린 직후의 응답(`POST`)에만** 있다: `fileName`, `rows`(올린 뒤 그 정보의 줄 수), `kept`(면접일이 지나 앞의 내용을 그대로 둔 지원자 수. 일정 파일은 0). 화면에서 고친 횟수는 남기지 않는다.
 - `GET /new-grad/applicant-files` → `{ items: [{ table, name, upload }], applicantCount, orphanRows }`. `orphanRows` 는 기본사항에 없는 접수번호의 줄 수(다른 일곱 정보를 합쳐서).
-- `POST /new-grad/applicant-files` → `{ table, name, uploadedAt, uploadedBy, fileName, rows, kept, applicantType, applicantTypes, keptOtherRows }`. `applicantType`: 고른 유형 코드(고르지 않았으면 `null`). `applicantTypes`: 이번에 줄을 바꾼 유형 코드들(고른 유형, 고르지 않았으면 파일에 든 유형). `keptOtherRows`: 바꾼 유형이 아니라서 건드리지 않고 그대로 둔 앞 줄 수(다른 유형인 지원자의 줄 + 기본사항에 없는 접수번호의 줄. 세 유형이 모두 든 파일이면 0). `POST /new-grad/schedule-files` → `{ interviewType, interviewTypeName, kind, name, uploadedAt, uploadedBy, fileName, rows, kept, applicantType, applicantTypes, keptOtherRows, keptGroups }`(뜻은 지원자 파일과 같다. `keptOtherRows` 는 다른 유형의 줄이라 그대로 둔 앞 줄 수, `keptGroups` 는 면접일이 지나 그대로 둔 조 수. `kept` 는 0).
+- `POST /new-grad/applicant-files` → `{ table, name, uploadedAt, uploadedBy, fileName, rows, kept }`. `POST /new-grad/schedule-files` → `{ interviewType, interviewTypeName, kind, name, uploadedAt, uploadedBy, fileName, rows, kept, keptGroups }`(`keptGroups` 는 면접일이 지나 그대로 둔 조 수. `kept` 는 0). 2026-12-14 두 응답에서 `applicantType` · `applicantTypes` · `keptOtherRows` 를 뺐다(채용 시즌마다 유형이 하나라 유형마다 바꾸기가 없다).
 - `GET /new-grad/schedule-files` → `{ items: [{ interviewType, interviewTypeName, kind, name, upload }] }`. 네 칸이 인성(지원자 일정 · 면접위원) → 직무 순서로 온다.
 - **면접 일정은 채용 시즌 · 면접 종류마다 따로다(2026-12-05. 새 DB 구상 `new-grad-schedule-db.md`)**: 면접 종류는 인성 면접(`PERSONALITY`) · 직무 면접(`JOB`)이고, 파일 안의 열이 아니라 파일을 넣은 칸(`interviewType`)이 정한다. 같은 조 코드라도 인성 A1 과 직무 A1 은 다른 조다. 일정 경로의 `interviewType` 을 주지 않으면 `PERSONALITY` 로 본다(조회의 `ALL` 은 두 면접 종류를 함께). 모르는 값이면 400 `INTERVIEW_TYPE_INVALID`. 앞 판의 `PUT /new-grad/schedule/groups/{groupCode}`(면접 종류 없음)는 인성 면접의 조로 처리하고, 프런트가 새 경로로 바뀌면 없앤다.
 
@@ -1053,23 +1053,16 @@
 
 ### 10.3 규칙과 오류
 
-- **다시 올리기(2026-12-05 바뀜)**: 같은 정보의 지원자 파일을 다시 올리면 그 시즌 · 그 정보의 표에서 **파일에 든 유형의 지원자 줄**을 지우고 파일의 줄을 새로 넣는다(한 트랜잭션. 넣은 줄의 등록 · 수정 칸은 올린 사람 · 때). 파일에 없는 유형인 지원자의 앞 줄은 그대로 둔다(응답의 `keptOtherRows`). 세 유형이 모두 든 파일이면 그 정보 전체가 바뀐다(기본사항에 없는 접수번호의 앞 줄도 지운다).
-  - 파일에 든 유형: 기본사항은 줄의 "유형" 칸(빈 칸은 공채로 본다), 나머지 일곱 정보는 파일의 접수번호를 저장된 기본사항에서 찾은 유형이다.
-  - 새 파일에 든 접수번호의 앞 줄은 유형과 상관없이 새 줄로 바뀐다.
-  - 면접일이 지난 지원자의 줄은 앞의 것을 그대로 둔다(새 파일에 없어도 지우지 않는다. 응답의 `kept`).
-- **기본사항을 먼저 올린다(2026-12-05)**: 그 시즌에 지원자(기본사항의 줄)가 하나도 없으면 다른 일곱 파일은 받지 않는다(409 `APPLICANT_BASIC_FIRST`).
+- **지원자의 유형은 채용 시즌이 정한다(2026-12-14. 12/14 DB 설계 `new-grad-applicant.md` 2절)**: 그 시즌에 올린 지원자는 모두 시즌의 유형(10.4 `applicantType`)이다. 파일의 "유형" 값은 읽지 않고, 다른 유형의 파일인지 거르거나 거절하지 않는다(올리는 파일이 어느 유형인지 확인할 수 없다. 화면은 올리기 창 맨 위에 시즌의 유형을 알린다). 응답 · 화면의 지원자 `applicantType` 은 시즌의 유형이다. 질문 · 사전 리포트는 시즌의 유형 + 면접 종류의 에이전트로 만든다.
+- **다시 올리기(2026-12-14 바뀜)**: 같은 정보의 지원자 파일을 다시 올리면 그 시즌 · 그 정보의 표 **전체**를 새 파일의 줄로 바꾼다(한 트랜잭션. 넣은 줄의 등록 · 수정 칸은 올린 사람 · 때). 기본사항에 없는 접수번호의 앞 줄도 지운다. 다른 정보의 표는 그대로다.
+  - 면접일이 지난 지원자의 줄은 앞의 것을 그대로 둔다(새 파일에 없어도 지우지 않고, 새 파일의 그 지원자 줄은 넣지 않는다. 응답의 `kept`).
+  - 어느 파일이든 먼저 올릴 수 있다(2026-12-14 "기본사항을 먼저 올린다"와 409 `APPLICANT_BASIC_FIRST` 를 없앴다). 기본사항에 없는 접수번호의 줄은 받아 두고 `orphanRows` 로 센다.
 - **마감한 시즌에는 올릴 수 없다**(409 `SEASON_CLOSED`). 준비 중인 시즌에 기본사항을 처음 올리면 진행 중이 된다.
 - **줄의 순서 번호(2026-12-05)**: 여러 줄인 정보(학력사항 ~ 경력사항)는 지원자 안에서 순서 번호로 줄을 가린다. 파일의 순서 칸(순서 · 입력순서 · 경력입력순서)이 있으면 그 값을 쓰고, 비었거나 같은 지원자 안에서 겹치면 그 지원자의 가장 큰 번호 다음 번호를 매긴다. 입력과목 · 어학및자격사항은 순서 칸이 없어 파일의 줄 순서대로 1부터 매긴다. 에세이는 지원자당 한 줄이다(같은 접수번호가 여러 줄이면 마지막 줄).
 - **값 맞추기(2026-12-05)**: 년월 칸은 `YYYYMM` 으로 저장하고 `YYYY-MM` 으로 돌려준다(숫자 6자리로 읽을 수 없으면 비운다). 여부 칸(지원학력여부 · 인턴여부)은 `Y` · `N` 으로 맞춘다. 글자 칸은 표의 길이까지만 저장한다. 숫자 칸의 값이 표의 자릿수를 넘으면 파일을 받지 않는다(400 `VALUE_OUT_OF_RANGE`. 글에 줄 번호 · 열 · 값).
-- **유형 칸**: 기본사항을 올릴 때 "유형" 칸의 값을 유형 코드(`OPEN` · `INTERN` · `SCHOLARSHIP`)로 맞춰 저장한다. 받는 값은 코드(대소문자 무시)와 한글 이름(공백 무시) "공채", "인턴", "인턴 전환", "장학생"이다. 그 밖의 값이 있으면 파일을 받지 않는다(`APPLICANT_TYPE_INVALID`). 빈 칸은 그대로 둔다(유형을 골라 올렸으면 그 유형으로 채운다).
-- **유형을 골라 올리기**: `applicantType`(`OPEN` | `INTERN` | `SCHOLARSHIP`)을 같이 보내면 그 유형인 지원자의 줄만 바꾼다. 없거나 비어 있으면 위의 "다시 올리기"대로 파일에 든 유형의 줄을 바꾼다.
-  - 기본사항: 다른 유형의 앞 줄은 그대로 두고 고른 유형의 앞 줄만 새 줄로 바꾼다. 새 파일의 유형 칸이 고른 유형과 다른 줄이 있으면 파일을 받지 않는다(`APPLICANT_TYPE_MISMATCH`). 새 파일에 든 접수번호가 앞에서는 다른 유형이었다면 새 줄이 이긴다(그 지원자의 유형이 바뀐다).
-  - 나머지 일곱 정보: 올리기 전에 저장돼 있는 기본사항을 기준으로, 고른 유형이 아닌 지원자의 앞 줄과 기본사항에 없는 접수번호의 앞 줄은 그대로 두고, 고른 유형인 지원자의 앞 줄만 지운 뒤 새 줄을 더한다. 새 파일에 든 접수번호의 앞 줄은 유형과 상관없이 새 줄로 바뀐다.
-  - 면접일이 지난 지원자의 줄을 그대로 두는 규칙(`kept`)은 똑같이 적용된다.
-  - 일정 파일(`POST /new-grad/schedule-files`)도 `applicantType` 을 받는다. 일정 파일에는 유형 칸이 없어 유형은 그때 저장돼 있는 기본사항에서 읽는다(그래서 그 유형의 기본사항을 먼저 올린다). 고르지 않으면 파일에 든 유형의 줄만 바꾼다(지원자 일정: 파일에 든 지원자의 유형, 면접위원: 파일에 든 조에 있는 지원자의 유형). 세 유형이 모두 들었거나 유형을 하나도 알 수 없으면(기본사항 · 지원자 일정이 아직 없다) 그 면접 종류의 그 파일 전체를 바꾼다.
-    - 지원자 일정: 새 파일에 없는 접수번호 가운데 고른 유형이 아닌 지원자의 앞 줄(기본사항에 없는 접수번호 포함)은 그대로 둔다. 새 파일에 기본사항에서 다른 유형인 지원자가 있으면 파일을 받지 않는다(`APPLICANT_TYPE_MISMATCH`). 지원자가 없어진 조는 면접위원도 없으면 없어지고, 면접위원이 남았으면 면접일이 비워진다(전체를 바꿀 때는 지원자가 없는 모든 조, 아니면 이번에 줄이 바뀐 조만).
-    - 면접위원: 조의 유형은 그 조에 든 지원자(저장된 지원자 일정)의 유형이다. 새 파일에 없는 조 가운데 고른 유형의 지원자가 한 명도 없는 조의 앞 줄(지원자가 없는 조 포함)은 그대로 둔다. 새 파일의 조에 지원자가 있는데 고른 유형이 한 명도 없으면 파일을 받지 않는다(`APPLICANT_TYPE_MISMATCH`). 그래서 지원자 일정을 먼저 올린다.
-    - 평가위원조 코드는 유형과 상관없이 하나의 조다. 두 유형이 같은 코드를 쓰면 한 조로 합쳐진다(면접 종류가 다르면 다른 조다).
+- **유형 칸 · 유형을 골라 올리기는 없앴다(2026-12-14)**: 기본사항 파일의 "유형" 칸은 읽지 않는다(코드 그룹 `NEW_GRAD_APPLICANT_TYPE_RULE` 도 지웠다). 올리기의 `applicantType` 은 받지 않는다(보내도 보지 않는다). 400 `APPLICANT_TYPE_INVALID` · `APPLICANT_TYPE_MISMATCH` 도 없앴다.
+- **일정 파일 다시 올리기(2026-12-14 바뀜. 12/14 DB 설계 `new-grad-schedule.md` 2절 1)**: 그 시즌 · 그 면접 종류 · 그 파일(지원자 일정 · 면접위원)의 줄 **전체**를 새 파일의 줄로 바꾼다(면접일이 지난 조만 그대로). 유형마다 바꾸기 · `applicantType` · `APPLICANT_TYPE_MISMATCH` 는 없앴다. 지원자 일정을 바꿔 지원자가 없어진 조는 면접위원도 없으면 없어지고, 면접위원이 남았으면 면접일이 비워진다.
+  - 같은 평가위원조 코드는 한 조다(면접 종류가 다르면 다른 조다).
   - **일정 파일의 줄(2026-12-05)**: 다시 올리면 바꿀 줄을 실제로 지우고 새로 넣는다(다른 면접 종류의 줄은 건드리지 않는다).
     - **면접일이 지난 조는 그대로 둔다**: 그 조의 앞 줄을 지우지 않고, 새 파일에 그 조(와 그 조에 든 지원자)의 줄이 있어도 버린다. 응답의 `keptGroups` 가 그 조 수다.
     - 조의 면접일은 지원자 일정 파일의 면접일자다. **한 조에 다른 면접일이 섞이면 파일을 받지 않는다**(400 `SCHEDULE_GROUP_DATE_MIXED`).
@@ -1105,11 +1098,8 @@
 | 400 | `INTERVIEW_TYPE_INVALID` | 일정 경로의 `interviewType` 이 `PERSONALITY` · `JOB`(조회는 `ALL` 도)이 아니다 |
 | 400 | `SCHEDULE_GROUP_DATE_MIXED` · `TIME_SLOT_INVALID` | 지원자 일정 파일의 한 조에 다른 면접일이 섞였다 / 시간 칸이 오전 · 오후가 아니다(파일을 받지 않는다) |
 | 400 | `VALUE_OUT_OF_RANGE` | 지원자 파일의 숫자 칸(학점 · 점수 등)의 값이 표의 자릿수를 넘는다 / 일정 파일의 접수번호 · 평가위원조 · 사번이 표의 길이를 넘는다(파일을 받지 않는다. 글에 줄 번호 · 열 이름) |
-| 409 | `APPLICANT_BASIC_FIRST` | 그 시즌에 지원자가 없는데 기본사항이 아닌 지원자 파일을 올렸다 |
 | 404 · 409 | `SEASON_NOT_FOUND` · `SEASON_CLOSED` | 채용 시즌(10.4) |
 | 400 | `DUPLICATE_IN_FILE` | 기본사항 · 지원자 일정 파일 안에 같은 접수번호가 두 번 이상 나온다(파일을 받지 않는다. 글에 접수번호와 줄 번호) |
-| 400 | `APPLICANT_TYPE_INVALID` | 기본사항의 "유형" 칸에 알 수 없는 값이 있다(글에 줄 번호와 값) / 올리기의 `applicantType` 이 유형 코드가 아니다 |
-| 400 | `APPLICANT_TYPE_MISMATCH` | 유형을 골라 올린 기본사항에 다른 유형의 줄이 있다(글에 줄 번호와 값) / 유형을 골라 올린 지원자 일정에 다른 유형의 지원자가 있다(줄 번호와 접수번호) / 유형을 골라 올린 면접위원 파일에 다른 유형 지원자의 조가 있다(조 코드) |
 | 400 | `MEMBER_NOT_FOUND` · `APPLICANT_NOT_FOUND` | 조에 넣으려는 면접위원 · 지원자를 찾을 수 없다 |
 | 404 | `APPLICANT_NOT_FOUND` | 지원자 목록에 없는 접수번호 |
 | 404 | `GROUP_NOT_FOUND` | 없는 조 |
@@ -1147,7 +1137,7 @@
 ```
 
 - `id`: 글자 ID. `NGR` + 만든 날짜 8자리 + 번호 8자리.
-- `applicantType`(2026-12-14 더함): 시즌의 신입 유형. `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생) 가운데 하나다. 만들 때 꼭 고르고, 만든 뒤에는 바꾸지 않는다. 화면은 코드 표 `APPLICANT_TYPE` 의 이름 · 순서를 쓰고, 사용을 끈 유형은 고를 수 없다. 지금은 시즌에 적어 두기만 한다: 지원자의 유형은 아직 지원자 파일의 값이고(`applicantTypes`), 시즌의 유형을 지원자 모두의 유형으로 쓰는 것은 다음 변경이다. 기본 시즌(서버가 만듦)은 `OPEN`.
+- `applicantType`(2026-12-14 더함): 시즌의 신입 유형. `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생) 가운데 하나다. 만들 때 꼭 고르고, 만든 뒤에는 바꾸지 않는다. 화면은 코드 표 `APPLICANT_TYPE` 의 이름 · 순서를 쓰고, 사용을 끈 유형은 고를 수 없다. 그 시즌에 올린 지원자는 모두 이 유형이다(2026-12-14. 10.3). `applicantTypes` 는 지원자가 있으면 `[시즌의 유형]`, 없으면 `[]` 이다. 기본 시즌(서버가 만듦)은 `OPEN`.
 - `half`: `H1`(상반기) · `H2`(하반기). `status`: `READY`(준비 중) · `OPEN`(진행 중) · `CLOSED`(마감). 만들면 `READY` 이고, 그 시즌에 기본사항 파일을 처음 올리면 `OPEN` 이 된다.
 - `closedAt`: 마감일 = 그 시즌의 마지막 면접일 + 3일(면접 일정이 없으면 `null`). 마감한 때가 아니다. 면접 일정이 바뀔 때마다(일정 파일 올리기 · 조 고치기) 서버가 다시 넣는다. "+3일"은 `app.new-grad.close-days`.
 - `autoClosed`: 서버가 자동으로 마감했다(마감이고 수정아이디가 `SYSTEM`). `listUntil`: 마감한 시즌이 목록에 보이는 마지막 날(마감한 때 + 30일. `YYYY-MM-DD`). 마감일(`closedAt`)이 아니라 마감으로 바뀐 때부터 센다(2026-12-07. 새 DB 구상 `new-grad-db.md` 3.1): 관리자가 일찍 마감하면 그날부터 30일이다. 마감하지 않았으면 `null`.
