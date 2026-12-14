@@ -175,7 +175,7 @@
 - 처음 값: 견본 다섯(전통형, 행동 탐색형, 상황 가정형, 기술 심층형, 컬처핏형)을 표가 비어 있을 때 백엔드가 넣는다.
 - 오류: `PERSONA_NOT_FOUND`(404), `PERSONA_NAME_REQUIRED`(400) "페르소나명을 적어 주세요.", `PERSONA_DESCRIPTION_REQUIRED`(400) "설명을 적어 주세요.", `PERSONA_STYLE_REQUIRED`(400) "면접 스타일을 적어 주세요.", `TEXT_TOO_LONG`(400) "페르소나명은 20자까지 적을 수 있습니다." / "설명은 120자까지 적을 수 있습니다.", `BADGE_COLOR_INVALID`(400) "쓸 수 없는 배지 색입니다."(PATCH 에서 지금 색과 같으면 검사하지 않는다), `PERSONA_NAME_TAKEN`(409), `PERSONA_IN_USE`(409) "면접위원이 이 페르소나로 만든 질문이 있어 삭제할 수 없습니다. 더 쓰지 않으려면 사용을 꺼 주세요." 면접에 고를 때의 오류(`PERSONA_LOCKED`, `PERSONA_NOT_AVAILABLE`)는 2.5.
 - 없앤 것(2026-12-04): `questionType` · `followUpType` · `fit` · `recommended` · `custom`, `PERSONA_LAST_ONE` · `PERSONA_BUILT_IN`. 면접의 기본 선택은 질문 다시 만들기 작업 때 정리할 때까지 "쓰는 것 가운데 만든 순서가 가장 앞선 것"이다.
-- **반영 상태**(2026-12-05): frontend(모의 서버 포함), backend(새 DB 구상의 표 `persona`. 글자 ID · 지움 표시), Agent 로 가는 `persona`(4.1 · 4.3) 모두 이 모양이다. PERSONA_IN_USE 는 면접위원이 이 페르소나로 다시 만든 질문 묶음(신입 · 경력, 지우지 않은 것)이 있을 때 난다(2026-12-06. 면접마다 고르는 2.5 를 없애 "시작 · 끝난 면접" 조건은 없앴다).
+- **반영 상태**(2026-12-05): frontend(모의 서버 포함), backend(새 DB 구상의 표 `persona`. 글자 ID · 지움 표시), Agent 로 가는 `persona`(4.1 · 4.3) 모두 이 모양이다. PERSONA_IN_USE 는 면접위원이 이 페르소나로 다시 만든 경력 질문 묶음(지우지 않은 것)이 있을 때 난다(2026-12-15: 신입은 면접위원 묶음을 없애 빠졌다. 신입 페르소나 묶음은 막지 않는다. 2026-12-06. 면접마다 고르는 2.5 를 없애 "시작 · 끝난 면접" 조건은 없앴다).
 
 ### 2.13 시스템 상태
 
