@@ -1,0 +1,123 @@
+"""신입 면접 종류별 요약(KIND_SUMMARY)과 확인할 점에서 만드는 질문(CHECK_POINTS) — API 명세 4.1, 2026-12-14."""
+
+from __future__ import annotations
+
+import json
+
+from app.demo.data import DEMO_PROFILE
+from app.graphs.briefing import build_briefing_graph
+from app.graphs.runner import GraphRunner
+from app.schemas.internal import BriefingRequest
+from tests.conftest import ScriptedLLM
+
+_TYPES = [
+    {"name": "협업과 갈등 조정", "description": "팀에서 갈등을 푼 방식", "target": "ALL", "fallback": "팀에서 의견이 갈렸던 때를 말씀해 주세요."},
+    {"name": "실패와 회복", "description": "실패에서 배운 것", "target": "ALL", "fallback": "가장 크게 실패했던 경험을 말씀해 주세요."},
+    {"name": "지원 동기", "description": "지원 동기", "target": "ALL"},
+]
+
+
+def _request(parts: list[str], count: int = 2, kind: list[dict] | None = None, persona: dict | None = None,
+             points: list[dict] | None = None) -> BriefingRequest:
+    body = {"track": "NEW_GRAD", "interviewType": "PERSONALITY", "jobTitle": "SW개발",
+            "candidate": {"profile": DEMO_PROFILE}, "questionCount": {"jd": 0, "resume": count},
+            "questionSetting": {"ban": "", "types": _TYPES}, "parts": parts, "predictedFollowUps": 1,
+            "summary": {"headline": "공통 요약"}}
+    if kind is not None:
+        body["kindSummary"] = {"items": kind}
+    if persona:
+        body["persona"] = persona
+    if points is not None:
+        body["checkPoints"] = points
+    return BriefingRequest.model_validate(body)
+
+
+def _tasks(llm: ScriptedLLM) -> list[str]:
+    return [m[0].content.split("</task>")[0].replace("<task>", "").strip() for m in llm.chat.seen]
+
+
+async def test_kind_summary_one_item_per_type_in_type_order(providers, blind):
+    out = await GraphRunner(providers, blind).briefing(_request(["KIND_SUMMARY"]))
+    assert [i.question_type_name for i in out.kind_summary.items] == [t["name"] for t in _TYPES]
+    assert all(i.summary for i in out.kind_summary.items)
+    assert out.questions == [] and out.check_points == []
+    assert out.to_wire()["kindSummary"]["items"][0]["questionTypeName"] == "협업과 갈등 조정"
+
+
+async def test_kind_summary_drops_unknown_types_duplicates_and_blind_items(blind):
+    items = [{"questionTypeName": "실패와 회복", "summary": "재수강 뒤 A를 받았다.", "sources": ["학력사항.성적"]},
+             {"questionTypeName": "없는 유형", "summary": "무시", "sources": []},
+             {"questionTypeName": "실패와 회복", "summary": "두 번째 칸", "sources": []},
+             {"questionTypeName": "협업과 갈등 조정", "summary": "결혼 후에도 근무 의사가 있다.", "sources": []}]
+    llm = ScriptedLLM([json.dumps({"items": items})])
+    out = (await build_briefing_graph(llm, blind).ainvoke({"request": _request(["KIND_SUMMARY"])}))["response"]
+    assert _tasks(llm)[0] == "briefing.kind_summary"
+    assert [(i.question_type_name, i.summary) for i in out.kind_summary.items] == [("실패와 회복", "재수강 뒤 A를 받았다.")]
+
+
+async def test_check_points_then_one_question_per_check_point(providers, blind):
+    kind = [{"questionTypeName": "실패와 회복", "summary": "…"}, {"questionTypeName": "협업과 갈등 조정", "summary": "…"},
+            {"questionTypeName": "지원 동기", "summary": "…"}]
+    out = await GraphRunner(providers, blind).briefing(_request(["QUESTIONS", "CHECK_POINTS"], count=2, kind=kind))
+    # 확인할 점은 질문 유형의 순서로, 요약에 들어간 유형마다 하나. 질문으로 쓰지 않은 것도 돌려준다
+    assert [p.question_type_name for p in out.check_points] == ["협업과 갈등 조정", "실패와 회복", "지원 동기"]
+    assert [q.category for q in out.questions] == ["협업과 갈등 조정", "실패와 회복"]
+    assert not any(q.fallback for q in out.questions) and all(len(q.follow_ups) == 1 for q in out.questions)
+    assert out.summary.headline == ""  # 요약은 만들지 않았다
+
+
+async def test_check_points_only_for_types_in_kind_summary(providers, blind):
+    out = await GraphRunner(providers, blind).briefing(
+        _request(["QUESTIONS", "CHECK_POINTS"], count=5, kind=[{"questionTypeName": "지원 동기", "summary": "…"}]))
+    assert [p.question_type_name for p in out.check_points] == ["지원 동기"]
+    assert len(out.questions) == 1  # 모자라도 더 만들지 않는다
+
+
+async def test_check_question_missing_uses_type_fallback(blind):
+    points = {"checkPoints": [{"questionTypeName": t["name"], "title": f"{t['name']} 확인", "detail": "d"} for t in _TYPES]}
+    questions = {"questions": [{"order": 2, "text": "실패에서 무엇을 바꿨나요?", "intent": "i"}]}
+    llm = ScriptedLLM([json.dumps(points), json.dumps(questions)])
+    out = (await build_briefing_graph(llm, blind).ainvoke(
+        {"request": _request(["QUESTIONS", "CHECK_POINTS"], count=3)}))["response"]
+    assert _tasks(llm)[:2] == ["briefing.check_points", "briefing.check_questions"]
+    assert [(q.category, q.fallback) for q in out.questions] == [
+        ("협업과 갈등 조정", True), ("실패와 회복", False)]  # 지원 동기는 대체 질문이 없어 빠진다
+    assert out.questions[0].text == _TYPES[0]["fallback"]
+
+
+async def test_check_questions_carry_persona(providers, blind):
+    out = await GraphRunner(providers, blind).briefing(
+        _request(["QUESTIONS", "CHECK_POINTS"], count=1, persona={"name": "차분한 탐색형"}))
+    assert out.questions[0].text.startswith("[차분한 탐색형]")
+
+
+async def test_without_new_parts_nothing_changes(providers, blind):
+    out = await GraphRunner(providers, blind).briefing(_request(["QUESTIONS"], count=3))
+    assert out.kind_summary is None and out.check_points == [] and len(out.questions) == 3
+
+
+async def test_summary_and_check_points_in_one_request(providers, blind):
+    """백엔드의 면접 종류별 리포트: 요약과 확인할 점을 한 번에 만든다(질문은 만들지 않는다)."""
+    out = await GraphRunner(providers, blind).briefing(_request(["KIND_SUMMARY", "CHECK_POINTS"]))
+    names = [t["name"] for t in _TYPES]
+    assert [i.question_type_name for i in out.kind_summary.items] == names
+    assert [p.question_type_name for p in out.check_points] == names and all(p.title and p.detail for p in out.check_points)
+    assert out.questions == []
+
+
+async def test_questions_from_given_check_points(blind):
+    """질문은 실려 온 확인할 점에서 만든다: 확인할 점을 새로 만들지 않고, 그 순서대로 하나씩."""
+    points = [{"questionTypeName": "실패와 회복", "title": "재수강의 까닭", "detail": "d1"},
+              {"questionTypeName": "지원 동기", "title": "지원 계기", "detail": "d2"},
+              {"questionTypeName": "협업과 갈등 조정", "title": "팀장 역할", "detail": "d3"}]
+    llm = ScriptedLLM([])
+    out = (await build_briefing_graph(llm, blind).ainvoke(
+        {"request": _request(["QUESTIONS"], count=2, points=points)}))["response"]
+    assert _tasks(llm)[0] == "briefing.check_questions" and "briefing.check_points" not in _tasks(llm)
+    assert [q.category for q in out.questions] == ["실패와 회복", "지원 동기"]
+    assert out.check_points == []  # 만들지 않은 것은 돌려주지 않는다
+
+
+async def test_empty_given_check_points_make_no_questions(providers, blind):
+    out = await GraphRunner(providers, blind).briefing(_request(["QUESTIONS"], count=3, points=[]))
+    assert out.questions == []

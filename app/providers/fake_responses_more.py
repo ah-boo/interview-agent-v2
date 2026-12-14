@@ -8,6 +8,22 @@ from __future__ import annotations
 from app.providers.fake_responses import _PREDICTED_FOLLOW_UPS, _json, _load, _persona_mark, responder
 
 
+def _profile_fact(profile: dict, i: int) -> tuple[str, str]:
+    """(사실 한 문장, 근거 항목). 지원자 자료에서 i 번째로 쓸 만한 것을 돌려 가며 고른다."""
+    facts: list[tuple[str, str]] = []
+    for p in profile.get("projects") or []:
+        facts.append((f"'{p.get('title', '')}' 활동을 했다고 적었다.", "대내외활동.활동내용"))
+    for c in profile.get("careers") or []:
+        facts.append((f"{c.get('company', '')}에서 {c.get('role', '')}로 일했다고 적었다.", "경력사항.담당업무"))
+    for e in profile.get("essays") or []:
+        facts.append((f"자기소개서 '{e.get('title', '')}'에 경험을 적었다.", "자기소개서.내용"))
+    for e in profile.get("education") or []:
+        facts.append((f"{e.get('major', '')} 전공({e.get('degree', '')})이다.", "학력사항.전공"))
+    if not facts:
+        return "지원자 정보에 이 유형과 관계있는 사실이 적지 않다.", ""
+    return facts[i % len(facts)]
+
+
 @responder("briefing.follow_ups_again")
 def _briefing_follow_ups_again(tags: dict[str, str]) -> str:
     """질문마다 count 만큼, keep 에 없는 예상 꼬리질문을 낸다(질문마다 시작하는 문장을 달리하고 사전 리포트 때와 다른 자리부터 고른다)."""
@@ -20,3 +36,33 @@ def _briefing_follow_ups_again(tags: dict[str, str]) -> str:
         picks = [p for p in pool if p not in keep][: int(q.get("count", 1))]
         items.append({"order": order, "followUps": [mark + p for p in picks]})
     return _json({"items": items})
+
+
+@responder("briefing.kind_summary")
+def _briefing_kind_summary(tags: dict[str, str]) -> str:
+    """질문 유형마다 한 칸: 지원자 자료에서 돌려 가며 고른 사실 한 문장과 근거 항목(2026-12-14)."""
+    profile = _load(tags, "profile", {})
+    items = []
+    for i, t in enumerate(_load(tags, "question_types", [])):
+        fact, source = _profile_fact(profile, i)
+        items.append({"questionTypeName": t.get("name", ""), "summary": f"{t.get('name', '')}: {fact}",
+                      "sources": [source] if source else []})
+    return _json({"items": items})
+
+
+@responder("briefing.check_points")
+def _briefing_check_points(tags: dict[str, str]) -> str:
+    """면접 종류별 요약의 칸(없으면 질문 유형)마다 확인할 점 하나(2026-12-14)."""
+    kind = _load(tags, "kind_summary", [])
+    names = [k.get("questionTypeName", "") for k in kind] or [t.get("name", "") for t in _load(tags, "question_types", [])]
+    return _json({"checkPoints": [{"questionTypeName": n, "title": f"{n}에서 본인이 한 범위",
+                                   "detail": f"{n}와 관계있는 경험에서 본인이 직접 맡은 일과 그 결과를 확인한다."} for n in names if n]})
+
+
+@responder("briefing.check_questions")
+def _briefing_check_questions(tags: dict[str, str]) -> str:
+    """확인할 점마다 질문 하나(2026-12-14). 페르소나가 왔으면 이름을 앞에 붙인다."""
+    mark = _persona_mark(tags)
+    return _json({"questions": [{"order": int(c.get("order", 0)), "intent": c.get("detail", ""),
+                                 "text": f"{mark}{c.get('questionTypeName', '')}와 관련해 직접 맡았던 일과 그 결과를 구체적으로 말씀해 주세요."}
+                                for c in _load(tags, "check_points", [])]})

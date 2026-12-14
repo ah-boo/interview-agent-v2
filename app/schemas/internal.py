@@ -33,6 +33,26 @@ class BriefingSummary(CamelModel):
     timeline: list[TimelineItem] = Field(default_factory=list)
 
 
+class KindSummaryItem(CamelModel):
+    """신입 면접 종류별 요약의 한 칸: 질문 유형 하나에 지원자 정보에 적힌 사실 1 ~ 2문장과 근거 항목(API 명세 4.1. 2026-12-14)."""
+
+    question_type_name: str = ""
+    summary: str = ""
+    sources: list[str] = Field(default_factory=list)  # 「지원자 정보.항목」 이름
+
+
+class KindSummary(CamelModel):
+    items: list[KindSummaryItem] = Field(default_factory=list)
+
+
+class CheckPoint(CamelModel):
+    """면접에서 물어 확인할 것 하나. 질문 유형마다 하나(API 명세 4.1 의 CHECK_POINTS. 2026-12-14)."""
+
+    question_type_name: str = ""
+    title: str = ""
+    detail: str = ""
+
+
 class BankQuestion(CamelModel):
     # 질문 은행 ID. 백엔드는 글자(`QBK…`)를 보낸다(2026-12-06, API 명세 9.5)
     id: WireId
@@ -108,6 +128,10 @@ class BriefingRequest(CamelModel):
     applicant_type_name: str | None = None
     # 질문마다 미리 만들 예상 꼬리질문의 수. 없거나 0이면 만들지 않는다(백엔드는 실시간 기능을 쓰지 않는 면접에서만 보낸다)
     predicted_follow_ups: int | None = Field(default=None, ge=0, le=10)
+    # 확인할 점만 만들 때(parts 에 CHECK_POINTS, KIND_SUMMARY 없이) 백엔드가 싣는 그 면접 종류의 요약. 없으면 대상 조건을 직접 판단한다
+    kind_summary: KindSummary | None = None
+    # 신입 질문을 저장된 확인할 점에서 만들 때 백엔드가 싣는다(parts = ["QUESTIONS"]). 앞에서부터 확인할 점 하나에 질문 하나
+    check_points: list[CheckPoint] | None = None
 
     @property
     def applicant_type_label(self) -> str:
@@ -118,6 +142,15 @@ class BriefingRequest(CamelModel):
         """그 부분("SUMMARY" | "QUESTIONS")을 만들어야 하는가."""
         parts = [p.upper() for p in (self.parts or []) if p]
         return not parts or part in parts
+
+    def asks(self, part: str) -> bool:
+        """그 부분("KIND_SUMMARY" | "CHECK_POINTS")을 parts 에 적어 요청했는가. 적지 않으면 만들지 않는다(경력 · 앞의 요청은 그대로)."""
+        return part in [p.upper() for p in (self.parts or []) if p]
+
+    @property
+    def from_check_points(self) -> bool:
+        """질문을 확인할 점에서 만드는가: 확인할 점이 실려 왔거나 이번에 함께 만든다."""
+        return self.wants("QUESTIONS") and (self.check_points is not None or self.asks("CHECK_POINTS"))
 
 
 class GeneratedQuestion(CamelModel):
@@ -132,6 +165,8 @@ class GeneratedQuestion(CamelModel):
 class BriefingResponse(CamelModel):
     summary: BriefingSummary
     questions: list[GeneratedQuestion]
+    kind_summary: KindSummary | None = None  # parts 에 KIND_SUMMARY 일 때만
+    check_points: list[CheckPoint] = Field(default_factory=list)  # parts 에 CHECK_POINTS 일 때만(질문으로 쓰지 않은 것도)
     excluded: list[str] = Field(default_factory=list)
     model: str
 

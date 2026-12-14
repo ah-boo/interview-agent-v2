@@ -7,6 +7,9 @@
 요청에 실려 온 저장된 요약을 참고하며, 요약만이면 질문을 만들지 않는다. 건너뛴 부분은 비워서 돌려준다.
 요청에 페르소나(persona)가 오면 질문을 만드는 프롬프트에 싣고, predictedFollowUps 가 오면 마무리에서 질문마다 그 수만큼
 예상 꼬리질문을 붙인다(2026-11-30. 한 번의 호출로 모든 질문의 것을 만든다).
+신입의 면접 종류별 요약(parts 에 KIND_SUMMARY) · 확인할 점(parts 에 CHECK_POINTS)과 확인할 점에서 만드는 질문(요청에 checkPoints)은
+briefing_kind.py 가 한다(2026-12-14).
+확인할 점에서 만들 때는 JD · 이력서 질문을 만들지 않고, 모자란 만큼 더 만들기와 질문 예시로 채우기도 하지 않는다(모자란 채로 준다).
 """
 
 from __future__ import annotations
@@ -19,12 +22,13 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import Field
 
 from app.blind.filter import BlindFilter
+from app.graphs import briefing_kind
 from app.graphs.structured import call_structured
 from app.matching.tfidf import pair_similarity
 from app.prompts import briefing as prompts
 from app.providers.base import LLMProvider
 from app.schemas.common import CamelModel
-from app.schemas.internal import BriefingRequest, BriefingResponse, BriefingSummary, GeneratedQuestion
+from app.schemas.internal import BriefingRequest, BriefingResponse, BriefingSummary, CheckPoint, GeneratedQuestion, KindSummary
 
 MAX_REGENERATIONS = 1
 log = logging.getLogger(__name__)
@@ -57,6 +61,9 @@ class BriefingState(TypedDict, total=False):
     summary: BriefingSummary
     jd_questions: list[GeneratedQuestion]
     resume_questions: list[GeneratedQuestion]
+    kind_summary: KindSummary | None
+    check_points: list[CheckPoint]
+    check_questions: list[GeneratedQuestion]
     violations: list[str]
     attempt: int
     response: BriefingResponse
@@ -125,9 +132,30 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
             violations=state.get("violations")), BriefingSummary)
         return {"summary": summary}
 
+    async def kind_summary(state: BriefingState) -> dict:
+        req = state["request"]
+        if not req.asks("KIND_SUMMARY"):
+            return {"kind_summary": None}
+        return {"kind_summary": await briefing_kind.kind_summary(
+            llm, blind, req, state["summary"].to_wire(), state["profile"], state.get("violations"))}
+
+    async def check_questions(state: BriefingState) -> dict:
+        req = state["request"]
+        points: list[CheckPoint] = []
+        if req.asks("CHECK_POINTS"):
+            # 이번에 만든 요약이 있으면 그것, 없으면 실려 온 요약으로
+            points = await briefing_kind.check_points(
+                llm, blind, req, state.get("kind_summary") or req.kind_summary, state["profile"], state.get("violations"))
+        if not req.from_check_points:
+            return {"check_points": points, "check_questions": []}
+        questions = await briefing_kind.check_questions(
+            llm, blind, req, points if req.asks("CHECK_POINTS") else (req.check_points or []), state["profile"], _persona(state),
+            req.question_count.jd + req.question_count.resume, state.get("violations"))
+        return {"check_points": points, "check_questions": questions}
+
     async def jd_questions(state: BriefingState) -> dict:
         req = state["request"]
-        if req.question_count.jd <= 0 or not req.wants("QUESTIONS"):
+        if req.question_count.jd <= 0 or not req.wants("QUESTIONS") or req.from_check_points:
             return {"jd_questions": []}
         out = await call_structured(llm, prompts.build_jd_questions(
             **_typed(state), jd_text=req.jd_text, question_bank=[q.to_wire() for q in req.question_bank],
@@ -141,7 +169,7 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
 
     async def resume_questions(state: BriefingState) -> dict:
         req = state["request"]
-        if req.question_count.resume <= 0 or not req.wants("QUESTIONS"):
+        if req.question_count.resume <= 0 or not req.wants("QUESTIONS") or req.from_check_points:
             return {"resume_questions": []}
         out = await call_structured(llm, prompts.build_resume_questions(
             **_typed(state), profile=state["profile"], summary=state["summary"].to_wire(),
@@ -155,7 +183,7 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
     async def blind_check(state: BriefingState) -> dict:
         # 이번에 만들지 않은 요약은 검사하지 않는다(다시 만들 수 없는 것 때문에 질문을 한 번 더 만들지 않게)
         found = blind.check_obj(state["summary"].to_wire()) if state["request"].wants("SUMMARY") else []
-        for q in state["jd_questions"] + state["resume_questions"]:
+        for q in state["jd_questions"] + state["resume_questions"] + state.get("check_questions", []):
             found += blind.check_obj([q.text, q.intent, q.category])
         return {"violations": list(dict.fromkeys(f"{v.label}({v.matched})" for v in found)),
                 "attempt": state.get("attempt", 0) + 1}
@@ -171,14 +199,18 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
         # 만들지 않은 요약은 돌려주지 않는다(빈 요약). 백엔드는 요청한 부분만 저장한다
         summary_dict, _ = blind.scrub((state["summary"] if req.wants("SUMMARY") else BriefingSummary()).to_wire())
         questions: list[GeneratedQuestion] = []
-        for q in state["jd_questions"][:req.question_count.jd] + state["resume_questions"][:req.question_count.resume]:
+        checked = req.from_check_points
+        made = state.get("check_questions", []) if checked else (
+            state["jd_questions"][:req.question_count.jd] + state["resume_questions"][:req.question_count.resume])
+        for q in made:
             if blind.check_obj([q.text, q.intent, q.category]) or not q.text.strip():
                 continue
             if any(pair_similarity(q.text, kept.text) >= 0.9 for kept in questions):
                 continue
             questions.append(q)
         limit = req.question_count.jd + req.question_count.resume
-        types = req.question_setting.types if req.question_setting and req.wants("QUESTIONS") else []
+        # 확인할 점에서 만들었으면 대체 질문은 briefing_kind 가 이미 넣었다. 더 만들기 · 예시로 채우기는 하지 않는다
+        types = req.question_setting.types if req.question_setting and req.wants("QUESTIONS") and not checked else []
 
         def usable(text: str) -> bool:
             return bool(text.strip()) and not blind.check_obj([text]) and not any(
@@ -186,7 +218,7 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
 
         # 요청한 수보다 모자라면 모자란 만큼 한 번 더 만든다(질문 유형이 있으면 우선순위가 높은 유형부터).
         # 더 만들기가 실패해도 이미 만든 질문은 돌려준다.
-        if req.wants("QUESTIONS") and len(questions) < limit:
+        if req.wants("QUESTIONS") and not checked and len(questions) < limit:
             try:
                 more = (await call_structured(llm, prompts.build_more_questions(
                     **_typed(state), jd_text=req.jd_text, profile=state["profile"],
@@ -225,20 +257,25 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
                 questions.append(GeneratedQuestion(source="RESUME", category=t.name, text=text, intent=intent, fallback=True))
         await add_follow_ups(state, questions)
         return {"response": BriefingResponse(summary=BriefingSummary.model_validate(summary_dict),
-                                             questions=questions, excluded=state["excluded"], model=llm.model)}
+                                             questions=questions, excluded=state["excluded"], model=llm.model,
+                                             kind_summary=state.get("kind_summary"), check_points=state.get("check_points", []))}
 
     g = StateGraph(BriefingState)
     g.add_node("blind_filter", blind_filter)
     g.add_node("summarize", summarize)
+    g.add_node("kind_summary", kind_summary)
+    g.add_node("check_questions", check_questions)
     g.add_node("jd_questions", jd_questions)
     g.add_node("resume_questions", resume_questions)
     g.add_node("blind_check", blind_check)
     g.add_node("finalize", finalize)
     g.add_edge(START, "blind_filter")
     g.add_edge("blind_filter", "summarize")
-    g.add_edge("summarize", "jd_questions")
+    g.add_edge("summarize", "kind_summary")
+    g.add_edge("kind_summary", "jd_questions")
     g.add_edge("jd_questions", "resume_questions")
-    g.add_edge("resume_questions", "blind_check")
+    g.add_edge("resume_questions", "check_questions")
+    g.add_edge("check_questions", "blind_check")
     g.add_conditional_edges("blind_check", route, {"summarize": "summarize", "finalize": "finalize"})
     g.add_edge("finalize", END)
     return g.compile()

@@ -67,7 +67,9 @@ def test_briefing_contract_shape(client):
     r = client.post("/internal/v1/briefings", json=demo_briefing_request(), headers=INTERNAL)
     assert r.status_code == 200
     body = r.json()
-    assert set(body) == {"summary", "questions", "excluded", "model"}
+    # kindSummary · checkPoints 는 신입이 parts 로 요청할 때만 채운다(2026-12-14). 요청하지 않으면 null · []
+    assert set(body) == {"summary", "questions", "excluded", "model", "kindSummary", "checkPoints"}
+    assert body["kindSummary"] is None and body["checkPoints"] == []
     assert set(body["summary"]) == {"headline", "keyPoints", "strengths", "checkPoints", "timeline"}
     assert set(body["summary"]["timeline"][0]) == {"period", "text"}
     assert all(set(q) == {"source", "category", "text", "intent", "fallback", "followUps"} for q in body["questions"])

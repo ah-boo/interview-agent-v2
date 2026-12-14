@@ -1,0 +1,98 @@
+"""신입 사전 리포트의 면접 종류별 요약과, 확인할 점부터 만드는 질문의 프롬프트(API 명세 4.1. 12/14 DB 설계 6-1 · 6-2, 2026-12-14).
+
+- 면접 종류별 요약: 그 면접 종류의 질문 유형마다 한 칸. 지원자 정보에 적힌 사실만 쓴다(물어 확인할 것은 쓰지 않는다).
+- 확인할 점: 질문 유형마다 하나. 면접에서 물어 확인할 것(빈 곳 · 의문)을 제목과 설명으로 쓴다.
+- 질문: 확인할 점 하나에서 질문 하나.
+질문 유형 · 금지 질문 · 페르소나 · 지원자 유형 규칙은 briefing.py 의 것을 그대로 쓴다.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from langchain_core.messages import BaseMessage
+
+from app.prompts.briefing import _setting_parts, _type_parts
+from app.prompts.common import FAIRNESS, JSON_ONLY, build_messages, feedback_block, tag
+
+KIND_SUMMARY_TASK = "briefing.kind_summary"
+KIND_SUMMARY_VERSION = "v1"
+CHECK_POINTS_TASK = "briefing.check_points"
+CHECK_POINTS_VERSION = "v1"
+CHECK_QUESTIONS_TASK = "briefing.check_questions"
+CHECK_QUESTIONS_VERSION = "v1"
+
+_KIND_SUMMARY = f"""
+너는 면접관을 돕는 채용 보조자다. <question_types>는 이 면접(<interview_type>)에서 확인할 질문 유형이다. 유형마다 지원자 자료(<profile>)에서 그 유형과 관계있는 사실을 요약한다.
+- 지원자가 대상 조건에 해당하는 유형만 쓴다: target이 ALL이면 늘 쓰고, RULE이면 지원자 자료가 rule(대상 조건)에 해당할 때만 쓴다. 해당하는지 판단하기 어려우면 unsure를 따른다(SKIP이면 쓰지 않고 ASK면 쓴다).
+- 한 유형에 한 칸. summary는 그 유형의 description(확인하려는 것)과 관계있는 내용을 지원자 자료에 **적혀 있는 사실**만으로 1~2문장. 자료에 없는 것을 짐작해 쓰지 않는다.
+- 면접에서 물어 확인할 것(빈 곳 · 의문 · "확인 필요")은 쓰지 않는다. 그것은 다른 단계에서 쓴다.
+- sources에는 근거가 된 지원자 자료의 항목 이름을 「지원자 정보.항목」 모양으로 적는다(예: 대내외활동.활동내용).
+- questionTypeName에는 유형의 name을 글자 그대로 적는다. 순서는 <question_types>의 순서.
+- <summary>는 이 지원자의 공통 요약이다. 참고만 한다.
+- {FAIRNESS}
+{JSON_ONLY}
+형식: {{"items": [{{"questionTypeName": "", "summary": "", "sources": [""]}}]}}
+"""
+
+_CHECK_POINTS = f"""
+너는 면접 질문을 준비하는 채용 보조자다. 이 면접(<interview_type>)에서 물어 확인할 점을 질문 유형마다 하나씩 쓴다.
+- <kind_summary>가 있으면 그 칸의 유형마다 하나씩 쓴다(그 칸의 사실을 보고, 면접에서 물어 확인할 것을 쓴다).
+  <kind_summary>가 없으면 <question_types>의 대상 조건을 판단해 해당하는 유형마다 쓴다: target이 ALL이면 늘, RULE이면 지원자 자료가 rule에 해당할 때만(애매하면 unsure: SKIP은 쓰지 않고 ASK는 쓴다).
+- 확인할 점은 자료에 적힌 사실에서 아직 알 수 없는 것이다: 본인이 직접 한 범위, 판단의 근거, 빈 기간, 결과의 크기 같은 것. 자료에 없는 사실을 전제로 하지 않는다.
+- title은 20자 안팎의 제목, detail은 무엇을 물어 확인할지 한두 문장. questionTypeName에는 유형의 name을 글자 그대로 적는다. 순서는 <question_types>의 순서.
+- 유형의 ban과 <banned_questions>에 해당하는 것은 확인할 점으로 쓰지 않는다.
+- {FAIRNESS}
+{JSON_ONLY}
+형식: {{"checkPoints": [{{"questionTypeName": "", "title": "", "detail": ""}}]}}
+"""
+
+_CHECK_QUESTIONS = f"""
+너는 면접 질문을 준비하는 채용 보조자다. <check_points>의 확인할 점마다 그것을 확인하는 면접 질문을 하나씩 만든다.
+- 확인할 점 하나에 질문 하나. order는 <check_points>의 order 그대로 적는다.
+- 그 유형의 criteria(질문 생성 기준)를 따르고 examples(질문 예시)의 결을 참고한다. 예시를 그대로 베끼지 않는다.
+- 한 질문은 한 가지만 묻는다. 예/아니오로 끝나지 않게 묻는다. 지원자 자료(<profile>)에 없는 내용을 전제로 묻지 않는다.
+- intent에는 무엇을 확인하려는지 짧게 적는다.
+- {FAIRNESS}
+{JSON_ONLY}
+형식: {{"questions": [{{"order": 1, "text": "", "intent": ""}}]}}
+"""
+
+
+def build_kind_summary(*, track: str, interview_type: str, job_title: str, profile: dict[str, Any], summary: dict[str, Any],
+                       question_setting: dict[str, Any] | None, violations: list[str] | None = None,
+                       applicant_type: str = "") -> list[BaseMessage]:
+    rules, setting = _setting_parts(question_setting)
+    type_rule, type_tags = _type_parts(applicant_type)
+    return build_messages(
+        KIND_SUMMARY_TASK, KIND_SUMMARY_VERSION, _KIND_SUMMARY + type_rule,
+        tag("track", track), tag("interview_type", interview_type), *type_tags, tag("job_title", job_title),
+        tag("profile", profile), tag("summary", summary), *setting, feedback_block(violations or []),
+    )
+
+
+def build_check_points(*, track: str, interview_type: str, job_title: str, profile: dict[str, Any],
+                       kind_summary: list[dict[str, Any]], question_setting: dict[str, Any] | None,
+                       violations: list[str] | None = None, applicant_type: str = "") -> list[BaseMessage]:
+    rules, setting = _setting_parts(question_setting)
+    type_rule, type_tags = _type_parts(applicant_type)
+    return build_messages(
+        CHECK_POINTS_TASK, CHECK_POINTS_VERSION, _CHECK_POINTS + type_rule,
+        tag("track", track), tag("interview_type", interview_type), *type_tags, tag("job_title", job_title),
+        tag("profile", profile), *([tag("kind_summary", kind_summary)] if kind_summary else []), *setting,
+        feedback_block(violations or []),
+    )
+
+
+def build_check_questions(*, track: str, interview_type: str, job_title: str, profile: dict[str, Any],
+                          check_points: list[dict[str, Any]], question_setting: dict[str, Any] | None,
+                          persona: dict[str, Any] | None = None, violations: list[str] | None = None,
+                          applicant_type: str = "") -> list[BaseMessage]:
+    """check_points 는 [{order, questionTypeName, title, detail}]. 페르소나가 왔으면 질문의 표현에 반영한다."""
+    rules, setting = _setting_parts(question_setting, persona)
+    type_rule, type_tags = _type_parts(applicant_type)
+    return build_messages(
+        CHECK_QUESTIONS_TASK, CHECK_QUESTIONS_VERSION, _CHECK_QUESTIONS + type_rule + rules,
+        tag("track", track), tag("interview_type", interview_type), *type_tags, tag("job_title", job_title),
+        tag("profile", profile), tag("check_points", check_points), *setting, feedback_block(violations or []),
+    )
