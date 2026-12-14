@@ -285,7 +285,8 @@
 { "summary": { "headline": "...", "keyPoints": [], "strengths": [], "checkPoints": [], "timeline": [] },
   "kindSummary": { "items": [ { "questionTypeName": "협업과 갈등 조정", "summary": "...", "sources": ["대내외활동.활동내용"] } ] },
   "checkPoints": [ { "questionTypeName": "협업과 갈등 조정", "title": "...", "detail": "..." } ],
-  "questions": [ { "source": "RESUME", "category": "프로젝트", "text": "...", "intent": "...", "followUps": ["예상 꼬리질문"] } ],
+  "questions": [ { "source": "RESUME", "category": "프로젝트", "text": "...", "intent": "...", "followUps": ["예상 꼬리질문"],
+                   "firstScore": 63, "answerTypes": ["..."], "guide": ["..."] } ],
   "excluded": ["family"], "model": "..." }
 ```
 
@@ -304,6 +305,9 @@
 - `questionSetting`(선택, 2026-11-29 더함. 세 레포 합의 전 제안): 그 면접에 맞는 에이전트(면접 종류)의 질문 유형과 금지 질문이다. 에이전트는 면접의 `track` + 지원자의 유형(`applicantType`) + 면접의 종류(`interviewType`)로 찾는다. 백엔드는 사용 중인 질문 유형만 우선순위 순으로(앞이 먼저) 보낸다. 2026-12-14 더함: `purpose`(확인하려는 것), `rank`(순위. 같은 수면 같은 순위 묶음이고 묶음 안의 차례는 뜻이 없다), `group`(묶음 이름), `onlyFill`(모자랄 때만: 다른 질문 유형으로 질문 수를 채우지 못했을 때만 쓴다). 보내지 않으면 `purpose` ""· `rank` 는 보낸 순서 · `onlyFill` false 로 본다. 맞는 에이전트가 없거나, 지원자의 유형을 모르거나, 사용 중인 질문 유형도 공통 금지 질문도 없으면 보내지 않는다(그때는 지금까지와 같이 만든다).
   - Agent는 `types` 가 있으면 질문을 그 유형에 맞춰 만들고 `questions[].category` 에 유형의 `name` 을 그대로 적는다. 앞 유형부터 채우고, `criteria` 를 따른다. `target` 이 `RULE` 이면 지원자 자료가 대상 조건 글(`rule`)에 맞을 때만 그 유형의 질문을 만들고, 맞는지 판단하기 애매하면 `unsure` 가 `SKIP` 이면 만들지 않고 `ASK` 면 만든다. `target` 이 `ALL` 이면 모든 지원자에게 만든다(`rule` 은 `""`). `rule` 안의 「지원자 정보.항목」은 관리자가 고른 지원자 정보의 항목 이름이다(2026-12-05. 전에는 `conditionMode` · `conditions[{ source, fields, condition }]` 였다). `ban`(공통, 유형별)에 해당하는 질문은 만들지 않는다.
   - 어떤 유형의 질문이 하나도 없고 그 유형에 `fallback` 이 있으면 Agent가 그 글을 질문으로 넣고 `questions[].fallback: true` 로 준다(전체 질문 수 `questionCount` 를 넘지 않는 만큼). 그 밖의 질문은 `fallback: false`.
+  - `questions[].firstScore` · `answerTypes` · `guide`(2026-12-15 더함. 신입 질문 상세, v9 목업): **확인할 점에서 만든 질문**(요청에 `checkPoints` 를 실은 ③)에만 채운다. 그 밖의 질문 · 대체 질문은 `null` · `[]`.
+    - `firstScore`: 첫 질문 지수, 0 ~ 100 정수. 면접의 첫 질문으로 얼마나 알맞은가(지원자가 부담 없이 자기 경험으로 답을 시작할 수 있고 뒤 질문으로 이어지기 좋을수록 높다). 모델이 숫자를 주지 않으면 `null`.
+    - `answerTypes`: 예상 답변 유형 0 ~ 4개(한 줄 40자 안). `guide`: 평가 가이드 0 ~ 4개(한 줄 80자 안). 빈 줄 · 겹친 줄 · 블라인드 금지 항목이 든 줄은 Agent 가 뺀다.
   - 만든 질문이 `questionCount`(jd + resume)보다 모자라면(자료가 적은 지원자, 서로 겹치거나 금지 항목에 걸려 빠진 질문) Agent가 모자란 만큼 채운다(2026-11-30 더함). ① 모자란 수만큼 한 번 더 만든다: 이미 만든 질문과 겹치지 않게, 질문 유형이 있으면 앞(우선순위가 높은) 유형부터. 이 질문은 `fallback: false` 다. ② 위의 "질문이 하나도 없는 유형의 `fallback`"을 넣는다. ③ 그래도 모자라면 관리자가 적어 둔 글을 우선순위 순으로 넣는다: 먼저 유형마다의 `fallback`, 다음에 `examples` 의 줄을 한 줄씩(첫 줄을 모든 유형에서, 그다음 둘째 줄). 이 질문은 `fallback: true` 다. 질문 유형이 없으면 ①만 한다. 다 해도 모자라면 모자란 채로 준다(백엔드는 그 면접을 "질문 수 부족"으로 보여 준다).
   - Agent에 반영했다(2026-11-29). 실제 모델로 확인한 것은 아니다.
 - **Agent에 `persona`와 `predictedFollowUps`를 반영했다(2026-11-30. 실제 모델로 확인한 것은 아니다).** `persona`는 질문을 만드는 프롬프트에 싣는다(요약에는 싣지 않는다). `predictedFollowUps`가 1 이상이면 질문이 다 정해진 뒤 한 번의 호출로 질문마다 그 수만큼 `followUps`를 만든다(`persona.followUpGuide`를 반영한다. 대체 질문에도 붙인다). 금지 항목이 있거나 원래 질문과 겹치는 것은 빼므로 그 수보다 적을 수 있고, 만들지 못하면 `followUps`는 빈 배열이다(질문은 그대로 준다). `predictedFollowUps`가 없거나 0이면 `followUps`는 빈 배열이다.
@@ -991,7 +995,7 @@
                                      "items": [ { "questionTypeName": "협업과 갈등 조정", "summary": "…", "sources": ["대내외활동.활동내용"],
                                                   "checkPoint": { "title": "…", "detail": "…" } } ] },
                     "questions": [ { "id": "NGI2026112800000914", "order": 1, "text": "…", "followUps": ["…", "…"], "typeName": "직무", "priority": 1, "basis": [], "fallback": false,
-                                     "checkPoint": { "title": "…", "detail": "…" } } ] } ],
+                                     "checkPoint": { "title": "…", "detail": "…" }, "firstScore": 63, "answerTypes": ["…"], "guide": ["…"] } ] } ],
   "questionState": "OK" }
 ```
 
@@ -1009,6 +1013,7 @@
 - **면접 종류별 리포트: 요약과 확인할 점(2026-12-14 더함)**: 사전 리포트의 공통 부분(`brief`. 지원자마다 하나) 다음에, 면접 종류마다 "면접 종류별 리포트"를 만든다(표 `new_grad_interview_kind_report` · `new_grad_check_point`). 질문 유형마다 요약 한 칸과 확인할 점 하나가 짝이다.
   - `interviews[].kindSummary`: `{ status, generatedAt, reason, items[{ questionTypeName, summary, sources[], checkPoint }] }`. `status` 는 `briefInfo.status` 와 같은 값(`NONE` · `RUNNING` · `RETRY` · `SUCCEEDED` · `FAILED`, 가장 최근에 만들려던 것), `items` 는 지금 쓰는 것(없으면 `[]`. 질문 유형의 순서), `reason` 은 실패 · 다시 시도의 까닭. `summary` 는 지원자 정보에 적힌 사실, `checkPoint` 는 면접에서 물어 확인할 것 `{ title, detail }`(만들지 못한 칸은 `null`)이다.
   - `questions[].checkPoint`: 그 질문의 바탕 확인할 점 `{ title, detail }`. 대체 질문 · 확인할 점 없이 만든 질문은 `null` 이다. 고른 질문만 다시 만들면 옮겨 온 질문은 앞의 확인할 점을 그대로 가리킨다.
+  - `questions[].firstScore` · `answerTypes` · `guide`(2026-12-15 더함): Agent 응답(4.1)의 같은 칸을 저장한 것. 첫 질문 지수(0 ~ 100 또는 `null`), 예상 답변 유형 · 평가 가이드(글 배열, 없으면 `[]`). 확인할 점에서 만든 준비된 질문에만 있다(대체 질문 · 칸을 더하기 전에 만든 질문은 `null` · `[]`). 고른 질문만 다시 만들면 옮겨 온 질문은 앞의 값을 그대로 가진다. 관리자의 질문 상세(신입 질문 탭)가 쓴다. 면접위원 경로(12.1)의 질문 줄도 같은 모양이라 이 칸이 함께 오지만 면접위원 화면은 아직 보이지 않는다.
   - 만드는 순서: 공통 부분 → 면접 종류별 리포트(요약 → 확인할 점. 공통 부분의 요약을 보고 만든다) → 그 면접 종류의 질문(저장된 확인할 점 하나에서 질문 하나). 질문 묶음을 만들 때 공통 부분이나 그 면접 종류의 리포트가 없거나 "다시 만들 것"이면 함께 만든다. 면접 종류별 리포트가 끝내 실패하면 질문은 확인할 점 없이 지금까지와 같이 만든다.
   - `briefInfo.status` 는 공통 부분과 면접 종류별 리포트를 묶은 것이다: 하나라도 만드는 중 · 다시 시도 기다림이면 그 값, 아니면 공통 부분의 값.
   - "사전 리포트만 다시 만들기"(10.3)는 잠기지 않은 것(공통 부분과 면접 종류별 리포트)을 모두 새로 만든다. 면접 종류별 리포트는 그 면접 종류의 질문이 잠기면(`interviews[].locked`) 잠기고, 공통 부분은 면접 종류 가운데 하나라도 잠기면 잠긴다. `briefInfo.locked` 는 모두 잠겼을 때(또는 마감한 시즌) `true` 다. 일부만 잠겼으면 잠기지 않은 것만 만든다.
