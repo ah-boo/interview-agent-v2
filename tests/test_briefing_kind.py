@@ -121,3 +121,16 @@ async def test_questions_from_given_check_points(blind):
 async def test_empty_given_check_points_make_no_questions(providers, blind):
     out = await GraphRunner(providers, blind).briefing(_request(["QUESTIONS"], count=3, points=[]))
     assert out.questions == []
+
+
+async def test_check_points_follow_rank_groups_and_fill_only(blind):
+    """확인할 점의 차례(질문을 고를 차례): 순위 순, 같은 순위 안에서는 모델이 둔 차례, 모자랄 때만은 맨 뒤(2026-12-14)."""
+    req = _request(["CHECK_POINTS"])
+    req.question_setting.types[0].rank, req.question_setting.types[0].only_fill = 1, True
+    req.question_setting.types[1].rank = 2
+    req.question_setting.types[2].rank = 1
+    names = [t["name"] for t in _TYPES]
+    llm = ScriptedLLM([json.dumps({"checkPoints": [{"questionTypeName": n, "title": f"{n} 제목", "detail": "d"} for n in names]},
+                                  ensure_ascii=False)])
+    out = (await build_briefing_graph(llm, blind).ainvoke({"request": req}))["response"]
+    assert [p.question_type_name for p in out.check_points] == [names[2], names[1], names[0]]

@@ -40,7 +40,9 @@ _CHECK_POINTS = f"""
 - <kind_summary>가 있으면 그 칸의 유형마다 하나씩 쓴다(그 칸의 사실을 보고, 면접에서 물어 확인할 것을 쓴다).
   <kind_summary>가 없으면 <question_types>의 대상 조건을 판단해 해당하는 유형마다 쓴다: target이 ALL이면 늘, RULE이면 지원자 자료가 rule에 해당할 때만(애매하면 unsure: SKIP은 쓰지 않고 ASK는 쓴다).
 - 확인할 점은 자료에 적힌 사실에서 아직 알 수 없는 것이다: 본인이 직접 한 범위, 판단의 근거, 빈 기간, 결과의 크기 같은 것. 자료에 없는 사실을 전제로 하지 않는다.
-- title은 20자 안팎의 제목, detail은 무엇을 물어 확인할지 한두 문장. questionTypeName에는 유형의 name을 글자 그대로 적는다. 순서는 <question_types>의 순서.
+- 유형에 purpose(확인하려는 것)가 있으면 그것을 이 지원자에게서 확인할 수 있게 쓴다.
+- title은 20자 안팎의 제목, detail은 무엇을 물어 확인할지 한두 문장. questionTypeName에는 유형의 name을 글자 그대로 적는다.
+- 순서는 질문을 고를 차례다: onlyFill이 아닌 유형을 rank가 작은 것부터, rank가 같으면 지원서와 관련이 큰 유형부터 두고, onlyFill인 유형을 맨 뒤에 둔다.
 - 유형의 ban과 <banned_questions>에 해당하는 것은 확인할 점으로 쓰지 않는다.
 - {FAIRNESS}
 {JSON_ONLY}

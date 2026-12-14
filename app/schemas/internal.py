@@ -88,6 +88,11 @@ class QuestionTypeSetting(CamelModel):
     examples: str = ""  # 질문 예시
     fallback: str = ""  # 대체 질문(이 유형의 질문을 만들지 못했을 때 넣는다)
     ban: str = ""  # 이 유형의 금지 질문
+    # 2026-12-14(API 명세 4.1): 확인하려는 것 · 순위(같은 수면 같은 순위 묶음) · 묶음 이름 · 모자랄 때만
+    purpose: str = ""
+    rank: int | None = None  # 없으면 보낸 순서
+    group: str = ""
+    only_fill: bool = False
 
 
 class QuestionSetting(CamelModel):

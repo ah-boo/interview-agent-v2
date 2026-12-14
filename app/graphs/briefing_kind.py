@@ -52,6 +52,23 @@ def _one_per_type(names: list[str], rows: list[Any], name_of) -> list[Any]:
     return [first[n] for n in names if n in first]
 
 
+def _pick_order(req: BriefingRequest, rows: list[Any], name_of, *, rank_by_index: bool = True) -> list[Any]:
+    """질문을 고를 차례(API 명세 4.1): 모자랄 때만이 아닌 것을 순위 순으로, 같은 순위 안에서는 받은 차례(모델이 관련이 큰 것부터 둔다), 모자랄 때만은 맨 뒤.
+    질문 유형 설정이 없거나 이름을 모르면 받은 차례 그대로. rank 가 없는 유형은 rank_by_index 면 보낸 순서를 순위로 보고,
+    아니면(저장된 확인할 점을 받았을 때) 모두 같은 순위로 보아 받은 차례를 남긴다."""
+    types = {t.name.strip(): (i, t) for i, t in enumerate(req.question_setting.types if req.question_setting else [])}
+
+    def key(pair: tuple[int, Any]) -> tuple[int, int, int]:
+        at, row = pair
+        found = types.get((name_of(row) or "").strip())
+        if not found:
+            return (0, 10**6, at)
+        i, t = found
+        return (1 if t.only_fill else 0, t.rank if t.rank is not None else (i + 1 if rank_by_index else 0), at)
+
+    return [row for _, row in sorted(enumerate(rows), key=key)]
+
+
 async def kind_summary(llm: LLMProvider, blind: BlindFilter, req: BriefingRequest, common: dict[str, Any],
                        profile: dict[str, Any], violations: list[str] | None) -> KindSummary:
     """그 면접 종류의 질문 유형마다 요약 한 칸. 질문 유형이 없으면 빈 요약."""
@@ -86,9 +103,15 @@ async def check_points(llm: LLMProvider, blind: BlindFilter, req: BriefingReques
     out = await call_structured(llm, prompts.build_check_points(
         **_common(req), profile=profile, kind_summary=items, question_setting=req.question_setting.to_wire(),
         violations=violations), _CheckPoints)
-    allowed = [i["questionTypeName"] for i in items] if items else names
-    points = [p for p in _one_per_type([n for n in names if n in allowed], out.check_points, lambda x: x.question_type_name)
-              if p.title.strip() and not blind.check_obj([p.title, p.detail])]
+    allowed = {i["questionTypeName"] for i in items} if items else set(names)
+    seen: set[str] = set()
+    points = []
+    for p in out.check_points:  # 모델이 둔 차례(같은 순위 안에서 관련이 큰 것부터)를 남긴다
+        n = (p.question_type_name or "").strip()
+        if n in names and n in allowed and n not in seen and p.title.strip() and not blind.check_obj([p.title, p.detail]):
+            seen.add(n)
+            points.append(p)
+    points = _pick_order(req, points, lambda x: x.question_type_name)
     for p in points:
         p.question_type_name, p.title, p.detail = p.question_type_name.strip(), p.title.strip(), p.detail.strip()
     return points
@@ -98,7 +121,8 @@ async def check_questions(llm: LLMProvider, blind: BlindFilter, req: BriefingReq
                           profile: dict[str, Any], persona: dict[str, Any] | None, limit: int,
                           violations: list[str] | None) -> list[GeneratedQuestion]:
     """확인할 점의 순서대로, 확인할 점 하나에서 질문 하나(최대 limit 개)."""
-    picked = [p for p in points if p.title.strip() and p.question_type_name.strip()][:max(0, limit)]
+    picked = _pick_order(req, [p for p in points if p.title.strip() and p.question_type_name.strip()],
+                         lambda x: x.question_type_name, rank_by_index=False)[:max(0, limit)]
     if not picked:
         return []
     setting = req.question_setting.to_wire() if req.question_setting else None
