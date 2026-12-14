@@ -435,7 +435,7 @@
 { "items": [ { "seq": 12, "speaker": "CANDIDATE", "speakerMethod": "LLM", "rawText": "...", "refinedText": "...",
                "startMs": 184200, "endMs": 191800, "matchedQuestionId": null } ] }
 // POST follow-ups 요청
-{ "basedOnSeq": 13, "items": [ { "clientId": "f-13-1", "text": "...", "rationale": "..." } ] }
+{ "basedOnSeq": 13, "model": "fast-model", "items": [ { "clientId": "f-13-1", "text": "...", "rationale": "..." } ] }
 // PUT refined-transcript 요청
 { "sttModel": "whisper-large-v3", "items": [ { "seq": 1, "speaker": "INTERVIEWER", "speakerMethod": "QUESTION_MATCH",
                "rawText": "...", "refinedText": "...", "startMs": 0, "endMs": 5200, "matchedQuestionId": "EQI2026120600000001" } ] }
@@ -844,6 +844,7 @@
 
 - `FollowUp` 응답(`GET /rooms/{id}/follow-ups`)에 `origin`: `PREPARED`(질문을 만들 때 미리 붙여 둔 예상 꼬리 질문) | `ANSWER`(지원자의 답변을 듣고 만든 것).
 - Agent 가 저장을 부탁할 때(`POST /internal/v1/rooms/{roomId}/follow-ups`) 항목마다 `origin` 을 보낼 수 있다. 보내지 않으면 `ANSWER` 로 저장한다. 두 값이 아니면 400.
+- 같은 요청에 `model`(선택. 추천을 만든 모델 이름, Agent 는 `llm.fast`)을 보낸다(2026-12-15). 백엔드는 추천 줄에 모델 이름(100자까지)과 지시문 판(서버 글자 `follow-up-v1`)을 남긴다. 없거나 null 이면 모델 이름은 비운다. 화면 응답은 바뀌지 않는다. AI 리포트에도 지시문 판(`interview-report-v1`)을 남긴다(12/14 설계 공통 규칙 B4).
 - 이 값이 생기기 전에 저장된 꼬리 질문은 응답에서 `ANSWER` 로 준다.
 
 ```json
