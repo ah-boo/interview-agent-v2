@@ -79,6 +79,7 @@ class FollowUpItem(CamelModel):
 class FollowUpsRequest(CamelModel):
     based_on_seq: int
     items: list[FollowUpItem]
+    model: str | None = None  # 추천을 만든 모델 이름(llm.fast. 백엔드가 추천 줄에 남긴다. 2026-12-15)
 
 
 class RefinedTranscriptRequest(CamelModel):

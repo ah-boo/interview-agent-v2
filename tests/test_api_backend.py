@@ -199,7 +199,8 @@ async def test_http_backend_client_follows_contract_paths():
     assert all(key == "key-1" for _, _, key, _ in seen)
     assert seen[1][3] == {"items": [{"seq": 12, "speaker": "CANDIDATE", "speakerMethod": "LLM", "rawText": "r",
                                      "refinedText": "f", "startMs": 1, "endMs": 2, "matchedQuestionId": None}]}
-    assert seen[2][3] == {"basedOnSeq": 13, "items": [{"clientId": "f-13-1", "text": "t", "rationale": "", "origin": "ANSWER"}]}
+    assert seen[2][3] == {"basedOnSeq": 13, "items": [{"clientId": "f-13-1", "text": "t", "rationale": "", "origin": "ANSWER"}],
+                          "model": None}  # model 은 선택(2026-12-15)
     assert seen[3][3] == {"type": "QUESTION_ASKED", "message": "m", "data": {"questionId": 7001}}
 
 

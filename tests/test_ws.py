@@ -125,6 +125,7 @@ def test_full_flow_auth_audio_partial_final_matched_followup(client, container):
                              "matchedQuestionId"}
     fu = container.backend.of("follow-ups", ROOM)[-1]
     assert fu["basedOnSeq"] == 4 and fu["items"][0]["clientId"] == "f-4-1"
+    assert fu["model"] == container.providers.llm_fast.model  # 추천을 만든 모델 이름(백엔드가 남긴다. 2026-12-15)
     assert set(fu["items"][0]) == {"clientId", "text", "rationale", "origin"} and fu["items"][0]["origin"] == "ANSWER"
 
     # 재접속하면 lastSeq로 빈 구간을 안다

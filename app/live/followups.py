@@ -113,5 +113,5 @@ class FollowUpScheduler:
         s.matcher.add([MatchCandidate(KIND_FOLLOWUP, o["text"], ref=o["id"]) for o in out])
         await s.emit(events.followup_suggested(seq, out))
         s.deps.outbox.save_followups(s.room_id, FollowUpsRequest(
-            based_on_seq=seq, items=[FollowUpItem(client_id=o["id"], text=o["text"], rationale=o["rationale"],
+            based_on_seq=seq, model=s.deps.providers.llm_fast.model or None, items=[FollowUpItem(client_id=o["id"], text=o["text"], rationale=o["rationale"],
                                                   origin=o["origin"]) for o in out]))
