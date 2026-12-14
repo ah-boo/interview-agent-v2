@@ -256,6 +256,7 @@
 | GET | `/health` (접두사 없음) | `{ "status": "UP", "llm": "fake", "stt": "fake" }`. 선택 항목 `llmStatus`·`sttStatus`(`ServiceStatus`)가 있으면 백엔드의 시스템 상태(2.13)가 그 값을 쓴다. Agent 는 모델을 불러 본 결과로 싣는다(2026-12-06): 연달아 실패한 횟수로 `OK` · `DEGRADED` · `DOWN` 을 정하고, LLM 은 빠른 모델 · 품질 모델, 음성 인식은 실시간 · 사후 가운데 나쁜 쪽이다. 아직 한 번도 부르지 않은 모델은 `OK` 다 |
 | POST | `/internal/v1/briefings` | 사전 리포트와 질문 생성 |
 | POST | `/internal/v1/briefings/follow-ups` | 고른 예상 꼬리질문만 다시 만들기(4.1.1. 2026-12-09 더함) |
+| POST | `/internal/v1/briefings/restyle` | 질문 · 예상 꼬리질문의 말투만 페르소나에 맞게 바꾸기(4.1.2. 2026-12-15 더함) |
 | POST | `/internal/v1/evaluations` | AI 참고 평가. 2026-12-06 부터 백엔드는 부르지 않는다(AI 참고 평가를 없앴다. Agent 의 경로는 남아 있다) |
 | POST | `/internal/v1/reports` | 면접 후 보고서 |
 | POST | `/internal/v1/rooms/{roomId}/finalize` | 방 마무리(남은 음성 처리, 사후 STT 예약). `202`. `roomId` 는 글자(`ERM…`) |
@@ -331,6 +332,25 @@
 - 응답의 `questions` 는 요청과 같은 순서 · 같은 수다. 질문마다 `count` 까지 준다. 금지 항목이 있거나 원래 질문 · `keep` · 서로와 겹치는 것은 빼므로 그보다 적거나 빈 배열일 수 있다(모델 호출이 실패해도 빈 배열로 200).
 - 모델은 4.1 의 예상 꼬리질문과 같다(`llm.quality`, 작업 `briefing.follow_ups_again`). 페르소나는 `followUpGuide` · `interviewStyle` · `guard` 를 반영한다.
 - 오류: 키가 없으면 401, 모양이 틀리면 400 `VALIDATION_FAILED`(3장의 오류 형식).
+
+### 4.1.2 `POST /internal/v1/briefings/restyle` (2026-12-15 더함)
+
+신입 기본 질문 묶음이 끝나면 백엔드가 사용 중인 페르소나마다 부른다(10.3 의 "페르소나 묶음"). 질문을 새로 만들지 않고, 이미 만든 질문과 예상 꼬리질문의 **말투만** 그 페르소나에 맞게 바꾼다.
+
+```json
+// 요청
+{ "track": "NEW_GRAD", "interviewType": "PERSONALITY",
+  "persona": { /* 4.1 과 같다. 반드시 */ },
+  "questions": [ { "text": "질문 글", "followUps": ["예상 꼬리질문", "…"] } ] }
+// 응답
+{ "questions": [ { "text": "바꾼 질문 글", "followUps": ["바꾼 꼬리질문", "…"] } ], "model": "..." }
+```
+
+- `questions[]`: 1 ~ 50개, 질문마다 `followUps` 0 ~ 10개. 지원자 정보는 보내지 않는다(질문 글에 이미 들어 있다).
+- 응답의 `questions` 는 요청과 **같은 순서 · 같은 수**, 질문마다 `followUps` 도 같은 수다. 주제 · 묻는 것 · 질문 유형은 그대로 두고 면접 스타일 · 질문 길이 · 꼬리질문 가이드 · 지침(`guard`)만 반영한다. 페르소나 이름은 글에 넣지 않는다.
+- 바꾼 글에 금지 항목이 있거나 비었으면 그 글은 원래 글로 둔다. 모델이 수를 맞추지 못하거나 호출이 실패하면 502 `RESTYLE_FAILED`(3장의 오류 형식) — 백엔드는 그 묶음을 다시 시도한다.
+- 모델은 `llm.fast`, 작업 `briefing.restyle`.
+- 오류: 키가 없으면 401, 모양이 틀리면 400 `VALIDATION_FAILED`.
 
 ### 4.2 `POST /internal/v1/evaluations`
 
@@ -905,7 +925,7 @@
 | GET | `/new-grad/applicant-files` | 지원자 파일 8종의 올린 기록 |
 | POST | `/new-grad/applicant-files` | 지원자 파일 하나 올리기(multipart: `file`, `table`. 2026-12-14 `applicantType` 없앰) |
 | GET | `/new-grad/applicants?q=&applicantType=&applyDivision=&questionState=&interviewType=&page=&size=` | 지원자 목록과 질문 생성 결과(`interviewType`: 질문 탭의 면접 종류. 2026-12-14) |
-| GET | `/new-grad/applicants/{applicantNo}` | 지원자 한 명: 사전 리포트와 면접 종류마다 질문 |
+| GET | `/new-grad/applicants/{applicantNo}?personaId=` | 지원자 한 명: 사전 리포트와 면접 종류마다 질문(`personaId`: 그 페르소나의 질문으로. 2026-12-15) |
 | POST | `/new-grad/applicants/{applicantNo}/questions/regenerate` | 그 지원자의 질문 다시 만들기(사전 리포트가 없거나 "다시 만들 것"이면 사전 리포트도). body `{ interviewType? }` |
 | POST | `/new-grad/applicants/{applicantNo}/pre-interview-report/regenerate` | 그 지원자의 사전 리포트만 다시 만들기(질문은 그대로. 2026-12-09 더함). body 없음 |
 | POST | `/new-grad/questions/regenerate-check` | 확인이 필요한 지원자 모두 다시 만들기. body `{ startAt? }`(없으면 지금, 있으면 그 시각으로 예약) |
@@ -988,6 +1008,7 @@
                     "agent": { "id": 1, "track": "NEW_GRAD", "applicantType": "OPEN", "interviewType": "PERSONALITY", "name": "인성 면접", "enabled": true, "liveEnabled": false },
                     "target": 5, "maxFollowUps": 2, "locked": false, "interviewDate": "2026-11-30", "round": 0, "regeneratedBy": "",
                     "generatedAt": "2026-11-28T09:11:06+09:00", "reason": "", "status": "OK", "defaultPersona": null,
+                    "personaId": null, "personaStale": false, "note": "", "personas": [ { "id": "PSN2026120100000001", "name": "전통형", "tone": "blue", "state": "READY" } ],
                     "attempts": 1, "maxAttempts": 3, "nextRetryAt": null, "lastAttemptedAt": "2026-11-28T09:10:58+09:00",
                     "showingPrevious": false, "needsRegeneration": false, "regenerationCause": null,
                     "missingAttachments": [], "changedAttachments": [], "check": false,
@@ -1014,6 +1035,10 @@
   - `interviews[].kindSummary`: `{ status, generatedAt, reason, items[{ questionTypeName, summary, sources[], checkPoint }] }`. `status` 는 `briefInfo.status` 와 같은 값(`NONE` · `RUNNING` · `RETRY` · `SUCCEEDED` · `FAILED`, 가장 최근에 만들려던 것), `items` 는 지금 쓰는 것(없으면 `[]`. 질문 유형의 순서), `reason` 은 실패 · 다시 시도의 까닭. `summary` 는 지원자 정보에 적힌 사실, `checkPoint` 는 면접에서 물어 확인할 것 `{ title, detail }`(만들지 못한 칸은 `null`)이다.
   - `questions[].checkPoint`: 그 질문의 바탕 확인할 점 `{ title, detail }`. 대체 질문 · 확인할 점 없이 만든 질문은 `null` 이다. 고른 질문만 다시 만들면 옮겨 온 질문은 앞의 확인할 점을 그대로 가리킨다.
   - `questions[].firstScore` · `answerTypes` · `guide`(2026-12-15 더함): Agent 응답(4.1)의 같은 칸을 저장한 것. 첫 질문 지수(0 ~ 100 또는 `null`), 예상 답변 유형 · 평가 가이드(글 배열, 없으면 `[]`). 확인할 점에서 만든 준비된 질문에만 있다(대체 질문 · 칸을 더하기 전에 만든 질문은 `null` · `[]`). 고른 질문만 다시 만들면 옮겨 온 질문은 앞의 값을 그대로 가진다. 관리자의 질문 상세(신입 질문 탭)가 쓴다. 면접위원 경로(12.1)의 질문 줄도 같은 모양이라 이 칸이 함께 오지만 면접위원 화면은 아직 보이지 않는다.
+- **페르소나 질문(2026-12-15 더함. 질문 상세의 페르소나 칩)**:
+  - `interviews[].personas[]`: 사용 중인 페르소나마다(만든 순서) `{ id, name, tone, state }`. `state`: `READY`(지금 쓰는 기본 질문으로 만든 페르소나 질문이 있다) · `RUNNING`(만드는 중 · 다시 시도 기다림) · `FAILED`(만들지 못했다) · `NONE`(아직 없다). 지금 쓰는 기본 질문이 없거나 사용하지 않는 면접 종류면 빈 배열.
+  - `personaId` 쿼리: 주면 각 면접 종류의 `questions[]` 가 그 페르소나의 질문(지금 쓰는 페르소나 묶음)이고 `interviews[].personaId` 가 그 값이다. 그 페르소나의 질문이 아직 없으면 `questions[]` 는 빈 배열이고 `note` 에 까닭("만드는 중입니다." 등)을 둔다. 만드는 중 · 실패라도 앞의 기본 질문으로 만든 페르소나 질문이 있으면 그것을 보이고 `personaStale: true`. 주지 않으면 기본 질문이고 `personaId` 는 null, `personaStale` 은 false, `note` 는 "". 없는 페르소나면 404 `PERSONA_NOT_FOUND`, 사용하지 않는 페르소나면 400 `PERSONA_NOT_AVAILABLE`.
+  - 페르소나 질문의 `id` 는 그 묶음의 질문 id 이고 `defaultQuestionId` 가 짝인 기본 질문 id 다(기본 질문이면 null). 순서 · 유형 · `checkPoint` · `firstScore` · `answerTypes` · `guide` · `fallback` 은 기본 질문과 같고 `text` · `followUps` 만 다르다. 고르기 · 다시 만들기는 기본 질문에서만 한다(페르소나 질문의 id 는 받지 않는다: 409 `QUESTION_CHANGED`).
   - 만드는 순서: 공통 부분 → 면접 종류별 리포트(요약 → 확인할 점. 공통 부분의 요약을 보고 만든다) → 그 면접 종류의 질문(저장된 확인할 점 하나에서 질문 하나). 질문 묶음을 만들 때 공통 부분이나 그 면접 종류의 리포트가 없거나 "다시 만들 것"이면 함께 만든다. 면접 종류별 리포트가 끝내 실패하면 질문은 확인할 점 없이 지금까지와 같이 만든다.
   - `briefInfo.status` 는 공통 부분과 면접 종류별 리포트를 묶은 것이다: 하나라도 만드는 중 · 다시 시도 기다림이면 그 값, 아니면 공통 부분의 값.
   - "사전 리포트만 다시 만들기"(10.3)는 잠기지 않은 것(공통 부분과 면접 종류별 리포트)을 모두 새로 만든다. 면접 종류별 리포트는 그 면접 종류의 질문이 잠기면(`interviews[].locked`) 잠기고, 공통 부분은 면접 종류 가운데 하나라도 잠기면 잠긴다. `briefInfo.locked` 는 모두 잠겼을 때(또는 마감한 시즌) `true` 다. 일부만 잠겼으면 잠기지 않은 것만 만든다.
@@ -1125,6 +1150,13 @@
 | 502 | `REGEN_FAILED` | (2026-12-09 부터 쓰지 않는다: 고른 질문만 다시 만들기는 기다리지 않고, 실패는 그 면접 종류의 `FAILED` 로 보인다) |
 | 409 | `BRIEF_LOCKED` | 질문이 잠긴 면접 종류가 있어 사전 리포트를 다시 만들 수 없다(2026-12-09 더함) |
 | 409 | `BRIEF_RUNNING` | 이미 사전 리포트를 만드는 중이거나 다시 시도를 기다리는 중이다(2026-12-09 더함) |
+
+- **페르소나 묶음(2026-12-15 더함. 12/14 설계 6-2 의 3 · 6-3 의 1)**:
+  - 기본 질문 묶음이 결과(`OK` · `SHORT` · `FALLBACK`)를 내 지금 쓰는 줄이 되면, 같은 트랜잭션에서 사용 중인 페르소나마다 페르소나 묶음을 만드는 중으로 넣고 Agent 4.1.2 로 **말투만** 바꿔 채운다. 질문 수 · 순서 · 유형 · 확인할 점은 기본 묶음과 같고 줄마다 짝인 기본 질문을 가리킨다. 결과는 `OK` · `FAILED` 뿐이고, 페르소나마다 따로 다시 시도한다(최대 시도 횟수는 질문과 같다).
+  - 기본 묶음은 **페르소나 없이** 만든다(4.1 의 `persona` 를 보내지 않는다. 2026-12-15 바뀜. 그전에는 사용 중인 첫 페르소나로 만들었다).
+  - 고른 질문만 다시 만들면 새 기본 묶음에서 다시 만든 질문(과 그 꼬리질문)만 말투를 바꾸고, 나머지는 그 페르소나의 앞 묶음에서 옮겨 적는다.
+  - 저녁 자동 생성: 잠기지 않은 면접의 지금 쓰는 기본 묶음에 사용 중인 페르소나의 묶음이 없으면(새로 더하거나 다시 켠 페르소나, 이 기능 전에 만든 질문) 그 페르소나 묶음만 만든다. 만들다 실패한 것은 다시 고르지 않는다.
+  - 기본 묶음이 그사이 다시 만들어졌으면 끝난 페르소나 묶음은 지금 쓰는 줄이 되지 않는다. 페르소나를 끄거나 지워도 만든 묶음은 남는다. 지원자 목록 · 요약 · 확인 필요는 기본 묶음만 센다.
 
 ### 10.4 채용 시즌 (2026-12-05. 새 DB 구상 `new-grad-db.md` 와 목업의 채용 시즌 화면)
 
@@ -1382,7 +1414,7 @@
       - `mains` · `follows`(2026-12-10 더함): 지금 보이는 질문 가운데 내가 다시 만든 질문의 수, 꼬리 질문만 따로 다시 만든 예상 꼬리 질문의 수(질문과 함께 새로 나온 꼬리 질문은 세지 않는다).
       - `personaId` · `personaName` · `personaTone` 은 마지막으로 다시 만들 때 고른 페르소나다(2026-12-10 부터 화면은 쓰지 않는다. 페르소나는 질문마다 본다). `reasons` · `note` 는 저장하지 않아 늘 `[]` · `""` 이다.
     - `note`: 질문이 없을 때의 까닭(만들기 전 · 만드는 중 · 실패). 있으면 빈 글.
-    - `defaultPersona`: 따로 고르지 않으면 쓰이는 페르소나 `{ id, name, tone }`. 처음 질문을 만들 때 쓰는 기본 페르소나(쓰는 페르소나 가운데 맨 앞)이고, 쓰는 페르소나가 없으면 `null` 이다.
+    - `defaultPersona`: 2026-12-15 부터 늘 `null` 이다(기본 질문을 페르소나 없이 만든다. 10.3 "페르소나 묶음"). 그전에는 사용 중인 첫 페르소나였다.
 - 다시 만들기 요청: `{ interviewType, questionIds[], personaId(없거나 `null` 이면 페르소나 없이) }`. 응답은 지원자(위와 같은 모양).
   - `interviewType` 은 그 조의 면접 종류여야 한다(다르면 400 `INTERVIEW_TYPE_INVALID`). 보내지 않으면 그 조의 면접 종류로 본다.
   - `reasons` · `note`(다시 만드는 이유)는 2026-12-10 에 화면에서 뺐다. 보내도 보지 않는다.
