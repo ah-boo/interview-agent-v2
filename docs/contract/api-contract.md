@@ -1100,13 +1100,13 @@
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
 | GET | `/new-grad/seasons` | 채용 시즌 목록(지우지 않은 시즌. 최근에 만든 것부터. 마감하고 30일이 지난 시즌은 빠진다) → `{ items: [시즌] }` |
-| POST | `/new-grad/seasons` | 시즌 만들기. body `{ name, year, half }` → 시즌(201) |
+| POST | `/new-grad/seasons` | 시즌 만들기. body `{ name, year, half, applicantType }` → 시즌(201) |
 | GET | `/new-grad/seasons/{seasonId}` | 시즌 하나(목록에서 빠진 지난 시즌도 주소로는 열린다) |
 | POST | `/new-grad/seasons/{seasonId}/close` | 마감 → 시즌 |
 | DELETE | `/new-grad/seasons/{seasonId}` | 지우기(지움 표시) → `{ id }` |
 
 ```json
-{ "id": "NGR2026120500000001", "name": "2026년 하반기 신입 채용", "year": 2026, "half": "H2", "halfName": "하반기",
+{ "id": "NGR2026120500000001", "name": "2026년 하반기 신입 채용", "year": 2026, "half": "H2", "halfName": "하반기", "applicantType": "OPEN",
   "status": "OPEN", "statusName": "진행 중", "closedAt": null, "autoClosed": false, "listUntil": null,
   "createdAt": "2026-12-05T09:00:00+09:00", "createdBy": "김서연", "updatedAt": "2026-12-05T09:00:00+09:00", "updatedBy": "김서연",
   "applicants": 450, "applicantTypes": ["OPEN", "INTERN"], "groups": 12, "interviewers": 36,
@@ -1114,6 +1114,7 @@
 ```
 
 - `id`: 글자 ID. `NGR` + 만든 날짜 8자리 + 번호 8자리.
+- `applicantType`(2026-12-14 더함): 시즌의 신입 유형. `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생) 가운데 하나다. 만들 때 꼭 고르고, 만든 뒤에는 바꾸지 않는다. 화면은 코드 표 `APPLICANT_TYPE` 의 이름 · 순서를 쓰고, 사용을 끈 유형은 고를 수 없다. 지금은 시즌에 적어 두기만 한다: 지원자의 유형은 아직 지원자 파일의 값이고(`applicantTypes`), 시즌의 유형을 지원자 모두의 유형으로 쓰는 것은 다음 변경이다. 기본 시즌(서버가 만듦)은 `OPEN`.
 - `half`: `H1`(상반기) · `H2`(하반기). `status`: `READY`(준비 중) · `OPEN`(진행 중) · `CLOSED`(마감). 만들면 `READY` 이고, 그 시즌에 기본사항 파일을 처음 올리면 `OPEN` 이 된다.
 - `closedAt`: 마감일 = 그 시즌의 마지막 면접일 + 3일(면접 일정이 없으면 `null`). 마감한 때가 아니다. 면접 일정이 바뀔 때마다(일정 파일 올리기 · 조 고치기) 서버가 다시 넣는다. "+3일"은 `app.new-grad.close-days`.
 - `autoClosed`: 서버가 자동으로 마감했다(마감이고 수정아이디가 `SYSTEM`). `listUntil`: 마감한 시즌이 목록에 보이는 마지막 날(마감한 때 + 30일. `YYYY-MM-DD`). 마감일(`closedAt`)이 아니라 마감으로 바뀐 때부터 센다(2026-12-07. 새 DB 구상 `new-grad-db.md` 3.1): 관리자가 일찍 마감하면 그날부터 30일이다. 마감하지 않았으면 `null`.
@@ -1134,6 +1135,7 @@
 | --- | --- | --- |
 | 400 | `SEASON_NAME_REQUIRED` · `SEASON_NAME_TOO_LONG` | 이름이 비었다 / 60자를 넘는다 |
 | 400 | `SEASON_YEAR_INVALID` · `SEASON_HALF_INVALID` | 연도가 2000 ~ 2100 이 아니다 / 반기가 `H1` · `H2` 가 아니다 |
+| 400 | `SEASON_TYPE_INVALID` | 유형이 없거나 신입 유형(`OPEN` · `INTERN` · `SCHOLARSHIP`)이 아니거나 사용을 끈 유형이다(2026-12-14 더함) |
 | 404 | `SEASON_NOT_FOUND` | 없는(또는 지운) 시즌 |
 | 409 | `SEASON_NAME_TAKEN` | 지우지 않은 시즌에 같은 이름이 있다 |
 | 409 | `SEASON_ALREADY_CLOSED` | 이미 마감한 시즌을 마감하려 했다 |
