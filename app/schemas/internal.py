@@ -210,6 +210,33 @@ class FollowUpRedoResponse(CamelModel):
     model: str
 
 
+# ---------- 4.1.2 briefings/restyle (2026-12-15) ----------
+class RestyleQuestion(CamelModel):
+    """말투를 바꿀 질문 하나와 그 예상 꼬리질문."""
+
+    text: str = Field(min_length=1, max_length=2000)
+    follow_ups: list[str] = Field(default_factory=list, max_length=10)
+
+
+class RestyleRequest(CamelModel):
+    """이미 만든 질문 · 예상 꼬리질문의 말투만 페르소나에 맞게 바꾼다(API 명세 4.1.2). 지원자 정보는 받지 않는다."""
+
+    track: Track
+    interview_type: InterviewType
+    persona: PersonaSetting
+    questions: list[RestyleQuestion] = Field(min_length=1, max_length=50)
+
+
+class RestyleItem(CamelModel):
+    text: str
+    follow_ups: list[str] = Field(default_factory=list)  # 요청과 같은 수
+
+
+class RestyleResponse(CamelModel):
+    questions: list[RestyleItem]  # 요청의 questions 와 같은 순서 · 같은 수
+    model: str
+
+
 # ---------- 4.2 evaluations ----------
 class Criterion(CamelModel):
     code: str

@@ -26,7 +26,7 @@
 | --- | --- | --- |
 | `app/api/` | 내부 REST(API 명세 4장), 오류 형식, `X-Internal-Key` 검사 | `router`, `ApiError` |
 | `app/live/` | WebSocket(API 명세 3장), 방 파이프라인, 꼬리질문 시점, 사후 STT | `RoomManager`, `RoomSession`, `LocalHub`, `FollowUpScheduler` |
-| `app/graphs/` | LangGraph 그래프 7종(briefing, follow_ups_again, refine, followup, evaluation, report, rule_test)과 구조화 출력 | `GraphRunner`, `call_structured` |
+| `app/graphs/` | LangGraph 그래프 8종(briefing, follow_ups_again, restyle, refine, followup, evaluation, report, rule_test)과 구조화 출력 | `GraphRunner`, `call_structured` |
 | `app/prompts/` | 작업별 프롬프트 | `build_*` |
 | `app/providers/` | 모델 인터페이스, 레지스트리, 구현 | `LLMProvider`, `STTProvider`, `ProviderSet` |
 | `app/blind/` | 금지 항목 규칙과 필터 | `BlindFilter` |
@@ -63,6 +63,8 @@ blind_filter ─▶ generate ─▶ check
 - `check`는 금지 항목이 든 것, 원래 질문 · `keep` · 서로와 0.9 이상 비슷한 것, `count`를 넘는 것을 뺀다. 그래서 요청한 수보다 적게 돌아올 수 있다.
 - 모델이 실패하면 502가 아니라 빈 `followUps`로 200을 돌려준다. 백엔드는 앞의 꼬리질문을 그대로 둔다.
 - 모델은 `llm.quality`, 프롬프트는 `briefing.follow_ups_again`이다([prompts.md](prompts.md)).
+
+`POST /internal/v1/briefings/restyle` → `GraphRunner.restyle` → 그래프(`app/graphs/restyle.py`). API 명세 4.1.2(2026-12-15)다. 신입 페르소나 묶음: 만든 질문 · 예상 꼬리질문의 말투만 바꾼다. 모델은 `llm.fast`, 프롬프트는 `briefing.restyle`. 수가 맞지 않으면 502 `RESTYLE_FAILED`(백엔드가 다시 시도), 바꾼 글이 비었거나 금지 항목이 있으면 원래 글을 둔다.
 
 ## 4. 면접 중: 방 파이프라인
 

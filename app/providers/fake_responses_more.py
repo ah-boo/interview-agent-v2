@@ -38,6 +38,21 @@ def _briefing_follow_ups_again(tags: dict[str, str]) -> str:
     return _json({"items": items})
 
 
+@responder("briefing.restyle")
+def _briefing_restyle(tags: dict[str, str]) -> str:
+    """앞의 페르소나 표시를 떼고 이 페르소나 표시를 붙인다(2026-12-15). 수 · 순서는 그대로."""
+    mark = _persona_mark(tags)
+
+    def styled(text: str) -> str:
+        if text.startswith("[") and "] " in text:
+            text = text.split("] ", 1)[1]
+        return mark + text
+
+    items = [{"order": int(q.get("order", 0)), "text": styled(q.get("text", "")),
+              "followUps": [styled(f) for f in q.get("followUps", [])]} for q in _load(tags, "questions", [])]
+    return _json({"items": items})
+
+
 @responder("briefing.kind_summary")
 def _briefing_kind_summary(tags: dict[str, str]) -> str:
     """질문 유형마다 한 칸: 지원자 자료에서 돌려 가며 고른 사실 한 문장과 근거 항목(2026-12-14)."""
@@ -59,12 +74,22 @@ def _briefing_check_points(tags: dict[str, str]) -> str:
                                    "detail": f"{n}와 관계있는 경험에서 본인이 직접 맡은 일과 그 결과를 확인한다."} for n in names if n]})
 
 
+# 확인할 점 질문의 문장(차례마다 돌려 쓴다. 2026-12-15: 한 문장만 쓰면 서로 너무 비슷해 겹친 질문으로 빠졌다)
+_CHECK_TEMPLATES = [
+    "{}와 관련해 직접 맡았던 일과 그 결과를 구체적으로 말씀해 주세요.",
+    "{}에 해당하는 경험 가운데 하나를 골라, 그때 본인이 내린 판단과 이유를 설명해 주세요.",
+    "{}에서 가장 어려웠던 점은 무엇이었고, 그것을 어떻게 풀었나요?",
+    "{}와 관계있는 일에서 다른 사람과 의견이 달랐던 때가 있다면, 어떻게 맞췄는지 들려주세요.",
+    "{}를 돌아볼 때 지금 다시 한다면 무엇을 다르게 하시겠습니까?",
+]
+
+
 @responder("briefing.check_questions")
 def _briefing_check_questions(tags: dict[str, str]) -> str:
     """확인할 점마다 질문 하나(2026-12-14). 페르소나가 왔으면 이름을 앞에 붙인다."""
     mark = _persona_mark(tags)
     return _json({"questions": [{"order": int(c.get("order", 0)), "intent": c.get("detail", ""),
-                                 "text": f"{mark}{c.get('questionTypeName', '')}와 관련해 직접 맡았던 일과 그 결과를 구체적으로 말씀해 주세요.",
+                                 "text": mark + _CHECK_TEMPLATES[(int(c.get("order", 1)) - 1) % len(_CHECK_TEMPLATES)].format(c.get("questionTypeName", "")),
                                  # 2026-12-15: 첫 질문 지수(차례마다 다르게) · 예상 답변 유형 · 평가 가이드
                                  "firstScore": max(40, 92 - 11 * int(c.get("order", 1))),
                                  "answerTypes": ["경험을 구체적으로 설명", "팀 성과 위주로 설명", "자기소개서에 쓴 내용을 다시 말함"],

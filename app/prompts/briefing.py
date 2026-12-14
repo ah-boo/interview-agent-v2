@@ -21,6 +21,8 @@ FOLLOW_UPS_TASK = "briefing.follow_ups"
 FOLLOW_UPS_VERSION = "v1"
 FOLLOW_UPS_AGAIN_TASK = "briefing.follow_ups_again"  # 2026-12-09: 고른 예상 꼬리질문만 다시 만든다
 FOLLOW_UPS_AGAIN_VERSION = "v1"
+RESTYLE_TASK = "briefing.restyle"  # 2026-12-15: 만든 질문의 말투만 페르소나에 맞게 바꾼다(API 명세 4.1.2)
+RESTYLE_VERSION = "v1"
 
 _SUMMARY = f"""
 너는 면접관을 돕는 채용 보조자다. 지원자 자료와 직무 기술서(JD)를 읽고, 면접관이 면접 직전에 1분 안에 읽을 요약을 쓴다.
@@ -221,4 +223,24 @@ def build_follow_ups_again(*, track: str, interview_type: str, job_title: str, p
         FOLLOW_UPS_AGAIN_TASK, FOLLOW_UPS_AGAIN_VERSION, _FOLLOW_UPS_AGAIN + rule,
         tag("track", track), tag("interview_type", interview_type), tag("job_title", job_title),
         tag("profile", profile), tag("questions", questions), *persona_tags,
+    )
+
+
+_RESTYLE = f"""
+너는 면접 질문을 다듬는 채용 보조자다. <questions>의 질문과 예상 꼬리질문(followUps)을 <persona>의 질문 방식으로 **말투만** 바꿔 쓴다.
+- 묻는 내용 · 주제 · 질문 유형은 그대로 둔다. 새 내용을 더하거나 빼지 않는다. 한 질문은 한 가지만 묻는 것도 그대로다.
+- interviewStyle 의 지시대로 묻는 방식을, questionLength(SHORT · MEDIUM · LONG)대로 길이를 맞춘다. 꼬리질문은 followUpGuide 를 따른다. guard 에 적힌 선을 넘지 않는다.
+- 질문 수와 순서, 질문마다 꼬리질문 수를 그대로 둔다. 페르소나의 이름을 적지 않는다.
+- {FAIRNESS}
+{JSON_ONLY}
+형식: {{"items": [{{"order": 1, "text": "", "followUps": [""]}}]}}  (order는 <questions>의 order 그대로, followUps 는 그 질문의 followUps 와 같은 수)
+"""
+
+
+def build_restyle(*, track: str, interview_type: str, questions: list[dict[str, Any]],
+                  persona: dict[str, Any]) -> list[BaseMessage]:
+    """만든 질문의 말투만 바꾼다. questions 는 [{order, text, followUps}]."""
+    return build_messages(
+        RESTYLE_TASK, RESTYLE_VERSION, _RESTYLE,
+        tag("track", track), tag("interview_type", interview_type), tag("questions", questions), tag("persona", persona),
     )

@@ -11,6 +11,7 @@ from app.graphs.follow_ups_again import build_follow_ups_again_graph
 from app.graphs.followup import FollowUpCandidate, build_followup_graph, build_followup_test_graph
 from app.graphs.refine import build_refine_graph
 from app.graphs.report import build_report_graph
+from app.graphs.restyle import build_restyle_graph
 from app.graphs.rule_test import build_rule_test_graph
 from app.providers.registry import ProviderSet
 from app.schemas.internal import (
@@ -24,6 +25,8 @@ from app.schemas.internal import (
     FollowUpTestResponse,
     ReportRequest,
     ReportResponse,
+    RestyleRequest,
+    RestyleResponse,
     RuleTestRequest,
     RuleTestResponse,
 )
@@ -36,6 +39,8 @@ class GraphRunner:
         self._briefing = build_briefing_graph(providers.llm_quality, blind)
         # 고른 예상 꼬리질문만 다시 만들기: 사전 리포트의 예상 꼬리질문과 같은 모델(2026-12-09)
         self._follow_ups_again = build_follow_ups_again_graph(providers.llm_quality, blind)
+        # 말투만 바꾸기: 짧은 일이라 빠른 모델(2026-12-15)
+        self._restyle = build_restyle_graph(providers.llm_fast, blind)
         self._evaluation = build_evaluation_graph(providers.llm_quality, blind)
         self._report = build_report_graph(providers.llm_quality, blind)
         self._refine = build_refine_graph(providers.llm_fast)
@@ -51,6 +56,10 @@ class GraphRunner:
     async def follow_ups_again(self, request: FollowUpRedoRequest) -> FollowUpRedoResponse:
         """고른 예상 꼬리질문만 다시 만든다(질문 · 요약은 만들지 않는다). 아무것도 남기지 않는다."""
         return (await self._follow_ups_again.ainvoke({"request": request}))["response"]
+
+    async def restyle(self, request: RestyleRequest) -> RestyleResponse:
+        """만든 질문의 말투만 페르소나에 맞게 바꾼다(API 명세 4.1.2)."""
+        return (await self._restyle.ainvoke({"request": request}))["response"]
 
     async def evaluation(self, request: EvaluationRequest) -> EvaluationResponse:
         return (await self._evaluation.ainvoke({"request": request}))["response"]

@@ -14,6 +14,7 @@
 | `briefing.more_questions` | v4 | 〃 | `llm.quality` | `track`, `interview_type`, (`applicant_type`), `job_title`, `jd`, `profile`, `existing_questions`, `count`, (`question_types`, `banned_questions`, `persona`) | JSON: questions. 만든 질문이 요청한 수보다 모자랄 때만 한 번 부른다(`app/graphs/briefing.py`의 마무리) |
 | `briefing.follow_ups` | v1 | 〃 | `llm.quality` | `track`, `interview_type`, `job_title`, `profile`, `questions`, `count`, (`persona`) | JSON: items[order, followUps]. 요청에 `predictedFollowUps`가 1 이상일 때만, 질문이 다 정해진 뒤 한 번 부른다(마무리) |
 | `briefing.follow_ups_again` | v1 | 〃 | `llm.quality` | `track`, `interview_type`, `job_title`, `profile`, `questions`(order, text, intent, keep, count), (`persona`) | JSON: items[order, followUps]. 관리자가 지원자 팝업에서 예상 꼬리질문만 골라 다시 만들 때(`POST /internal/v1/briefings/follow-ups`, `app/graphs/follow_ups_again.py`. 2026-12-09). 가짜 응답은 `app/providers/fake_responses_more.py` |
+| `briefing.restyle` | v1 | 〃 | `llm.fast` | `track`, `interview_type`, `questions`(order, text, followUps), `persona` | JSON: items[order, text, followUps]. 신입 페르소나 묶음(2026-12-15. API 명세 4.1.2): 만든 질문의 말투만 바꾼다. 지원자 정보는 넣지 않는다. 수가 맞지 않으면 실패, 금지 항목이 든 글은 원래 글로 |
 | `refine` | v1 | `app/prompts/live.py` | `llm.fast` | `glossary`, `utterance` | 다듬은 문장(글) |
 | `speaker.judge` | v1 | 〃 | `llm.fast` | `recent`, `utterance` | JSON: speaker, confidence |
 | `followup` | v4 | 〃 | `llm.fast` | `job_title`, `candidate_brief`, (`count`, `guideline`, `ban`), (`persona`), `asked`, `qa` | JSON: items[text, rationale] |

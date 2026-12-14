@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, Request
 
 from app.api.errors import ApiError
 from app.container import Container
+from app.graphs.restyle import RestyleFailed
 from app.schemas.internal import (
     BlindCheckItem,
     BlindCheckRequest,
@@ -27,6 +28,8 @@ from app.schemas.internal import (
     HealthResponse,
     ReportRequest,
     ReportResponse,
+    RestyleRequest,
+    RestyleResponse,
     RuleTestRequest,
     RuleTestResponse,
 )
@@ -77,6 +80,15 @@ async def briefings(body: BriefingRequest, c: Container = Depends(get_container)
 async def briefings_follow_ups(body: FollowUpRedoRequest, c: Container = Depends(get_container)) -> FollowUpRedoResponse:
     """관리자 지원자 팝업에서 고른 예상 꼬리질문만 다시 만든다(API 명세 4.1.1. 2026-12-09)."""
     return await c.graphs.follow_ups_again(body)
+
+
+@router.post("/briefings/restyle", response_model=RestyleResponse)
+async def briefings_restyle(body: RestyleRequest, c: Container = Depends(get_container)) -> RestyleResponse:
+    """신입 페르소나 묶음: 만든 질문의 말투만 바꾼다(API 명세 4.1.2. 2026-12-15). 수를 맞추지 못하면 502 RESTYLE_FAILED."""
+    try:
+        return await c.graphs.restyle(body)
+    except RestyleFailed as e:
+        raise ApiError(502, "RESTYLE_FAILED", "질문의 말투를 바꾸지 못했습니다.", {"reason": str(e)}) from e
 
 
 @router.post("/evaluations", response_model=EvaluationResponse)
