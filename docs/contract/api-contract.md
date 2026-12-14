@@ -900,7 +900,7 @@
 | --- | --- | --- |
 | GET | `/new-grad/applicant-files` | 지원자 파일 8종의 올린 기록 |
 | POST | `/new-grad/applicant-files` | 지원자 파일 하나 올리기(multipart: `file`, `table`. 2026-12-14 `applicantType` 없앰) |
-| GET | `/new-grad/applicants?q=&applicantType=&applyDivision=&questionState=&page=&size=` | 지원자 목록과 질문 생성 결과 |
+| GET | `/new-grad/applicants?q=&applicantType=&applyDivision=&questionState=&interviewType=&page=&size=` | 지원자 목록과 질문 생성 결과(`interviewType`: 질문 탭의 면접 종류. 2026-12-14) |
 | GET | `/new-grad/applicants/{applicantNo}` | 지원자 한 명: 사전 리포트와 면접 종류마다 질문 |
 | POST | `/new-grad/applicants/{applicantNo}/questions/regenerate` | 그 지원자의 질문 다시 만들기(사전 리포트가 없거나 "다시 만들 것"이면 사전 리포트도). body `{ interviewType? }` |
 | POST | `/new-grad/applicants/{applicantNo}/pre-interview-report/regenerate` | 그 지원자의 사전 리포트만 다시 만들기(질문은 그대로. 2026-12-09 더함). body 없음 |
@@ -931,7 +931,11 @@
 - `GET /new-grad/schedule-files` → `{ items: [{ interviewType, interviewTypeName, kind, name, upload }] }`. 네 칸이 인성(지원자 일정 · 면접위원) → 직무 순서로 온다.
 - **면접 일정은 채용 시즌 · 면접 종류마다 따로다(2026-12-05. 새 DB 구상 `new-grad-schedule-db.md`)**: 면접 종류는 인성 면접(`PERSONALITY`) · 직무 면접(`JOB`)이고, 파일 안의 열이 아니라 파일을 넣은 칸(`interviewType`)이 정한다. 같은 조 코드라도 인성 A1 과 직무 A1 은 다른 조다. 일정 경로의 `interviewType` 을 주지 않으면 `PERSONALITY` 로 본다(조회의 `ALL` 은 두 면접 종류를 함께). 모르는 값이면 400 `INTERVIEW_TYPE_INVALID`. 앞 판의 `PUT /new-grad/schedule/groups/{groupCode}`(면접 종류 없음)는 인성 면접의 조로 처리하고, 프런트가 새 경로로 바뀌면 없앤다.
 
-지원자 목록 `GET /new-grad/applicants` → `{ items, page, size, total, questionSummary, applyDivisions }`.
+지원자 목록 `GET /new-grad/applicants` → `{ items, page, size, total, questionSummary, applyDivisions, interviewKinds }`.
+`interviewType`(2026-12-14 더함. 질문 탭의 면접 종류 탭): 주면 `questionState=CHECK` 는 **그 면접 종류**가 확인이 필요한 지원자만 남긴다(그 면접 종류가 없는 지원자는 빠진다). `questionSummary` 와 줄(`items[].questions[]`, 모든 면접 종류)은 주지 않을 때와 같다.
+`interviewKinds`(2026-12-14 더함): 그 시즌 지원자에게 있는 면접 종류마다 `{ interviewType, name, total, ok, check, running, generated, byStatus, locked }`(거르기 전. 에이전트 순서). 질문 탭의 면접 종류 탭 · 요약 카드에 쓴다.
+  - `total`: 그 면접 종류가 있는 지원자 수. `ok` · `check` · `running`: 그 면접 종류가 정상 · 확인 필요 · 만드는 중(다시 시도 기다림 포함)인 지원자 수.
+  - `generated`: 그 면접 종류의 질문을 다 만든 적이 있는(지금 쓰는 질문이 있는) 지원자 수. `byStatus` · `locked`: `questionSummary` 와 같은 모양으로 그 면접 종류의 것.
 `applyDivision`(2026-12-05): 지원부문이 그 값과 같은 지원자만 남긴다. `applyDivisions` 는 그 시즌 지원자 전체의 지원부문(거르기 전. 빈 값은 빼고 가나다순)이고, 화면의 지원부문 고르기에 쓴다.
 
 ```json
@@ -962,7 +966,8 @@
 - `locked`: 면접일이 오늘이거나 지났다(다시 만들 수 없다). 일정이 없는 지원자는 잠기지 않는다. 면접일이 오늘인데 질문이 하나도 없으면(`NONE`, 또는 질문이 0개인 `FAILED`) 잠기지 않는다: `check` 가 되고 바로 만들 수 있다. 질문이 생기면 잠긴다(2026-11-30). `kindOff`: 쓰다가 끈 면접 종류(다시 만들 수 없다).
 - `check`: 확인이 필요하다 = `SHORT` · `FALLBACK` · `FAILED` · `NONE` 이고 잠기지 않았고 `kindOff` 가 아니다.
 - `questionState`: `RUNNING`(만드는 중이거나 다시 시도를 기다리는 것이 있다) · `CHECK`(확인이 필요한 것이 있다) · `OK`. 쿼리 `questionState=CHECK` 는 확인이 필요한 지원자만 남긴다.
-- `questionSummary`(거르기 전 전체): `{ total, ok, check, running, byStatus: { OK, SHORT, FALLBACK, FAILED, NONE, RUNNING, RETRY, SKIPPED }, locked, lastBatchAt, nextBatchAt }`. `running` 은 `questionState` 가 `RUNNING` 인 지원자 수다.
+- `questionSummary`(거르기 전 전체): `{ total, ok, check, running, generated, byStatus: { OK, SHORT, FALLBACK, FAILED, NONE, RUNNING, RETRY, SKIPPED }, locked, lastBatchAt, nextBatchAt }`. `running` 은 `questionState` 가 `RUNNING` 인 지원자 수다.
+  - `generated`(2026-12-14 더함): 질문을 다 만든 적이 있는(지금 쓰는 질문이 있는) 지원자 × 면접 종류 수.
   `lastBatchAt` · `nextBatchAt` 는 항상 null 이고 화면이 쓰지 않는다(저녁 자동 생성의 때는 14장의 `GET /admin/night-batch` 가 준다. 2026-11-30). `byStatus.SKIPPED` 는 신입에서는 항상 0 이고, 경력에서는 맞춰진 면접 일정이 없어 질문을 만들지 않은 면접 종류의 수다(11.3. 2026-12-05).
 
 지원자 한 명 `GET /new-grad/applicants/{applicantNo}`(다시 만들기의 응답도 같은 모양) → `{ applicant, brief, briefInfo, interviews, questionState }`.
