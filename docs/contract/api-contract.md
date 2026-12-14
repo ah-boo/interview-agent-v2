@@ -277,7 +277,8 @@
   "summary": { "headline": "...", "keyPoints": [], "strengths": [], "checkPoints": [], "timeline": [] },
   "checkPoints": [ { "questionTypeName": "협업과 갈등 조정", "title": "...", "detail": "..." } ],
   "questionSetting": { "ban": "공통 금지 질문", "types": [
-    { "name": "지원 동기와 기대", "description": "...", "criteria": "질문 생성 기준",
+    { "name": "지원 동기와 기대", "description": "...", "criteria": "질문 생성 기준", "purpose": "확인하려는 것",
+      "rank": 1, "group": "묶음 이름", "onlyFill": false,
       "target": "RULE", "rule": "「학력사항.환산학점」이 4.0 이상인 지원자", "unsure": "SKIP",
       "examples": "질문 예시", "fallback": "대체 질문", "ban": "이 유형의 금지 질문" } ] } }
 // 응답
@@ -293,13 +294,14 @@
     - 요약: 들어가는 질문 유형은 지원자가 대상 조건에 해당하는 것만이다(`target: ALL` 은 늘. 판단이 어려우면 `unsure` 를 따른다). 순서는 `questionSetting.types` 의 순서. 한 칸은 지원자 정보에 **적혀 있는 사실**만 1 ~ 2문장(`summary`)과 근거가 된 지원자 정보 항목 이름(`sources`, 「지원자 정보.항목」 모양)이다. 면접에서 물어 확인할 것은 쓰지 않는다. `questionTypeName` 은 `types[].name` 그대로.
     - 확인할 점: 요약에 들어간 질문 유형마다 하나. `questionTypeName` · `title`(제목) · `detail`(무엇을 물어 확인할지). 요약의 사실을 보고 면접에서 물어 확인할 것을 쓴다.
     - 두 값은 따로 보낼 수도 있다: `["KIND_SUMMARY"]` 만이면 요약만, `["CHECK_POINTS"]` 만이면 요청의 `kindSummary`(없으면 대상 조건을 직접 판단)로 확인할 점만 만든다.
+  - 확인할 점은 질문 유형의 `purpose`(확인하려는 것)를 보고 쓴다(2026-12-14 더함). 응답의 `checkPoints` 는 질문을 고를 차례다: `onlyFill` 이 아닌 것을 `rank` 순으로, 같은 `rank` 안에서는 지원서와 관련이 큰 것부터 두고, `onlyFill` 인 것을 맨 뒤에(`rank` 순) 둔다.
   - ③ `parts: ["QUESTIONS"]` + 요청의 `checkPoints`(저장해 둔 확인할 점. 응답의 것과 같은 모양): 앞에서부터 **확인할 점 하나에서 질문 하나**를 만들어 `questionCount`(jd + resume)까지 채운다. 확인할 점을 새로 만들지 않는다. 질문의 `category` 는 그 확인할 점의 `questionTypeName` 이다. 질문을 못 만든 확인할 점은 그 질문 유형의 `fallback` 이 있으면 대체 질문을 넣는다(`fallback: true`). 이 경우에는 "모자란 만큼 한 번 더 만들기"와 질문 예시로 채우기를 하지 않는다(모자라면 모자란 채로 준다). 백엔드는 이때 `questionCount` 를 `{ jd: 0, resume: 최대 질문 수 }` 로 보낸다. `checkPoints` 를 싣지 않으면(면접 종류별 리포트가 없을 때) 지금까지와 같이 만든다.
 - `applicantType`, `applicantTypeName`, `persona`, `predictedFollowUps`는 선택 항목이다(없으면 지금까지와 같다). `applicantType`은 지원자의 유형 코드(코드 그룹 `APPLICANT_TYPE` 의 코드 그대로. `CAREER_PHD` 와 관리자가 더한 코드도 온다), `applicantTypeName`(2026-12-06 더함)은 그 유형의 이름(코드 관리의 코드 이름. 예 `공채`, `기업경력+박사`)이다. Agent 는 유형을 요약과 질문의 참고 정보로만 쓴다(이름이 있으면 이름, 없으면 코드. 유형마다 다른 규칙은 그 유형의 에이전트가 가진 `questionSetting` 으로 온다). `persona`는 이 면접에 적용할 페르소나다(2.12 의 칸 가운데 `name` · `description` · `interviewStyle` · `questionLength` · `followUpGuide` · `guard`. 색과 사용 여부는 보내지 않는다). Agent는 `persona` 를 질문의 표현과 묻는 각도에 반영한다.
 - `predictedFollowUps`: 질문마다 미리 만들 예상 꼬리질문의 수. 백엔드는 그 면접 종류(에이전트)의 질문 생성 설정 "예상 꼬리 질문 수"(`maxFollowUps`, 0~4)를 늘 보낸다. 실시간 꼬리 질문 추천을 쓰는 면접(`liveEnabled: true`)도 같다(2026-12-09 사용자 결정 "목업대로 늘 만들기". 그전에는 실시간 기능을 쓰지 않는 면접에서만 보냈다). Agent는 그 수만큼 `questions[].followUps`에 글을 넣는다. 백엔드는 이것을 그 질문을 부모로 하는 `FOLLOW_UP` 질문으로 저장한다.
 - `summary`(선택, 2026-11-29 더함. 세 레포 합의 전 제안): 저장된 요약(응답의 `summary` 와 같은 모양). 백엔드는 질문만 만들 때(`parts: ["QUESTIONS"]`) 싣는다. Agent 는 요약을 새로 만들지 않고 이것을 이력서 질문의 참고 자료로 쓴다. 없으면 요약 없이 만든다.
 - Agent 에 반영했다(2026-11-29): `parts` 가 한 부분만이면 나머지 부분의 모델 호출을 건너뛰고 그 부분은 비워서 돌려준다(질문만이면 요약 호출이 빠져 모델 호출이 세 번에서 두 번으로 준다).
 - `parts`(선택): 이번에 필요한 부분. `["SUMMARY"]` 또는 `["QUESTIONS"]`. 없으면 둘 다 만든다. 백엔드는 2.6의 `target`이 `SUMMARY`·`QUESTIONS`일 때만 보낸다. Agent는 필요 없는 부분을 만들지 않아도 된다(그 부분은 비워서 돌려준다). 둘 다 돌려줘도 백엔드는 요청한 부분만 저장한다.
-- `questionSetting`(선택, 2026-11-29 더함. 세 레포 합의 전 제안): 그 면접에 맞는 에이전트(면접 종류)의 질문 유형과 금지 질문이다. 에이전트는 면접의 `track` + 지원자의 유형(`applicantType`) + 면접의 종류(`interviewType`)로 찾는다. 백엔드는 사용 중인 질문 유형만 우선순위 순으로(앞이 먼저) 보낸다. 맞는 에이전트가 없거나, 지원자의 유형을 모르거나, 사용 중인 질문 유형도 공통 금지 질문도 없으면 보내지 않는다(그때는 지금까지와 같이 만든다).
+- `questionSetting`(선택, 2026-11-29 더함. 세 레포 합의 전 제안): 그 면접에 맞는 에이전트(면접 종류)의 질문 유형과 금지 질문이다. 에이전트는 면접의 `track` + 지원자의 유형(`applicantType`) + 면접의 종류(`interviewType`)로 찾는다. 백엔드는 사용 중인 질문 유형만 우선순위 순으로(앞이 먼저) 보낸다. 2026-12-14 더함: `purpose`(확인하려는 것), `rank`(순위. 같은 수면 같은 순위 묶음이고 묶음 안의 차례는 뜻이 없다), `group`(묶음 이름), `onlyFill`(모자랄 때만: 다른 질문 유형으로 질문 수를 채우지 못했을 때만 쓴다). 보내지 않으면 `purpose` ""· `rank` 는 보낸 순서 · `onlyFill` false 로 본다. 맞는 에이전트가 없거나, 지원자의 유형을 모르거나, 사용 중인 질문 유형도 공통 금지 질문도 없으면 보내지 않는다(그때는 지금까지와 같이 만든다).
   - Agent는 `types` 가 있으면 질문을 그 유형에 맞춰 만들고 `questions[].category` 에 유형의 `name` 을 그대로 적는다. 앞 유형부터 채우고, `criteria` 를 따른다. `target` 이 `RULE` 이면 지원자 자료가 대상 조건 글(`rule`)에 맞을 때만 그 유형의 질문을 만들고, 맞는지 판단하기 애매하면 `unsure` 가 `SKIP` 이면 만들지 않고 `ASK` 면 만든다. `target` 이 `ALL` 이면 모든 지원자에게 만든다(`rule` 은 `""`). `rule` 안의 「지원자 정보.항목」은 관리자가 고른 지원자 정보의 항목 이름이다(2026-12-05. 전에는 `conditionMode` · `conditions[{ source, fields, condition }]` 였다). `ban`(공통, 유형별)에 해당하는 질문은 만들지 않는다.
   - 어떤 유형의 질문이 하나도 없고 그 유형에 `fallback` 이 있으면 Agent가 그 글을 질문으로 넣고 `questions[].fallback: true` 로 준다(전체 질문 수 `questionCount` 를 넘지 않는 만큼). 그 밖의 질문은 `fallback: false`.
   - 만든 질문이 `questionCount`(jd + resume)보다 모자라면(자료가 적은 지원자, 서로 겹치거나 금지 항목에 걸려 빠진 질문) Agent가 모자란 만큼 채운다(2026-11-30 더함). ① 모자란 수만큼 한 번 더 만든다: 이미 만든 질문과 겹치지 않게, 질문 유형이 있으면 앞(우선순위가 높은) 유형부터. 이 질문은 `fallback: false` 다. ② 위의 "질문이 하나도 없는 유형의 `fallback`"을 넣는다. ③ 그래도 모자라면 관리자가 적어 둔 글을 우선순위 순으로 넣는다: 먼저 유형마다의 `fallback`, 다음에 `examples` 의 줄을 한 줄씩(첫 줄을 모든 유형에서, 그다음 둘째 줄). 이 질문은 `fallback: true` 다. 질문 유형이 없으면 ①만 한다. 다 해도 모자라면 모자란 채로 준다(백엔드는 그 면접을 "질문 수 부족"으로 보여 준다).
@@ -448,6 +450,7 @@
 - 글 칸은 앞뒤 공백을 떼고 저장한다. 비어 있는 글은 응답에서 `""` 이다.
 - **ID 는 글자다**(2026-12-05. 새 DB 구상 `agent-db.md`): 에이전트 `AGT`, 질문 유형 `QTP`, 리포트 항목 `RPI` + 만든 날짜 8자리 + 번호 8자리(예 `AGT2026120500000001`). 경로의 `{id}` · `{questionTypeId}`, 요청의 `agentId` · `ids` 도 글자다. 전에는 숫자였다.
 - **지우면 줄이 남고 지움 표시만 된다**(면접 종류, 질문 유형, 리포트 항목). 지운 것은 없는 것과 같다(목록에 없고 404). 지운 이름 · 코드는 다시 쓸 수 있다.
+- 2026-12-14에 목업(참고 목업 v4 · v9의 한 화면 에이전트 관리)과 12/14 DB 설계(`agent.md`)에 맞춰 바꾼 것: 질문 유형에 `purpose` · `rank` · `group` · `onlyFill`, 순서 저장에 `ranks`. `Agent.order` 는 유형 안에서 에이전트 ID 순(= 더한 순서)으로 셈한다(칸 `sort_order` 없앰. 응답 모양은 같다). `everUsed` 는 그대로다(신입 질문 · 경력 일정 화면이 쓴다). `QuestionPrep` 의 `banAt` · `banBy` 와 `setting.savedAt` · `savedBy` 는 생성 설정 줄 하나의 마지막 저장(같은 값)이다(따로 남기던 칸 넷 없앰).
 - 2026-12-05에 목업과 새 DB 구상에 맞춰 바꾼 것: 질문 유형의 대상 조건이 조건 목록에서 글 한 덩이(`target` · `rule` · `unsure` · `testedRule`)로, 질문 생성 설정에서 기본 페르소나(`personaId` · `personaOff`)가 빠짐, 리포트 항목이 `id` 를 주고받음, 글 길이 오류 `TEXT_TOO_LONG`, 경로 넷(`applicant-sources`, `question-types/test` · `importable` · `import`)을 더함.
 
 ### 7.1 경로
@@ -465,7 +468,7 @@
 | POST | `/agents/{id}/question-types` | `QuestionTypeInput` | `QuestionType`(우선순위 맨 아래) |
 | PUT | `/agents/{id}/question-types/{questionTypeId}` | `QuestionTypeInput` | `QuestionType` |
 | DELETE | `/agents/{id}/question-types/{questionTypeId}` | | `204` |
-| POST | `/agents/{id}/question-types/order` | `{ ids: [전체를 새 순서로] }` | `QuestionPrep` |
+| POST | `/agents/{id}/question-types/order` | `{ ids: [전체를 새 순서로], ranks: { "질문 유형 id": 순위 } }` | `QuestionPrep` |
 | GET | `/agents/{id}/applicant-sources` | | `{ items: [ApplicantSource] }` 대상 조건에서 고를 수 있는 지원자 정보와 항목 |
 | POST | `/agents/{id}/question-types/test` | `{ rule, seed, extra: ["번호"] }` | `{ rows: [{ id, name, result, reason }], total, testedRule }` |
 | GET | `/agents/{id}/question-types/importable` | | `{ groups: [{ agentId, label, items: [{ id, name, description, target, rule }] }] }` |
@@ -495,7 +498,8 @@
   "limits": { "maxQuestions": { "min": 1, "max": 10 }, "maxFollowUps": { "min": 0, "max": 4 } } }
 
 // QuestionType
-{ "id": "QTP2026120500000041", "name": "...", "description": "...", "criteria": "...",
+{ "id": "QTP2026120500000041", "name": "...", "description": "...", "criteria": "...", "purpose": "개인 역할, 협업",
+  "rank": 2, "group": "경험 심층형", "onlyFill": false,
   "target": "RULE", "rule": "「학력사항.환산학점」이 4.0 이상인 지원자", "unsure": "SKIP", "testedRule": "",
   "examples": "", "fallback": "", "ban": "", "enabled": true, "updatedAt": "2026-11-28T10:00:00+09:00", "updatedBy": "관리자 이름" }
 
@@ -515,7 +519,7 @@
 - `Agent.interviewType` 은 면접 종류 코드, `name` 은 화면에 보이는 이름, `order` 는 유형 안의 순서다. `questionTypes` 는 우선순위 순이다.
 - `Agent.followUpCount` 는 면접 중 한 번에 추천하는 꼬리 질문 수(`FollowUpSetting.count`), `reportItemCount` 는 리포트 항목 수다.
 - `Agent.use` 는 이 면접 종류가 쓰인 곳이다: 이 면접 종류로 질문을 만든 지원자 수, 면접 일정 수, 질문 은행의 질문 수(지우지 않은 것). `applicants` 는 이 면접 종류의 질문 묶음이 있는 지원자 수(신입 + 경력), `interviews` 는 이 면접 종류에 맞춰진 경력 면접 일정 수다(신입 면접 일정은 면접 종류를 가리키지 않아 세지 않는다). 셋 가운데 하나라도 있으면 지우기와 코드 바꾸기가 409 `AGENT_IN_USE` 다. `last` 는 유형의 마지막 면접 종류인가.
-- `QuestionPrep.items` 의 순서가 우선순위다. `limits` 는 화면이 질문 수의 범위를 읽는 곳이다(백엔드 설정 `app.agent-config.*`).
+- `QuestionPrep.items` 의 순서가 보이는 순서이고, 우선순위는 `rank` 다(1부터, 순서대로 줄지 않고 하나씩만 는다. 같은 수면 같은 순위 묶음). `group` 은 묶음 이름으로 같은 `rank` 의 질문 유형은 같은 값이다. `onlyFill` 은 모자랄 때만, `purpose` 는 확인하려는 것(신입은 이 글로 지원자마다 확인할 점을 쓴다. 4.1). `limits` 는 화면이 질문 수의 범위를 읽는 곳이다(백엔드 설정 `app.agent-config.*`).
 - `QuestionType.target` 은 `RULE`(조건에 해당하는 지원자) · `ALL`(모든 지원자). `rule` 은 「지원자 정보.항목」을 넣은 대상 조건 글이고 `ALL` 이면 `""`. `unsure` 는 판단이 애매할 때 `SKIP`(질문을 만들지 않음) · `ASK`(질문을 만듦). `testedRule` 은 마지막으로 실제 지원자로 테스트한 대상 조건 글이다(화면은 지금 `rule` 과 다르면 "테스트 안 함"으로 보인다. 테스트한 적이 없거나 `ALL` 이면 `""`).
 - `ApplicantSource`: `key` 는 지원자 정보(표)의 키, `rows` 는 지원자 한 명에 한 줄(`one`) · 여러 줄(`many`) · 시스템 계산(`calc`). `fields[].type` 은 값의 종류 `date` · `num` · `code` · `text` · `calc`. 구분(신입 · 경력)에 따라 목록이 다르고 마지막 묶음이 시스템 계산(`key: "calc"`)이다. 이름 · 블라인드 항목 · 연결용 키는 목록에 없다.
 - 저장한 적 없는 꼬리 질문 추천 · 리포트 작성 설정은 기본값이고 `updatedAt` · `updatedBy` 가 `null` 이다(서버가 기본값으로 채운 줄). `.../default` 의 응답에는 그 두 값이 없고 리포트 항목의 `id` 도 없다.
@@ -556,7 +560,7 @@
 
 **질문 준비**
 
-- `QuestionTypeInput`: `{ name, description, criteria, target, rule, unsure, testedRule, examples, fallback, ban, enabled }`. `target` 은 `"ALL"` 이 아니면 `"RULE"`, `unsure` 는 `"ASK"` 가 아니면 `"SKIP"`, `enabled` 는 `false` 가 아니면 `true`. `target` 이 `ALL` 이면 `rule` · `testedRule` 은 비워 저장한다.
+- `QuestionTypeInput`: `{ name, description, criteria, purpose, group, onlyFill, target, rule, unsure, testedRule, examples, fallback, ban, enabled }`(2026-12-14 `purpose` · `group` · `onlyFill` 더함. `rank` 는 순서 저장으로 정하고 이 입력에서는 받지 않는다). `onlyFill` 은 `true` 가 아니면 `false`. `group` 을 저장하면 같은 `rank` 의 다른 질문 유형도 그 이름으로 바뀐다. `target` 은 `"ALL"` 이 아니면 `"RULE"`, `unsure` 는 `"ASK"` 가 아니면 `"SKIP"`, `enabled` 는 `false` 가 아니면 `true`. `target` 이 `ALL` 이면 `rule` · `testedRule` 은 비워 저장한다.
 - 설정은 저장한 뒤에 만드는 질문부터 쓰인다. 이미 만든 질문은 바뀌지 않는다. 질문 유형(사용 중인 것, 우선순위 순)과 금지 질문은 사전 리포트 요청(4.1 의 `questionSetting`)에 실려 Agent 로 간다(2026-11-29). 리포트 작성 설정(항목 · 지침)은 아직 저장만 되고 Agent 로 가지 않는다.
 - 쓸 수 없는 항목이나 모호한 표현이 `rule` 에 있어도 서버는 막지 않는다(화면이 저장 전에 묻는다).
 
@@ -568,10 +572,12 @@
 | 409 | `QUESTION_TYPE_EXISTS` | 같은 이름의 질문 유형이 이미 있습니다. (같은 에이전트 안에서) |
 | 404 | `QUESTION_TYPE_NOT_FOUND` | 질문 유형을 찾을 수 없습니다. (다른 에이전트의 질문 유형, 지운 질문 유형도) |
 | 400 | `VALIDATION` | 질문 유형 순서를 다시 확인해 주세요. (`ids` 에 빠지거나 남는 id) |
+| 400 | `VALIDATION` | 질문 유형의 순위를 다시 확인해 주세요. (`ranks` 가 첫 줄 1, 다음 줄은 앞과 같거나 하나 크게가 아님) |
 | 400 | `VALIDATION` | 질문은 1~10개, 예상 꼬리 질문은 0~4개 사이에서 정해 주세요. |
 
-- 글 길이(DB 칸의 길이. 넘으면 `400 TEXT_TOO_LONG`): 질문 유형 이름 100자 · 설명 500자 · 대상 조건 1,000자 · 질문 예시 1,000자 · 대체 질문 500자 · 금지 질문 1,000자, 공통 금지 질문 1,000자, 꼬리 질문 추천의 금지 질문 1,000자, 리포트 항목 이름 100자 · 기준 500자. 질문 생성 기준 · 꼬리 질문 지침 · 리포트 작성 지침은 긴 글(CLOB)이고 백엔드가 4,000자까지만 받는다(넘으면 `400 TEXT_TOO_LONG`).
-- 질문 유형을 지우면 남은 것의 우선순위를 1부터 다시 매긴다.
+- 글 길이(DB 칸의 길이. 넘으면 `400 TEXT_TOO_LONG`): 질문 유형 이름 100자 · 설명 500자 · 확인하려는 것 200자 · 묶음 이름 50자 · 대상 조건 1,000자 · 질문 예시 1,000자 · 대체 질문 500자 · 금지 질문 1,000자, 공통 금지 질문 1,000자, 꼬리 질문 추천의 금지 질문 1,000자, 리포트 항목 이름 100자 · 기준 500자. 질문 생성 기준 · 꼬리 질문 지침 · 리포트 작성 지침은 긴 글(CLOB)이고 백엔드가 4,000자까지만 받는다(넘으면 `400 TEXT_TOO_LONG`).
+- 새 질문 유형과 가져온 질문 유형은 맨 아래, 순위도 맨 아래 하나 더다. `order` 의 `ranks` 를 보내지 않으면 한 줄에 한 순위다. 순서를 저장하면 같은 순위의 묶음 이름을 묶음의 첫(비어 있지 않은) 값으로 맞춘다.
+- 질문 유형을 지우면 남은 것의 순서와 순위를 1부터 빈틈없이 다시 매긴다(묶음은 그대로).
 
 **대상 조건에서 고르는 항목 (`GET applicant-sources`)**
 
@@ -596,7 +602,7 @@
 **다른 면접 종류에서 가져오기 (`GET importable`, `POST import`)**
 
 - 가져올 수 있는 것은 같은 구분의 다른 면접 종류(다른 유형 포함)에 있는 질문 유형이다(같은 구분이면 지원자 정보가 같다). `groups[].label` 은 "유형 이름 · 면접 종류 이름", 질문 유형이 없는 면접 종류는 빠진다.
-- `import` 는 고른 것을 새 `id` 로 우선순위 맨 아래에 복사한다. 같은 이름이 있으면 " (가져옴)", 그래도 있으면 " (가져옴 2)" … 를 붙인다(앞서 붙은 것은 떼고 붙이며, 100자를 넘으면 앞 이름을 줄인다). `testedRule` 은 비운다.
+- `import` 는 고른 것을 새 `id` 로 우선순위 맨 아래에 복사한다(하나씩 새 순위, `group` 은 비운다). 같은 이름이 있으면 " (가져옴)", 그래도 있으면 " (가져옴 2)" … 를 붙인다(앞서 붙은 것은 떼고 붙이며, 100자를 넘으면 앞 이름을 줄인다). `testedRule` 은 비운다.
 - `400 VALIDATION` "가져올 질문 유형을 골라 주세요.", `404 QUESTION_TYPE_NOT_FOUND` "가져올 질문 유형을 찾을 수 없습니다."(다른 구분의 것, 자기 것, 없는 것).
 
 **꼬리 질문 추천**
