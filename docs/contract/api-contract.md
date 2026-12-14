@@ -275,16 +275,25 @@
   "predictedFollowUps": 3,
   "parts": ["QUESTIONS"],
   "summary": { "headline": "...", "keyPoints": [], "strengths": [], "checkPoints": [], "timeline": [] },
+  "checkPoints": [ { "questionTypeName": "협업과 갈등 조정", "title": "...", "detail": "..." } ],
   "questionSetting": { "ban": "공통 금지 질문", "types": [
     { "name": "지원 동기와 기대", "description": "...", "criteria": "질문 생성 기준",
       "target": "RULE", "rule": "「학력사항.환산학점」이 4.0 이상인 지원자", "unsure": "SKIP",
       "examples": "질문 예시", "fallback": "대체 질문", "ban": "이 유형의 금지 질문" } ] } }
 // 응답
 { "summary": { "headline": "...", "keyPoints": [], "strengths": [], "checkPoints": [], "timeline": [] },
+  "kindSummary": { "items": [ { "questionTypeName": "협업과 갈등 조정", "summary": "...", "sources": ["대내외활동.활동내용"] } ] },
+  "checkPoints": [ { "questionTypeName": "협업과 갈등 조정", "title": "...", "detail": "..." } ],
   "questions": [ { "source": "RESUME", "category": "프로젝트", "text": "...", "intent": "...", "followUps": ["예상 꼬리질문"] } ],
   "excluded": ["family"], "model": "..." }
 ```
 
+- **신입의 면접 종류별 요약 · 확인할 점과 거기서 만드는 질문(2026-12-14 더함)**: 신입은 ① 공통 요약(`parts: ["SUMMARY"]`) → ② 면접 종류마다 요약 + 확인할 점 → ③ 질문의 순서로 부른다. 경력은 아래 값을 보내지 않으며, 보내지 않으면 지금까지와 같다(응답의 `kindSummary` 는 null, `checkPoints` 는 `[]`).
+  - ② `parts: ["KIND_SUMMARY", "CHECK_POINTS"]`: 그 면접 종류(`interviewType` · `questionSetting`)의 질문 유형마다 **요약 한 칸**(`kindSummary.items`)과 **확인할 점 하나**(`checkPoints[]`)를 만든다. 질문은 만들지 않는다. 백엔드는 공통 요약(`summary`)을 함께 싣는다(없으면 없이 만든다).
+    - 요약: 들어가는 질문 유형은 지원자가 대상 조건에 해당하는 것만이다(`target: ALL` 은 늘. 판단이 어려우면 `unsure` 를 따른다). 순서는 `questionSetting.types` 의 순서. 한 칸은 지원자 정보에 **적혀 있는 사실**만 1 ~ 2문장(`summary`)과 근거가 된 지원자 정보 항목 이름(`sources`, 「지원자 정보.항목」 모양)이다. 면접에서 물어 확인할 것은 쓰지 않는다. `questionTypeName` 은 `types[].name` 그대로.
+    - 확인할 점: 요약에 들어간 질문 유형마다 하나. `questionTypeName` · `title`(제목) · `detail`(무엇을 물어 확인할지). 요약의 사실을 보고 면접에서 물어 확인할 것을 쓴다.
+    - 두 값은 따로 보낼 수도 있다: `["KIND_SUMMARY"]` 만이면 요약만, `["CHECK_POINTS"]` 만이면 요청의 `kindSummary`(없으면 대상 조건을 직접 판단)로 확인할 점만 만든다.
+  - ③ `parts: ["QUESTIONS"]` + 요청의 `checkPoints`(저장해 둔 확인할 점. 응답의 것과 같은 모양): 앞에서부터 **확인할 점 하나에서 질문 하나**를 만들어 `questionCount`(jd + resume)까지 채운다. 확인할 점을 새로 만들지 않는다. 질문의 `category` 는 그 확인할 점의 `questionTypeName` 이다. 질문을 못 만든 확인할 점은 그 질문 유형의 `fallback` 이 있으면 대체 질문을 넣는다(`fallback: true`). 이 경우에는 "모자란 만큼 한 번 더 만들기"와 질문 예시로 채우기를 하지 않는다(모자라면 모자란 채로 준다). 백엔드는 이때 `questionCount` 를 `{ jd: 0, resume: 최대 질문 수 }` 로 보낸다. `checkPoints` 를 싣지 않으면(면접 종류별 리포트가 없을 때) 지금까지와 같이 만든다.
 - `applicantType`, `applicantTypeName`, `persona`, `predictedFollowUps`는 선택 항목이다(없으면 지금까지와 같다). `applicantType`은 지원자의 유형 코드(코드 그룹 `APPLICANT_TYPE` 의 코드 그대로. `CAREER_PHD` 와 관리자가 더한 코드도 온다), `applicantTypeName`(2026-12-06 더함)은 그 유형의 이름(코드 관리의 코드 이름. 예 `공채`, `기업경력+박사`)이다. Agent 는 유형을 요약과 질문의 참고 정보로만 쓴다(이름이 있으면 이름, 없으면 코드. 유형마다 다른 규칙은 그 유형의 에이전트가 가진 `questionSetting` 으로 온다). `persona`는 이 면접에 적용할 페르소나다(2.12 의 칸 가운데 `name` · `description` · `interviewStyle` · `questionLength` · `followUpGuide` · `guard`. 색과 사용 여부는 보내지 않는다). Agent는 `persona` 를 질문의 표현과 묻는 각도에 반영한다.
 - `predictedFollowUps`: 질문마다 미리 만들 예상 꼬리질문의 수. 백엔드는 그 면접 종류(에이전트)의 질문 생성 설정 "예상 꼬리 질문 수"(`maxFollowUps`, 0~4)를 늘 보낸다. 실시간 꼬리 질문 추천을 쓰는 면접(`liveEnabled: true`)도 같다(2026-12-09 사용자 결정 "목업대로 늘 만들기". 그전에는 실시간 기능을 쓰지 않는 면접에서만 보냈다). Agent는 그 수만큼 `questions[].followUps`에 글을 넣는다. 백엔드는 이것을 그 질문을 부모로 하는 `FOLLOW_UP` 질문으로 저장한다.
 - `summary`(선택, 2026-11-29 더함. 세 레포 합의 전 제안): 저장된 요약(응답의 `summary` 와 같은 모양). 백엔드는 질문만 만들 때(`parts: ["QUESTIONS"]`) 싣는다. Agent 는 요약을 새로 만들지 않고 이것을 이력서 질문의 참고 자료로 쓴다. 없으면 요약 없이 만든다.
@@ -967,7 +976,11 @@
                     "attempts": 1, "maxAttempts": 3, "nextRetryAt": null, "lastAttemptedAt": "2026-11-28T09:10:58+09:00",
                     "showingPrevious": false, "needsRegeneration": false, "regenerationCause": null,
                     "missingAttachments": [], "changedAttachments": [], "check": false,
-                    "questions": [ { "id": "NGI2026112800000914", "order": 1, "text": "…", "followUps": ["…", "…"], "typeName": "직무", "priority": 1, "basis": [], "fallback": false } ] } ],
+                    "kindSummary": { "status": "SUCCEEDED", "generatedAt": "2026-11-28T09:10:52+09:00", "reason": "",
+                                     "items": [ { "questionTypeName": "협업과 갈등 조정", "summary": "…", "sources": ["대내외활동.활동내용"],
+                                                  "checkPoint": { "title": "…", "detail": "…" } } ] },
+                    "questions": [ { "id": "NGI2026112800000914", "order": 1, "text": "…", "followUps": ["…", "…"], "typeName": "직무", "priority": 1, "basis": [], "fallback": false,
+                                     "checkPoint": { "title": "…", "detail": "…" } } ] } ],
   "questionState": "OK" }
 ```
 
@@ -982,6 +995,14 @@
 - `interviews[].target` · `maxFollowUps`: 만들기를 접수할 때의 에이전트 설정(만든 적이 없으면 지금 설정). `round`: 화면에서 다시 만든 횟수.
 - `questions[]`: 기존 질문(2.6)에서 브리핑이 만든 것. `typeName` = 질문의 `category`, `priority` = 순서(`order` 와 같다), `followUps` = 예상 꼬리 질문의 글, `basis` 는 항상 `[]`(기존 질문에 "참고한 지원자 정보" 값이 없다). `defaultPersona` 는 항상 null 이다.
 - 면접 종류의 `kindOff` 는 쓰다가 끈 것일 때만 `true` 로 온다(아니면 필드가 없다).
+- **면접 종류별 리포트: 요약과 확인할 점(2026-12-14 더함)**: 사전 리포트의 공통 부분(`brief`. 지원자마다 하나) 다음에, 면접 종류마다 "면접 종류별 리포트"를 만든다(표 `new_grad_interview_kind_report` · `new_grad_check_point`). 질문 유형마다 요약 한 칸과 확인할 점 하나가 짝이다.
+  - `interviews[].kindSummary`: `{ status, generatedAt, reason, items[{ questionTypeName, summary, sources[], checkPoint }] }`. `status` 는 `briefInfo.status` 와 같은 값(`NONE` · `RUNNING` · `RETRY` · `SUCCEEDED` · `FAILED`, 가장 최근에 만들려던 것), `items` 는 지금 쓰는 것(없으면 `[]`. 질문 유형의 순서), `reason` 은 실패 · 다시 시도의 까닭. `summary` 는 지원자 정보에 적힌 사실, `checkPoint` 는 면접에서 물어 확인할 것 `{ title, detail }`(만들지 못한 칸은 `null`)이다.
+  - `questions[].checkPoint`: 그 질문의 바탕 확인할 점 `{ title, detail }`. 대체 질문 · 확인할 점 없이 만든 질문은 `null` 이다. 고른 질문만 다시 만들면 옮겨 온 질문은 앞의 확인할 점을 그대로 가리킨다.
+  - 만드는 순서: 공통 부분 → 면접 종류별 리포트(요약 → 확인할 점. 공통 부분의 요약을 보고 만든다) → 그 면접 종류의 질문(저장된 확인할 점 하나에서 질문 하나). 질문 묶음을 만들 때 공통 부분이나 그 면접 종류의 리포트가 없거나 "다시 만들 것"이면 함께 만든다. 면접 종류별 리포트가 끝내 실패하면 질문은 확인할 점 없이 지금까지와 같이 만든다.
+  - `briefInfo.status` 는 공통 부분과 면접 종류별 리포트를 묶은 것이다: 하나라도 만드는 중 · 다시 시도 기다림이면 그 값, 아니면 공통 부분의 값.
+  - "사전 리포트만 다시 만들기"(10.3)는 잠기지 않은 것(공통 부분과 면접 종류별 리포트)을 모두 새로 만든다. 면접 종류별 리포트는 그 면접 종류의 질문이 잠기면(`interviews[].locked`) 잠기고, 공통 부분은 면접 종류 가운데 하나라도 잠기면 잠긴다. `briefInfo.locked` 는 모두 잠겼을 때(또는 마감한 시즌) `true` 다. 일부만 잠겼으면 잠기지 않은 것만 만든다.
+  - `briefChanged` 는 공통 부분이나 그 면접 종류의 리포트 가운데 하나라도 화면에서 따로 다시 만든 뒤의 것이 아닌 질문이면 `true` 다.
+  - `brief.points` · `checks` 는 아직 공통 부분의 AI 요약(4.1 의 `keyPoints` · `checkPoints`)이다. 질문 탭 지원자 팝업 · 면접위원 화면이 쓴다.
 
 다시 만들기: `POST /new-grad/questions/regenerate-check` → `{ applicants, sets, startAt }`(지원자 수, 지원자 × 면접 종류 수, 예약한 시작 시각. 지금 만들었으면 `startAt: null`).
 
@@ -1345,7 +1366,8 @@
   - `applicant`: 조의 지원자 한 줄 + `{ applicantType, finalEducation }`. 지원자 정보(기본사항)가 올라오지 않았으면 유형은 `OPEN`, `brief` 는 `null` 이다.
   - `brief`: 관리자 신입(10장)의 사전 리포트와 같다.
   - `interviews[]`: **그 조의 면접 종류 하나**(인성 조에서는 인성 면접, 직무 조에서는 직무 면접. 그 유형에 그 면접 종류가 없으면 빈 배열) `{ interviewType, interviewTypeName, agent, questions[], regen, note, defaultPersona }`.
-    - `questions[]`: `{ id, order, text, followUps[], typeName, priority, basis[], fallback, regenerated, persona, followRegenerated[], followPersonas[] }`. 다시 만들지 않았으면 관리자 화면(10장)의 생성 결과와 같은 것이다.
+    - `kindSummary`: 그 면접 종류의 면접 종류별 요약(10.2 와 같은 모양. 2026-12-14 더함).
+    - `questions[]`: `{ id, order, text, followUps[], typeName, priority, basis[], fallback, checkPoint, regenerated, persona, followRegenerated[], followPersonas[] }`. `checkPoint` 는 10.2 와 같다(2026-12-14 더함). 다시 만들지 않았으면 관리자 화면(10장)의 생성 결과와 같은 것이다.
       - **질문마다의 다시 만든 표시와 페르소나(2026-12-10 바뀜)**: `regenerated` 는 내가 다시 만든 질문이면 `true` 다. 그 뒤에 다른 질문을 다시 만들어도 남는다(앞에는 마지막으로 다시 만든 묶음에서 새로 만든 질문만 `true` 였다). `persona` 는 그 질문을 다시 만들 때 고른 페르소나 `{ id, name, tone }` 이고, 페르소나 없이 만들었거나 처음 질문이면 `null` 이다.
       - `followRegenerated[]` · `followPersonas[]` 는 `followUps[]` 와 같은 순서 · 같은 수다. 내가 다시 만든 예상 꼬리 질문이면 `true` 와 그때의 페르소나(없이 만들었으면 `null`)다. 질문과 함께 새로 나온 꼬리 질문에는 그 질문의 것이, 꼬리 질문만 따로 다시 만든 것에는 그때 고른 것이 붙는다.
       - 따로 적는 칸은 없다: 질문 줄이 처음 만들어진 묶음(옮겨 적은 줄은 `copied_from_question_id` 를 거슬러 올라간다)이 내 묶음이면 다시 만든 것이고, 그 묶음의 페르소나가 그 질문의 페르소나다. 지금은 쓰지 않거나 지운 페르소나는 `null` 로 온다.
