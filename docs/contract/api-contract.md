@@ -1431,41 +1431,37 @@
 | 메서드 | 경로 | 하는 일 |
 | --- | --- | --- |
 | GET | `/me/experienced/interviews` | 내가 면접위원인 면접(시각 순) `{ items[] }` |
-| GET | `/me/experienced/interviews/{id}` | 면접 하나: 사전 리포트, 준비된 질문, 끝난 뒤에는 AI 리포트 |
-| POST | `/me/experienced/interviews/{id}/questions/regenerate` | 그 면접의 질문을 나만 다시 만든다 |
-| POST | `/me/experienced/interviews/{id}/questions/reset` | 다시 만든 것을 내려놓고 처음 질문으로 |
+| GET | `/me/experienced/interviews/{id}?personaId=` | 면접 하나: 사전 리포트, 준비된 질문, 끝난 뒤에는 AI 리포트(`personaId`: 그 페르소나의 질문으로. 2026-12-15) |
 | PUT | `/me/experienced/interviews/{id}/evaluation` | 끝난 면접에 내 평가를 적는다(2026-12-05 더함). body `{ items: [{ itemId, result }] }` → 면접 하나 |
 
 - `{id}` 는 경력 면접 키(11장의 `interviewId`, `EIV…`)다. 면접 방 · 질문(17장) · 내 메모(8장)가 같은 키를 쓴다.
 - 목록의 한 줄: 관리자 경력의 일정 한 줄(11.2) + `report`(끝난 면접의 리포트 작업 상태, 아니면 `null`).
-- 면접 하나: 일정 한 줄 + `{ agent, brief, myPersona, defaultPersona, regen, defaultRenewed, durationMinutes, followUp{ pick, max }, myMemo, regenLocked, startableToday, questions[], questionNote, report, myMail, myEvaluation }`.
+- 면접 하나: 일정 한 줄 + `{ agent, brief, myPersona, defaultPersona, regen, defaultRenewed, personas[], personaId, personaStale, durationMinutes, followUp{ pick, max }, myMemo, regenLocked, startableToday, questions[], questionNote, report, myMail, myEvaluation }`.
   - `startableToday`(2026-12-06 더함): 날짜 규칙으로 지금 면접을 시작할 수 있는가. 면접일에만 시작하는 규칙(17.5 의 `INTERVIEW_NOT_TODAY`, 백엔드 설정 `app.room.start-only-on-interview-day`)이 켜져 있으면 면접일이 오늘일 때만 `true`, 꺼져 있으면 늘 `true` 다. 화면은 이 값으로 "면접 시작" 단추를 켜고 끈다(날짜를 따로 계산하지 않는다). 방의 상태(이미 진행 중 · 끝남)는 보지 않는다.
   - `myEvaluation`(2026-12-05 더함. 끝난 면접에만, 아니면 `null`): `{ items[{ itemId, name, description, result }], past[{ name, result }], savedAt }`. 그 면접 종류(에이전트)의 지금 리포트 항목(7장)마다 내가 적은 글(`result`. 적지 않았으면 `""`)이다. `itemId` 는 리포트 항목 ID(글자 `RPI…`). `past`: 지금은 없는 항목에 적어 둔 글(적을 때의 항목 이름으로). `savedAt`: 마지막으로 저장한 때(없으면 `null`). **적은 나만 본다**(관리자 화면 · 다른 면접위원 · AI 리포트 · 메일에 나오지 않는다).
   - `brief`: 그 지원자의 지금 쓰는 사전 리포트(11.2 와 같은 것).
-  - `regen`: 12.1 과 같은 모양이다. 내가 다시 만든 질문은 내 질문 묶음이고, `reasons` · `note` 는 저장하지 않아 늘 `[]` · `""` 이다(요청에서는 받기만 한다). `round` 는 내가 다시 만든 횟수다. 처음 질문으로 돌아가도 다시 만든 묶음은 지난 묶음으로 남으므로 횟수는 이어진다(2026-12-07). 다시 만든 적이 없으면 `null`.
-  - `defaultRenewed`(2026-12-05 더함): 내가 다시 만든 뒤에 기본 질문이 새로 만들어졌는가(첨부파일 다시 추출 · 관리자의 다시 만들기). 내 질문은 그대로이고 화면이 알려 주기만 한다. 다시 만든 적이 없으면 `false`.
-  - `myPersona`: 마지막으로 다시 만들 때 고른 페르소나(다시 만든 적이 없으면 `defaultPersona`. 2026-12-10 부터 화면은 쓰지 않는다. 페르소나는 질문마다 본다). `defaultPersona`: 기본 질문 묶음을 만들 때 쓴 페르소나(없으면 `null`. 2026-12-06). 2026-12-15 부터 기본 질문은 페르소나 없이 만들므로 새로 만든 기본 질문이면 `null` 이다(11.3 "페르소나 묶음").
+  - `regen`: 늘 `null` 이다(2026-12-15. 앞에는 내가 다시 만든 기록이었다).
+  - `defaultRenewed`: 늘 `false` 다(2026-12-15. 앞에는 내가 다시 만든 뒤에 기본 질문이 새로 만들어졌는가였다).
+  - `myPersona`: `defaultPersona` 와 같다(2026-12-15. 앞에는 마지막으로 다시 만들 때 고른 페르소나였다).
+  - **페르소나 칩(2026-12-15 더함)**: `personas[]` · `personaId` · `personaStale` 과 `personaId` 쿼리는 관리자 지원자 상세(11.2 "페르소나 질문")와 같다. `personaId` 를 주면 `questions[]` 가 그 페르소나의 질문이고(질문마다 `defaultQuestionId` 가 짝인 기본 질문), 그 페르소나의 질문이 없으면 빈 배열과 그 까닭(`questionNote`)이다. 화면은 칩으로 고르고, 고른 페르소나는 DB 에 두지 않는다(브라우저가 기억한다). 없는 페르소나면 404 `PERSONA_NOT_FOUND`, 사용하지 않는 페르소나면 400 `PERSONA_NOT_AVAILABLE`. `defaultPersona`: 기본 질문 묶음을 만들 때 쓴 페르소나(없으면 `null`. 2026-12-06). 2026-12-15 부터 기본 질문은 페르소나 없이 만들므로 새로 만든 기본 질문이면 `null` 이다(11.3 "페르소나 묶음").
   - `followUp.pick`: 그 에이전트의 꼬리 질문 추천 수. `followUp.max`: 질문 하나에 자동으로 추천하는 횟수(`app.experienced.follow-up-max`, 기본 2. 문서에 정해진 값이 없어 설정으로 뒀다).
-  - `regenLocked`: 면접이 시작됐다(진행 중 · 완료).
-  - `questions[]`: 12.1 의 질문 + `{ baseText, rewritten }`. Agent 가 만든 문장을 그대로 쓰므로 `baseText` 는 `text` 와 같고 `rewritten` 은 false 다. `checkPoint` · `firstScore` · `answerTypes` · `guide` 는 2026-12-15 부터 준다(11.2 와 같다). `defaultQuestionId` 는 2026-12-15 부터 오지만 면접위원 화면은 아직 기본 질문만 보이므로 늘 `null` 이다(페르소나 칩은 다음 단계). 질문의 `id` 는 기본 질문이든 내가 다시 만든 질문이든 글자(`EQI…`)이고 면접 방의 질문 id 와 같다(2026-12-06).
+  - `regenLocked`: 면접이 시작됐다(진행 중 · 완료). 2026-12-15 부터 화면은 쓰지 않는다.
+  - `questions[]`: 12.1 의 질문 + `{ baseText, rewritten }`. Agent 가 만든 문장을 그대로 쓰므로 `baseText` 는 `text` 와 같고 `rewritten` 은 false 다. `checkPoint` · `firstScore` · `answerTypes` · `guide` 는 2026-12-15 부터 준다(11.2 와 같다). `defaultQuestionId` 는 기본 질문이면 `null`, 페르소나 질문이면 짝인 기본 질문의 id 다. 기본 질문의 `id` 는 글자(`EQI…`)이고 면접 방의 질문 id 와 같다(2026-12-06). 앞의 `regenerated` · `persona` · `followRegenerated[]` · `followPersonas[]` 칸은 2026-12-15 부터 오지 않는다.
   - `questionNote`: 질문이 없을 때의 까닭.
   - `report`: 끝난 면접에만. 11.2 의 `report`(작업 상태 + `model`, `content`). `myMail`: 끝난 면접에만. 내게 보내는 메일의 작업 상태(11.2 의 `mails[]` 한 줄에서 면접위원 칸을 뺀 것).
-- 다시 만들기 요청: `{ questionIds[], personaId }`(12.1 과 같다). 응답은 면접 하나.
-  - **고른 질문만 다시 만들기(2026-12-06 더함. 2026-12-10 바뀜)**: `questionIds: ["질문 id", "질문 id#f0", …]` 를 주면 12.1 의 같은 이름의 규칙대로 지금 내게 보이는 질문 가운데 그것만 새로 만든다. 고른 것마다 요청의 `personaId` 로 만들고(없으면 페르소나 없이), 예상 꼬리 질문만 고를 수 있고, 질문의 순서와 수는 그대로, 보이는 질문 · 꼬리 순번이 아니면 409 `QUESTION_CHANGED`, 새로 만든 것이 없으면 502 `REGEN_FAILED`.
-  - `questions[]` 의 `regenerated` · `persona` · `followRegenerated[]` · `followPersonas[]` 와 `regen` 의 `mains` · `follows` 는 12.1 과 같다(2026-12-10). 내 묶음이 아니면 `false` · `null` 이다.
+- **면접위원의 경력 질문 다시 만들기 · 처음 질문으로는 없앴다(2026-12-15. 신입 12.1 과 같다)**: `POST …/questions/regenerate` · `POST …/questions/reset` 경로가 없다(404). 질문은 관리자 화면(11장)에서만 다시 만든다. 앞에 면접위원이 다시 만든 질문(면접위원 묶음)은 DB 에 지난 기록으로 남지만 화면 · 면접 방에는 나오지 않고, 늘 기본 질문(또는 고른 페르소나의 질문)이 보인다.
 - 내 평가 저장: 보낸 항목만 바꾼다. 지금 리포트 항목에 없는 `itemId` 는 버린다. `result` 는 앞뒤 공백을 떼고 1,000자까지다. 글을 다 지운 항목은 지운다(다시 적으면 되살아난다). 처음 적을 때의 항목 이름 · 순서를 함께 남겨, 뒤에 항목이 지워져도 `past` 로 보인다.
-- **면접 중 · 뒤의 기록(2026-12-06)**: 면접 방 · 받아 적은 말 · 꼬리 질문 추천 · 채택 · 물었음 · 메모는 경력의 표가 원본이다(17장). 면접 방의 질문 목록은 면접위원마다 따로다: 내가 다시 만든 묶음이 있으면 그 질문, 없으면 기본 질문 묶음.
+- **면접 중 · 뒤의 기록(2026-12-06)**: 면접 방 · 받아 적은 말 · 꼬리 질문 추천 · 채택 · 물었음 · 메모는 경력의 표가 원본이다(17장). 면접 방의 질문 목록은 모든 면접위원이 기본 질문 묶음이다(2026-12-15. 앞에는 내가 다시 만든 묶음이 있으면 그 질문이었다). 물었음 · 채택은 면접위원마다 따로다.
 
 ### 12.3 규칙과 오류
 
-- (경력) **다시 만들기는 요청 안에서 Agent 를 부른다**(4.1 의 `/briefings` 에 `parts: ["QUESTIONS"]` 와 고른 페르소나. 예상 꼬리 질문만 골랐으면 4.1.1 의 `/briefings/follow-ups` 에 고른 페르소나). 화면이 응답으로 새 질문을 바로 받기 때문이다. Agent 가 느리면 응답도 그만큼 걸린다.
-- 다시 만드는 이유(`reasons`)와 적은 글(`note`)은 2026-12-10 에 화면에서 뺐다(저장하지 않고 질문에도 반영되지 않았다).
-- 다시 만든 질문은 면접 × 면접위원마다 하나다. 다시 만들면 앞의 것을 덮고 `round` 가 오른다. 관리자가 처음 질문을 다시 만들어도 내 질문은 그대로다. 경력은 2026-12-05 부터 (지원자, 면접 종류, 면접위원)마다 지금 쓰는 묶음 하나이고 앞의 묶음은 지난 줄로 남는다. 기본 질문이 새로 만들어져도 내 질문은 그대로다(`defaultRenewed` 로 알린다).
+- 면접위원의 질문 다시 만들기는 신입 · 경력 모두 없앴다(2026-12-15). 아래 표의 `REGEN_LOCKED` · `REGEN_NO_AGENT` · `REGEN_FAILED` 와 (경력) `QUESTION_CHANGED` 는 더 나오지 않는다(지난 기록으로 둔다).
 
 | 상태 | code | 언제 |
 | --- | --- | --- |
 | 400 | `INTERVIEW_TYPE_INVALID` | (신입) 그 유형에 없는 면접 종류이거나 그 조의 면접 종류가 아니다 |
-| 400 | `PERSONA_NOT_AVAILABLE` | 없거나 쓰지 않는 페르소나다 |
+| 400 | `PERSONA_NOT_AVAILABLE` | 쓰지 않는 페르소나다 |
+| 404 | `PERSONA_NOT_FOUND` | (2026-12-15) 칩으로 고른 페르소나가 없다 |
 | 400 | `EVAL_TOO_LONG` | (경력) 내 평가의 글이 1,000자를 넘는다(아무것도 저장하지 않는다) |
 | 404 | `SEASON_NOT_OPEN` | (신입) 진행 중인 채용 시즌이 아니다(준비 중 · 마감 · 지움) |
 | 404 | `GROUP_NOT_FOUND` | 내가 들어가는 조가 아니다 |
@@ -1681,7 +1677,7 @@ Agent `/health` 응답에 더한 값(4장):
 | --- | --- | --- |
 | 면접 | `EIV` | 경력 면접 일정 한 줄(11장의 `interviewId`) |
 | 방 | `ERM` | 면접 방(면접마다 하나) |
-| 질문 | `EQI` | 질문 묶음의 질문(기본 묶음 또는 내가 다시 만든 묶음) |
+| 질문 | `EQI` | 기본 질문 묶음의 질문(2026-12-15 부터. 앞에는 내가 다시 만든 묶음의 질문도) |
 | 꼬리 질문 추천 | `EFR` | Agent 가 추천한 꼬리 질문. 채택하면 질문 목록에 이 id 로 나온다 |
 | 받아 적은 말 | `EUT` | 확정 전사(응답에는 `seq` 로 나온다) |
 
@@ -1699,7 +1695,7 @@ Agent `/health` 응답에 더한 값(4장):
 | GET | `/rooms/{ERM}/utterances?afterSeq=` | `{ items[Utterance] }` 지금 쓰는 전사(보정 전사가 있으면 그것) |
 | GET | `/rooms/{ERM}/follow-ups` | `{ items[FollowUp] }` |
 | POST | `/follow-ups/{EFR}/use` | `{ "method": "CLICK" \| "SPOKEN" }`(선택. 기본 `CLICK`) → Question. 나만 채택한다 |
-| GET | `/interviews/{EIV}/questions` | `{ items[Question] }` 내게 보이는 질문 |
+| GET | `/interviews/{EIV}/questions?personaId=` | `{ items[Question] }` 내게 보이는 질문. `personaId`(2026-12-15): 글만 그 페르소나의 것으로(id 는 기본 질문 그대로) |
 | PATCH | `/questions/{EQI 또는 EFR}` | `{ "interviewId": "EIV…", "asked": true \| false, "askedAtSeq"?: 12 }` → Question. 내 물었음만 바꾼다. `interviewId` 는 꼭 |
 | GET · PUT | `/interviews/{EIV}/my-memo` | 8장 |
 
@@ -1734,7 +1730,8 @@ Agent `/health` 응답에 더한 값(4장):
 
 ### 17.3 면접위원마다 따로인 것
 
-- **질문 목록**: 내가 다시 만든 질문 묶음(12.2)이 있으면 그 질문, 없으면 그 지원자 × 면접 종류의 기본 질문 묶음. 질문 id 는 12.2 의 `questions[].id` 와 같다.
+- **질문 목록**: 그 지원자 × 면접 종류의 기본 질문 묶음(2026-12-15 부터 모든 면접위원이 같다. 앞에는 내가 다시 만든 묶음이 있으면 그 질문). 질문 id 는 12.2 의 기본 질문 `questions[].id` 와 같다.
+- **페르소나(2026-12-15 더함)**: `personaId` 를 주면 준비된 질문 · 예상 꼬리 질문의 `text` 만 그 페르소나의 말투로 바꾼 글이다. id · 순서 · 물었음 · 채택은 기본 질문 그대로라 Agent 의 질문 맞추기(메인 면접위원의 목록은 기본 글)와 다른 면접위원의 표시가 섞이지 않는다. 그 페르소나의 질문이 없거나(만드는 중 · 실패 · 쓰지 않는 페르소나) 없는 페르소나면 오류 없이 기본 글이다(면접 중에 막히지 않게). 채택한 `ANSWER` 추천은 바꾸지 않는다.
 - **예상 꼬리 질문**: 실시간 기능을 쓰는 면접에서는 처음에 숨겨 둔다(`hidden: true`). Agent 가 그것을 `PREPARED` 추천으로 보내고 내가 채택하면 내 목록에서 보인다. 실시간 기능을 쓰지 않으면 처음부터 보인다.
 - **채택**: `POST /follow-ups/{EFR}/use` 는 나의 채택만 남긴다(같은 추천을 다시 채택하면 그대로). `ANSWER` 추천을 채택하면 내 질문 목록 끝에 `EFR` id 의 질문으로 나온다.
 - **물었음**: `PATCH /questions/{id}` 는 `interviewId`(그 질문이 나오는 면접의 키 `EIV…`)를 꼭 보낸다(2026-12-06. 같은 질문이 여러 면접에 나올 수 있어서다). 없으면 400 `VALIDATION`, 내가 면접위원인 면접이 아니면 404 `MY_INTERVIEW_NOT_FOUND`, 그 면접의 내 질문 목록에 없는 id 면 404 `QUESTION_NOT_FOUND`. `asked` 는 나의 표시만 바꾼다. `false` 면 표시를 지운다. `askedAtSeq` 가 없으면 지금까지의 마지막 `seq` 로 남긴다. Agent 의 `matchedQuestionId`(확정 전사)와 `QUESTION_ASKED` 이벤트는 메인 면접위원의 물었음으로 남는다(이미 있으면 그대로). 그래서 WS `question.asked` 는 마이크 단말(마이크 입장권을 받은 메인 면접위원)만 보내고, Agent 도 마이크 단말이 보낸 것만 받는다(2026-12-06). 듣기만 하는 면접위원의 표시는 그 사람의 PATCH 로 그 사람 것만 남는다.
