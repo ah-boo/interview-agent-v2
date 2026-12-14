@@ -927,9 +927,15 @@
                    "reason": "", "locked": false, "interviewDate": "2026-11-30", "generatedAt": "2026-11-28T09:11:06+09:00", "round": 0,
                    "check": false, "attempts": 1, "maxAttempts": 3, "nextRetryAt": null, "showingPrevious": false,
                    "needsRegeneration": false, "regenerationCause": null, "missingAttachments": [], "changedAttachments": [] } ],
-  "questionState": "OK" }
+  "questionState": "OK",
+  "briefState": "READY", "scheduleState": "PARTIAL",
+  "schedules": [ { "interviewType": "PERSONALITY", "name": "인성 면접", "date": "2026-11-30" }, { "interviewType": "JOB", "name": "직무 면접", "date": null } ] }
 ```
 
+- **지원자 상태(2026-12-14 더함. 목록에만)**: 화면의 지원자 탭이 "사전 리포트 · 질문 · 면접 일정" 세 칸으로 보인다(질문 칸은 `questionState` 와 `questions[]` 로 그린다).
+  - `briefState`: 사전 리포트. `READY`(있음. 지금 쓰는 줄이 있다) · `RUNNING`(만드는 중이거나 다시 시도를 기다린다) · `FAILED`(만들지 못했고 지금 쓰는 줄이 없다) · `NONE`(만든 적 없다).
+  - `schedules[]`: 그 지원자의 면접 종류(`questions[]` 와 같은 순서)마다 `{ interviewType, name, date }`. `date` 는 그 면접 종류의 지원자 일정 파일에 적힌 면접일(`YYYY-MM-DD`). 다른 면접 종류의 날로 대신하지 않는다(`questions[].interviewDate` 와 다르다). 없으면 null.
+  - `scheduleState`: `ALL`(모든 면접 종류에 일정이 있다) · `PARTIAL`(일부만) · `NONE`(없다).
 - `closed`: 면접일이 지났다(면접일 다음 날부터). `lastInterviewDate`: 지원자 일정 파일의 면접일(없으면 null).
 - `questions[]`: 그 유형에 등록된 면접 종류(사용 여부가 Y이거나 켰다가 끈 것)마다 하나, 순서대로.
 - `status`: `OK`(정상) · `SHORT`(개수 부족) · `FALLBACK`(대체 질문이 섞임) · `FAILED`(실패) · `NONE`(만들기 전) · `RUNNING`(만드는 중) · `RETRY`(오류가 나서 다시 시도를 기다린다. 2026-12-05).
@@ -947,7 +953,7 @@
 지원자 한 명 `GET /new-grad/applicants/{applicantNo}`(다시 만들기의 응답도 같은 모양) → `{ applicant, brief, briefInfo, interviews, questionState }`.
 
 ```json
-{ "applicant": { "…": "목록의 한 줄에서 questions · questionState 를 뺀 것" },
+{ "applicant": { "…": "목록의 한 줄에서 questions · questionState · briefState · scheduleState · schedules 를 뺀 것" },
   "brief": { "headline": "전자공학 학사 · 회로설계 지원 · 학점 3.9 / 4.5", "points": ["…"], "checks": ["…"],
              "history": [ { "label": "학력", "text": "학사 · 한빛대학교 전자공학 · 2019-03 ~ 2027-02(졸업예정) · 학점 3.9 / 4.5" } ],
              "excluded": ["생년월일", "국적", "병역", "학교지역"] },
