@@ -457,7 +457,7 @@
 2. `POST /rooms/{id}/start`(면접일에만). 마이크 단말이 PCM을 보낸다. 마이크 입장권을 받은 사람이 메인 면접위원이 된다.
 3. Agent: 말소리 구간으로 자름 → Whisper → LLM 다듬기 → 화자 판정 → `transcript.final`. 면접관 말이면 준비된 질문·제안한 꼬리질문과 유사도 비교 → `question.matched` 또는 `followup.matched`. 지원자 답이 끝나면 꼬리질문 생성 → `followup.suggested`.
 4. Agent는 확정 전사와 꼬리질문 후보를 백엔드에 저장(5장). 면접위원마다 질문 목록 · 물었음 · 채택이 따로다(17.3).
-5. 면접위원 메모는 `PUT /interviews/{id}/my-memo` 로 자동 저장(8장).
+5. 면접위원 메모는 없다(2026-12-16. 내 메모를 없앴다). 끝난 면접의 대화 전체는 12.2 의 `transcript` 로 본다.
 
 ### 면접 후
 
@@ -649,9 +649,9 @@
 - 리포트 항목은 `id` 를 주고받는다(2026-12-05): 이 에이전트에 있던 `id` 면 그 항목을 고치고(순서 · 이름 · 기준), `id` 가 없거나 모르는 `id` 면 새 항목이다(다른 에이전트의 것 · 기본값 포함. 같은 `id` 를 두 번 보내면 둘째부터 새 항목). 보내지 않은 항목은 지움 표시한다. 순서가 리포트에 나오는 순서다. 경력 면접 평가가 항목 `id` 를 가리키므로 이름을 고쳐도 평가가 남는다.
 - 기본값: `include` 는 `good` · `bad` · `quote` 켬, `unknown` 끔. 지침 "점수나 등급은 매기지 않는다. 리포트 항목마다 잘 드러난 부분과 미흡했던 부분을 서술하고 근거가 된 답변을 인용한다. 합격 여부 판단은 쓰지 않는다." 리포트 항목은 경력의 `JOB` 이면 Job Description · 보유역량 FIT(2026-12-05. 목업 2026-12-03 결정), 신입의 `JOB` 이면 직무 역량 · 문제 해결 · 협업과 소통, 그 밖의 경력은 협업과 소통 · 이직 동기 · 조직 적응, 그 밖의 신입은 협업과 소통 · 태도와 책임감 · 가치관.
 
-## 8. 사용자와 권한 · 내 메모 (제안. 새 목업 v2 기준, 세 레포 합의 전)
+## 8. 사용자와 권한 (제안. 새 목업 v2 기준, 세 레포 합의 전)
 
-아직 세 레포가 합의하지 않은 제안이다. 화면의 모의 서버(`interview-frontend` 의 `src/mocks/server.js`)와 같은 모양으로 백엔드(`user` 패키지. 내 메모는 `experienced` 패키지의 경력 면접 방)에 먼저 만들었다. 합의하면서 바뀔 수 있다.
+아직 세 레포가 합의하지 않은 제안이다. 화면의 모의 서버(`interview-frontend` 의 `src/mocks/server.js`)와 같은 모양으로 백엔드(`user` 패키지)에 먼저 만들었다. 합의하면서 바뀔 수 있다.
 
 - 경로의 기준은 `/api/v1`. 날짜는 `YYYY-MM-DD`, "오늘"은 서버의 업무 시간대(`app.time-zone`, 기본 Asia/Seoul)의 날짜다.
 - 역할은 둘이다: `ADMIN`(관리자), `INTERVIEWER`(면접위원). 화면에는 하나로 보인다(관리자 권한이 있으면 `ADMIN`).
@@ -667,8 +667,6 @@
 | GET | `/admin/departments?q=` | | `{ items: [{ code, name, memberCount, admin }] }` 부서 이름 · 코드로 찾기(8개까지. `q` 가 비면 빈 목록). `admin` 은 이미 관리자 권한이 있는 부서인가. 2026-12-06 더함. **ADMIN** |
 | DELETE | `/admin/departments/{code}` | | 204. 그 부서의 관리자 권한을 뺀다. 2026-12-06 더함. **ADMIN** |
 | PATCH | `/admin/users/{employeeNo}` | `{ role }` | `User` + `listed`. 역할 바꾸기(= 개인 관리자 권한 주기 · 빼기). 2026-12-06 숫자 `{id}` 에서 사번으로 바꿈. **ADMIN** |
-| GET | `/interviews/{id}/my-memo` | | `{ memo, savedAt }` 저장한 적이 없으면 `{ "memo": "", "savedAt": null }`. `{id}` 는 경력 면접 키(`EIV…`. 2026-12-06) |
-| PUT | `/interviews/{id}/my-memo` | `{ memo }` | `{ memo, savedAt }` 저장한 값 |
 
 - `/admin/users…` 는 관리자가 아니면 `403 FORBIDDEN`.
 - 2.1 인증의 응답(로그인 · 토큰 갱신의 `user`, `GET /me`)은 `User` 와 같은 모양이다(`me` 는 없다). 2026-12-06 에 숫자 `id` · 담당 직무 `jobCodes` 를 뺐다(사람은 사번으로 가리킨다. 새 DB 구상에 칸이 없다).
@@ -792,9 +790,7 @@
 
 **내 메모**
 
-- 면접 한 건에 면접위원마다 하나다. 적은 사람만 읽고 쓴다(다른 면접위원 · 관리자가 남의 메모를 읽는 경로는 없다).
-- 내가 배정된 면접이 아니면 `404 MY_INTERVIEW_NOT_FOUND` "내가 면접위원인 면접이 아닙니다." 없는 면접도, 배정되지 않은 관리자도 같다.
-- 보낸 글을 **자르지 않고** 그대로 저장한다(2026-12-06. 앞에는 4,000자에서 잘랐다. 경력 메모 칸은 CLOB). 앞뒤 공백은 떼지 않는다. `memo` 를 보내지 않거나 빈 글이면 빈 메모로 저장한다.
+- 없앴다(2026-12-16): `GET · PUT /interviews/{id}/my-memo` 와 표 `experienced_interviewer_memo`. 면접 방 · 면접 후 화면에서 내 메모를 없앴다.
 
 ## 9. 기존 API에 더한 값 (제안. 새 목업 v2 기준, 세 레포 합의 전)
 
@@ -1289,7 +1285,7 @@
   - `days` 는 앞과 같이 `q` 에만 맞춘 날마다의 수다(`date` · `from` · `to` 로 거르기 전).
 
 - `items[]`: `{ interviewId, applicant{ applicantId, name, applicantType, applyDeptCode, applyDeptName }, interviewType, interviewTypeName, kindMissing, matchStatus, date, startTime, endTime, scheduledAt, endedAt, room, interviewers[{ employeeNo, name, department, knoxId }], status }`
-- `interviewId` 는 **경력 면접 키(`EIV…`)** 다(2026-12-06. 앞에는 옛 면접의 숫자 id 였다). 면접 방(17장) · 내 메모(8장) · 질문 API 가 이 키를 쓴다. `status` 는 그 면접의 방에서 온다: 방이 없거나 시작 전이면 `SCHEDULED`, 진행 중이면 `IN_PROGRESS`, 끝났으면 `DONE`.
+- `interviewId` 는 **경력 면접 키(`EIV…`)** 다(2026-12-06. 앞에는 옛 면접의 숫자 id 였다). 면접 방(17장) · 질문 API 가 이 키를 쓴다. `status` 는 그 면접의 방에서 온다: 방이 없거나 시작 전이면 `SCHEDULED`, 진행 중이면 `IN_PROGRESS`, 끝났으면 `DONE`.
 - `status`: `SCHEDULED`(시작 전) · `IN_PROGRESS`(면접 방에서 시작함) · `DONE`(면접 방에서 끝냄). 아무도 시작하지 않은 면접은 면접 시간이 지나도 `SCHEDULED` 다.
 - `kindMissing`: 그 지원자의 유형에 면접 종류 코드와 맞는 면접 종류가 없다(또는 사용 여부가 N이고 그 면접 종류로 만든 질문도 없다. 2026-12-15 전에는 "한 번도 쓰지 않은 면접 종류"였다).
 - `matchStatus`(2026-12-05 더함. 새 DB 구상 `experienced-db.md` 3.11절): 불러올 때 지원자의 유형 + 면접 종류 코드로 면접 종류(에이전트)를 맞춘 결과. `MATCHED`(맞춤) · `DUPLICATE`(같은 지원자의 같은 면접 종류에 맞춘 일정이 이미 있다. 빠른 일정 하나만 맞춘다. 겹친 일정은 줄만 보이고 면접은 만들지 않는다) · `UNKNOWN_KIND`(그 유형에 없는 면접 종류) · `NO_TYPE`(지원자의 유형을 정하지 못함) · `NO_APPLICANT`(우리 쪽에 없는 지원자). `interviewTypeName` · `kindMissing` 은 일정에 맞춰 저장한 면접 종류로 정한다(2026-12-07. 면접 방 · 질문이 쓰는 것과 같다). 맞추지 못한 일정은 앞과 같이 읽을 때 유형 + 면접 종류 코드로 찾는다.
@@ -1414,13 +1410,15 @@
 | --- | --- | --- |
 | GET | `/me/experienced/interviews` | 내가 면접위원인 면접(시각 순) `{ items[] }` |
 | GET | `/me/experienced/interviews/{id}?personaId=` | 면접 하나: 사전 리포트, 준비된 질문, 끝난 뒤에는 AI 리포트(`personaId`: 그 페르소나의 질문으로. 2026-12-15) |
-| PUT | `/me/experienced/interviews/{id}/evaluation` | 끝난 면접에 내 평가를 적는다(2026-12-05 더함). body `{ items: [{ itemId, result }] }` → 면접 하나 |
 
-- `{id}` 는 경력 면접 키(11장의 `interviewId`, `EIV…`)다. 면접 방 · 질문(17장) · 내 메모(8장)가 같은 키를 쓴다.
+- 없앴다(2026-12-16): `PUT /me/experienced/interviews/{id}/evaluation`(끝난 면접에 내 평가 적기)과 면접 하나의 `myEvaluation`, 오류 `EVAL_TOO_LONG` · `EVAL_NOT_DONE`. 면접위원의 면접 후 평가 입력을 없앴고 표 `experienced_interview_evaluation` 도 없앴다.
+
+- `{id}` 는 경력 면접 키(11장의 `interviewId`, `EIV…`)다. 면접 방 · 질문(17장)이 같은 키를 쓴다.
 - 목록의 한 줄: 관리자 경력의 일정 한 줄(11.2) + `report`(끝난 면접의 리포트 작업 상태, 아니면 `null`).
-- 면접 하나: 일정 한 줄 + `{ agent, brief, kindSummary, myPersona, defaultPersona, regen, defaultRenewed, personas[], personaId, personaStale, durationMinutes, followUp{ pick, max }, myMemo, regenLocked, startableToday, questions[], questionNote, report, myMail, myEvaluation }`.
+- 면접 하나: 일정 한 줄 + `{ agent, brief, kindSummary, myPersona, defaultPersona, regen, defaultRenewed, personas[], personaId, personaStale, durationMinutes, followUp{ pick, max }, regenLocked, startableToday, questions[], questionNote, report, myMail, transcript }`.
+  - `transcript`(2026-12-16 더함. 끝난 면접에만, 아니면 `null`): 대화 전체 `[Utterance]`(17장의 모양). 그 면접 방의 지금 쓰는 전사(보정 전사가 있으면 그것)를 `seq` 순으로 준다. 방이 없으면 빈 목록. 면접 후 화면이 보여 준다.
+  - 없앴다(2026-12-16): `myMemo`(내 메모. 8장).
   - `startableToday`(2026-12-06 더함): 날짜 규칙으로 지금 면접을 시작할 수 있는가. 면접일에만 시작하는 규칙(17.5 의 `INTERVIEW_NOT_TODAY`, 백엔드 설정 `app.room.start-only-on-interview-day`)이 켜져 있으면 면접일이 오늘일 때만 `true`, 꺼져 있으면 늘 `true` 다. 화면은 이 값으로 "면접 시작" 단추를 켜고 끈다(날짜를 따로 계산하지 않는다). 방의 상태(이미 진행 중 · 끝남)는 보지 않는다.
-  - `myEvaluation`(2026-12-05 더함. 끝난 면접에만, 아니면 `null`): `{ items[{ itemId, name, description, result }], past[{ name, result }], savedAt }`. 그 면접 종류(에이전트)의 지금 리포트 항목(7장)마다 내가 적은 글(`result`. 적지 않았으면 `""`)이다. `itemId` 는 리포트 항목 ID(글자 `RPI…`). `past`: 지금은 없는 항목에 적어 둔 글(적을 때의 항목 이름으로). `savedAt`: 마지막으로 저장한 때(없으면 `null`). **적은 나만 본다**(관리자 화면 · 다른 면접위원 · AI 리포트 · 메일에 나오지 않는다).
   - `brief`: 그 지원자의 지금 쓰는 사전 리포트(11.2 와 같은 것).
   - `kindSummary`(2026-12-15 더함. 신입 12.1 과 같다): 그 면접의 면접 종류의 면접 종류별 요약(10.2 · 11.2 의 `interviews[].kindSummary` 와 같은 모양). 면접 종류(에이전트)를 찾지 못하면 `null`. 화면은 관리자의 지원자 상세와 같은 사전 리포트(최종학력 · 총경력, 학력 · 경력 요약, 면접 종류별 요약, 면접 중 핵심 검증사항)를 그린다.
   - `regen`: 늘 `null` 이다(2026-12-15. 앞에는 내가 다시 만든 기록이었다).
@@ -1433,8 +1431,7 @@
   - `questionNote`: 질문이 없을 때의 까닭.
   - `report`: 끝난 면접에만. 11.2 의 `report`(작업 상태 + `model`, `content`). `myMail`: 끝난 면접에만. 내게 보내는 메일의 작업 상태(11.2 의 `mails[]` 한 줄에서 면접위원 칸을 뺀 것).
 - **면접위원의 경력 질문 다시 만들기 · 처음 질문으로는 없앴다(2026-12-15. 신입 12.1 과 같다)**: `POST …/questions/regenerate` · `POST …/questions/reset` 경로가 없다(404). 질문은 관리자 화면(11장)에서만 다시 만든다. 앞에 면접위원이 다시 만든 질문(면접위원 묶음)은 2026-12-15 에 DB 에서 지웠다(그 질문에 한 물었음 표시도). 늘 기본 질문(또는 고른 페르소나의 질문)이 보인다.
-- 내 평가 저장: 보낸 항목만 바꾼다. 지금 리포트 항목에 없는 `itemId` 는 버린다. `result` 는 앞뒤 공백을 떼고 1,000자까지다. 글을 다 지운 항목은 지운다(다시 적으면 되살아난다). 처음 적을 때의 항목 이름 · 순서를 함께 남겨, 뒤에 항목이 지워져도 `past` 로 보인다.
-- **면접 중 · 뒤의 기록(2026-12-06)**: 면접 방 · 받아 적은 말 · 꼬리 질문 추천 · 채택 · 물었음 · 메모는 경력의 표가 원본이다(17장). 면접 방의 질문 목록은 모든 면접위원이 기본 질문 묶음이다(2026-12-15. 앞에는 내가 다시 만든 묶음이 있으면 그 질문이었다). 물었음 · 채택은 면접위원마다 따로다.
+- **면접 중 · 뒤의 기록(2026-12-06)**: 면접 방 · 받아 적은 말 · 꼬리 질문 추천 · 채택 · 물었음은 경력의 표가 원본이다(17장). 면접 방의 질문 목록은 모든 면접위원이 기본 질문 묶음이다(2026-12-15. 앞에는 내가 다시 만든 묶음이 있으면 그 질문이었다). 물었음 · 채택은 면접위원마다 따로다.
 
 ### 12.3 규칙과 오류
 
@@ -1445,14 +1442,12 @@
 | 400 | `INTERVIEW_TYPE_INVALID` | (신입) 그 유형에 없는 면접 종류이거나 그 조의 면접 종류가 아니다 |
 | 400 | `PERSONA_NOT_AVAILABLE` | 쓰지 않는 페르소나다 |
 | 404 | `PERSONA_NOT_FOUND` | (2026-12-15) 칩으로 고른 페르소나가 없다 |
-| 400 | `EVAL_TOO_LONG` | (경력) 내 평가의 글이 1,000자를 넘는다(아무것도 저장하지 않는다) |
 | 404 | `SEASON_NOT_OPEN` | (신입) 마감했거나 지운 채용 시즌이다 |
 | 404 | `GROUP_NOT_FOUND` | 내가 들어가는 조가 아니다 |
 | 404 | `GROUP_APPLICANT_NOT_FOUND` | 그 조의 지원자가 아니다 |
 | 404 | `MY_INTERVIEW_NOT_FOUND` | 내가 면접위원인 면접이 아니다 |
 | 409 | `QUESTION_CHANGED` | (신입) 물었음 표시를 하려는 질문이 지금 쓰는 기본 질문(또는 그 짝인 페르소나 질문)이 아니다. (경력. 2026-12-06 더함) 다시 만들려고 고른 질문이 지금 내게 보이는 질문이 아니다 |
 | 409 | `REGEN_LOCKED` | (경력) 면접이 시작된 뒤에는 질문을 바꿀 수 없다 |
-| 409 | `EVAL_NOT_DONE` | (경력) 면접이 끝난 뒤에 평가를 적을 수 있다 |
 | 409 | `REGEN_NO_AGENT` | (경력) 면접 종류가 없거나 꺼져 있다 |
 | 502 | `REGEN_FAILED` | (경력) Agent 가 질문을 만들지 못했다 |
 
@@ -1634,7 +1629,6 @@ Agent `/health` 응답에 더한 값(4장):
 | POST | `/follow-ups/{EFR}/use` | `{ "method": "CLICK" \| "SPOKEN" }`(선택. 기본 `CLICK`) → Question. 나만 채택한다 |
 | GET | `/interviews/{EIV}/questions?personaId=` | `{ items[Question] }` 내게 보이는 질문. `personaId`(2026-12-15): 글만 그 페르소나의 것으로(id 는 기본 질문 그대로) |
 | PATCH | `/questions/{EQI 또는 EFR}` | `{ "interviewId": "EIV…", "asked": true \| false, "askedAtSeq"?: 12 }` → Question. 내 물었음만 바꾼다. `interviewId` 는 꼭 |
-| GET · PUT | `/interviews/{EIV}/my-memo` | 8장 |
 
 ```json
 // Room
@@ -1689,7 +1683,7 @@ Agent `/health` 응답에 더한 값(4장):
 | 400 | `VALIDATION` | 물었음 표시(`PATCH /questions/{id}`)에 `interviewId` 가 없다 |
 | 403 | `FORBIDDEN` | 그 면접의 면접위원이 아니다 |
 | 404 | `INTERVIEW_NOT_FOUND` · `ROOM_NOT_FOUND` · `QUESTION_NOT_FOUND` · `FOLLOW_UP_NOT_FOUND` | 대상이 없다 |
-| 404 | `MY_INTERVIEW_NOT_FOUND` | 물었음 표시 · 내 메모에서 내가 면접위원인 면접이 아니다(없는 면접 포함) |
+| 404 | `MY_INTERVIEW_NOT_FOUND` | 물었음 표시에서 내가 면접위원인 면접이 아니다(없는 면접 포함) |
 | 409 | `INTERVIEW_NOT_TODAY` | 면접일이 아닌 날 시작하려 했다(백엔드 설정 `app.room.start-only-on-interview-day`) |
 | 409 | `ROOM_ALREADY_LIVE` · `ROOM_NOT_LIVE` · `ROOM_ALREADY_ENDED` | 방의 상태가 맞지 않는다 |
 | 409 | `LIVE_DISABLED` | 실시간 기능을 쓰지 않는 면접 종류에 입장권을 달라고 했다 |
