@@ -9,16 +9,17 @@ from app.providers.fake_responses import _PREDICTED_FOLLOW_UPS, _json, _load, _p
 
 
 def _profile_fact(profile: dict, i: int) -> tuple[str, str]:
-    """(사실 한 문장, 근거 항목). 지원자 자료에서 i 번째로 쓸 만한 것을 돌려 가며 고른다."""
+    """(사실 한 문장, 근거 항목). 지원자 자료에서 i 번째로 쓸 만한 것을 돌려 가며 고른다.
+    근거 항목은 "지원자 정보.항목" 화면 이름이다(신입 지원자 정보의 이름. 백엔드 ApplicantSources 와 같다. 2026-12-16)."""
     facts: list[tuple[str, str]] = []
     for p in profile.get("projects") or []:
-        facts.append((f"'{p.get('title', '')}' 활동을 했다고 적었다.", "대내외활동.활동내용"))
+        facts.append((f"'{p.get('title', '')}' 활동을 했다고 적었다.", "대내외활동.활동상세설명"))
     for c in profile.get("careers") or []:
-        facts.append((f"{c.get('company', '')}에서 {c.get('role', '')}로 일했다고 적었다.", "경력사항.담당업무"))
+        facts.append((f"{c.get('company', '')}에서 {c.get('role', '')}로 일했다고 적었다.", "경력사항.직무"))
     for e in profile.get("essays") or []:
-        facts.append((f"자기소개서 '{e.get('title', '')}'에 경험을 적었다.", "자기소개서.내용"))
+        facts.append((f"자기소개서 '{e.get('title', '')}'에 경험을 적었다.", "에세이.에세이1"))
     for e in profile.get("education") or []:
-        facts.append((f"{e.get('major', '')} 전공({e.get('degree', '')})이다.", "학력사항.전공"))
+        facts.append((f"{e.get('major', '')} 전공({e.get('degree', '')})이다.", "학력사항.전공명"))
     if not facts:
         return "지원자 정보에 이 유형과 관계있는 사실이 적지 않다.", ""
     return facts[i % len(facts)]
