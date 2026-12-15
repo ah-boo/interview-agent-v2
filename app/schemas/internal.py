@@ -41,7 +41,15 @@ class KindSummaryItem(CamelModel):
     sources: list[str] = Field(default_factory=list)  # 「지원자 정보.항목」 이름
 
 
+class KindCareer(CamelModel):
+    """그 면접 종류에서 볼 학력 · 경력 요약(API 명세 4.1 의 kindSummary.career. 2026-12-15): 한 줄과 1 ~ 2문장."""
+
+    headline: str = ""
+    text: str = ""
+
+
 class KindSummary(CamelModel):
+    career: KindCareer | None = None
     items: list[KindSummaryItem] = Field(default_factory=list)
 
 

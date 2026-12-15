@@ -62,7 +62,16 @@ def _briefing_kind_summary(tags: dict[str, str]) -> str:
         fact, source = _profile_fact(profile, i)
         items.append({"questionTypeName": t.get("name", ""), "summary": f"{t.get('name', '')}: {fact}",
                       "sources": [source] if source else []})
-    return _json({"items": items})
+    # 면접 종류별 학력 · 경력 요약(2026-12-15): 직무는 학력 · 경력, 인성은 활동을 앞에 둔다
+    edu = (profile.get("education") or [{}])[-1]
+    acts = [p.get("title", "") for p in profile.get("projects") or [] if p.get("title")]
+    jobs = [f"{c.get('company', '')} {c.get('role', '')}".strip() for c in profile.get("careers") or []]
+    major = f"{edu.get('major', '')} {edu.get('degree', '')}".strip()
+    if tags.get("interview_type", "") == "JOB":
+        head, body = major or "학력 정보 없음", " · ".join(filter(None, [major, *jobs])) or "적은 학력 · 경력이 없다."
+    else:
+        head, body = f"활동 {len(acts)}건" + (f" · 경력 {len(jobs)}건" if jobs else ""), " · ".join(acts[:2]) or "적은 활동이 없다."
+    return _json({"career": {"headline": head, "text": body}, "items": items})
 
 
 @responder("briefing.check_points")
