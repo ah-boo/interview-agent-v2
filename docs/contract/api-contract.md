@@ -494,8 +494,7 @@
 | DELETE | `/agents/{id}/question-types/{questionTypeId}` | | `204` |
 | POST | `/agents/{id}/question-types/order` | `{ ids: [전체를 새 순서로], ranks: { "질문 유형 id": 순위 } }` | `QuestionPrep` |
 | GET | `/agents/{id}/applicant-sources` | | `{ items: [ApplicantSource] }` 대상 조건에서 고를 수 있는 지원자 정보와 항목 |
-| GET | `/agents/{id}/question-types/importable` | | `{ groups: [{ agentId, label, items: [{ id, name, description, target, rule }] }] }` |
-| POST | `/agents/{id}/question-types/import` | `{ items: [{ agentId, id }] }` | `QuestionPrep` + `added`(가져온 수) |
+| GET | `/agents/{id}/question-types/importable` | | `{ groups: [{ agentId, label, items: [QuestionType] }] }` |
 | GET | `/agents/{id}/follow-up` | | `FollowUpSetting` |
 | GET | `/agents/{id}/follow-up/default` | | `{ prompt, count, ban }` |
 | PUT | `/agents/{id}/follow-up` | `{ prompt, count, ban }` | `FollowUpSetting` |
@@ -555,6 +554,7 @@
 
 - `copyFrom` 은 `{ agentId, parts }` 또는 `null`. `parts` 는 `"QUESTION"`(질문 유형 · 질문 생성 설정 · 공통 금지 질문), `"FOLLOW_UP"`, `"REPORT"` 가운데 고른 것이고, 보내지 않으면 셋 다다. 복사한 질문 유형(대상 조건 · 마지막으로 테스트한 글 포함)과 리포트 항목은 새 `id` 를 받는다. 복사하지 않은 부분은 기본값으로 채운다(질문 유형은 빈 채).
 - `liveEnabled` 를 보내지 않으면 복사 원본의 값, 복사하지 않으면 `false`.
+- 신입(`track` 이 `NEW_GRAD`)은 면접 방이 없어 면접 AI 를 쓰지 않는다(2026-12-15): POST · PATCH 에 `liveEnabled: true` 를 보내면 `400 VALIDATION` "신입 면접 종류는 면접 AI를 쓰지 않습니다." 화면은 신입에서 이 스위치를 보이지 않는다.
 - 신입의 코드는 시스템이 `KIND_` + 에이전트 ID 의 날짜 · 번호 16자리로 붙인다(예 에이전트 `AGT2026120500000031` → `KIND_2026120500000031`. 보낸 `code` 는 쓰지 않는다. 2026-12-05. 전에는 `KIND{id}`).
 - `applicantType` 은 1장 `ApplicantType` 의 일곱 코드 가운데 하나여야 하고, `track` 은 그 유형의 구분(신입 셋은 `NEW_GRAD`, 경력 넷은 `EXPERIENCED`)과 같아야 한다. 아니면 400 `VALIDATION`. 유형을 늘리려면 프로그램을 고친다(2026-12-15). 경력은 `code` 가 필수이고 대문자로 바꿔 저장한다.
 - 검사 순서와 오류:
@@ -611,11 +611,11 @@
 
 - 2026-12-15 결정으로 에이전트 관리의 "실제 지원자로 테스트"를 없앴다. 경로 `POST /agents/{id}/question-types/test`, 그 오류(`NO_APPLICANTS` 등), 백엔드 → Agent `POST /internal/v1/question-types/rule-test`, 질문 유형의 `testedRule` 은 더 없다.
 
-**다른 면접 종류에서 가져오기 (`GET importable`, `POST import`)**
+**다른 면접 종류에서 가져오기 (`GET importable`)**
 
 - 가져올 수 있는 것은 같은 구분의 다른 면접 종류(다른 유형 포함)에 있는 질문 유형이다(같은 구분이면 지원자 정보가 같다). `groups[].label` 은 "유형 이름 · 면접 종류 이름", 질문 유형이 없는 면접 종류는 빠진다.
-- `import` 는 고른 것을 새 `id` 로 우선순위 맨 아래에 복사한다(하나씩 새 순위, `group` 은 비운다). 같은 이름이 있으면 " (가져옴)", 그래도 있으면 " (가져옴 2)" … 를 붙인다(앞서 붙은 것은 떼고 붙이며, 100자를 넘으면 앞 이름을 줄인다).
-- `400 VALIDATION` "가져올 질문 유형을 골라 주세요.", `404 QUESTION_TYPE_NOT_FOUND` "가져올 질문 유형을 찾을 수 없습니다."(다른 구분의 것, 자기 것, 없는 것).
+- 2026-12-15: `POST import` 를 없앴다. 가져오기도 다른 고치기처럼 저장 줄로 저장한다. 화면은 고른 것을 우선순위 맨 아래에 "새로 추가"(하나씩 새 순위, `group` 은 비움)로 붙이고, "저장"을 누를 때 `POST question-types` 로 만든다. 그래서 `items` 는 `QuestionType` 의 고칠 칸을 모두 내려 준다(`id` · `rank` · `updatedAt` 은 원본 것이라 화면이 쓰지 않는다).
+- 같은 이름이 있으면 화면이 " (가져옴)", 그래도 있으면 " (가져옴 2)" … 를 붙인다(앞서 붙은 것은 떼고 붙이며, 100자를 넘으면 앞 이름을 줄인다). 저장할 때 이름이 겹치면 `POST question-types` 의 검사대로 막힌다.
 
 **꼬리 질문 추천**
 
