@@ -376,7 +376,9 @@
 // 요청
 { "track": "EXPERIENCED", "detail": "DETAILED", "basis": "REFINED", "interviewType": "JOB", "jobTitle": "...", "jdText": "...",
   "transcript": [ ], "briefingSummary": { }, "aiEvaluation": { "scores": [], "overallComment": "" },
-  "previousRounds": [ { "type": "JOB", "headline": "...", "checkPoints": [] } ] }
+  "previousRounds": [ { "type": "JOB", "headline": "...", "checkPoints": [] } ],
+  "checkPoints": [ { "questionTypeName": "협업과 갈등 조정", "title": "...", "detail": "..." } ] }
+// checkPoints: 면접 전에 만든 그 면접 종류의 확인할 점(4.1 의 checkPoints 와 같은 모양. 2026-12-16 더함). 없으면 빈 배열
 // aiEvaluation · previousRounds 는 2026-12-06 부터 백엔드가 보내지 않는다(선택 항목)
 // 응답
 { "content": { /* ReportContent */ }, "model": "..." }
@@ -392,8 +394,13 @@
   "competencies": [ { "name": "...", "assessment": "...", "evidence": ["..."] } ],
   "careerChecks": [ { "claim": "이력서의 주장", "finding": "면접에서 확인된 내용" } ],
   "nextRoundChecks": ["다음 차수에서 확인할 점"],
-  "risks": ["..."] }
+  "risks": ["..."],
+  "checkResults": [ { "questionTypeName": "협업과 갈등 조정", "title": "...", "status": "CONFIRMED", "finding": "면접에서 드러난 내용", "quote": "지원자의 말", "seqs": [13] } ] }
 ```
+
+- `checkResults`(2026-12-16 더함): 요청의 `checkPoints` 하나에 하나씩, 같은 차례로 온다(`DETAILED` 에서만. `checkPoints` 가 비면 빈 배열). `questionTypeName` · `title` 은 요청의 것 그대로다.
+  - `status`: `CONFIRMED`(확인됨) · `PARTIAL`(일부 확인) · `NOT_CONFIRMED`(확인 안 됨). 지원자를 평가하는 값이 아니라, 그 점을 면접에서 확인할 만큼 답이 있었는지다.
+  - `seqs` 는 근거가 된 지원자의 발화 번호다. 전사에 없는 번호는 빼고, 남는 근거가 없으면 `NOT_CONFIRMED` 로 바꾼다. `quote` 는 그 발화에 실제로 있는 글만 싣고, 없으면 빈 글이다.
 
 ### 4.4 `POST /internal/v1/rooms/{roomId}/finalize`
 
@@ -1304,9 +1311,10 @@
 
 끝난 면접 한 건 `GET /experienced/reports/{interviewId}` → 일정의 한 줄 + `{ state, mail, agent, report, mails[] }`.
 
-- `report`: 위의 작업 상태 + `{ model, content }`. `content` 는 만들어진 뒤에만 있다: `{ headline, overall, items[{ name, description, good, weak, quote, unknown }], basis{ interviewers, questions, asked } }`.
+- `report`: 위의 작업 상태 + `{ model, content }`. `content` 는 만들어진 뒤에만 있다: `{ headline, overall, items[{ name, description, good, weak, quote, unknown }], checks[{ title, typeName, status, finding, quote }], basis{ interviewers, questions, asked } }`.
   - `basis`(2026-12-06 뜻을 적음): `interviewers` 는 그 면접의 면접위원 수, `questions` 는 면접위원마다의 질문 목록(17.3: 준비된 질문 + 채택한 꼬리 질문)에 나온 서로 다른 질문 수(같은 질문은 한 번), `asked` 는 그 가운데 면접위원이 자기 목록에서 물었음으로 표시한 질문 수다.
   기존 리포트(2.8)의 내용을 옮긴 것이다: `overall` = `overallComment`, `items` = `competencies`(`good` = `assessment`, `quote` = `evidence` 의 첫 줄). `weak` · `unknown` · `description` 은 기존 리포트에 없어 `null` · 빈 글이다.
+  `checks`(2026-12-16 더함)는 4.3 의 `checkResults` 를 옮긴 것이다: 면접 전에 만든 확인할 점이 면접에서 확인됐는가. `status` 는 `CONFIRMED` · `PARTIAL` · `NOT_CONFIRMED`, `quote` 는 없으면 `null`. 확인할 점이 없었거나 이 기능 전에 만든 리포트는 빈 배열이다.
 - `mails[]`: 면접위원 한 줄 + 작업 상태(`report` 와 같은 모양).
   - `status`: `PENDING`(다시 받아 적은 전사로 리포트가 만들어지기를 기다리거나, 보낼 차례를 기다린다) · `RUNNING`(보내는 중) · `RETRY`(실패해 `nextRetryAt` 에 다시 보낸다) · `SUCCEEDED`(`doneAt` 에 보냈다) · `FAILED`(`maxAttempts` 번 모두 실패했거나 받는 사람의 녹스 아이디가 없다. `error` 에 까닭) · `SKIPPED`.
   - `skipReason`: `MAIL_OFF`(메일 설정이 꺼져 있다) · `NO_REPORT`(리포트를 만들지 않는 면접이다).
