@@ -270,7 +270,8 @@
 ```json
 // 요청
 { "track": "NEW_GRAD", "interviewType": "JOB", "jobTitle": "SW개발", "jdText": "...",
-  "candidate": { "profile": { /* 2.3의 profile, 블라인드 제외본 */ } },
+  "candidate": { "profile": { "학력사항": [ { "학력": "학사", "전공명": "전자공학", "졸업년월": "2025-02" } ],
+                              "시스템 계산": { "최대 공백 기간(개월)": 4, "졸업 후 경과(개월)": 22 } } },
   "questionCount": { "jd": 4, "resume": 6 },
   "applicantType": "OPEN", "applicantTypeName": "공채",
   "persona": { "name": "행동 탐색형", "description": "...", "interviewStyle": "...", "questionLength": "LONG", "followUpGuide": "...", "guard": "..." },
@@ -301,6 +302,11 @@
     - 두 값은 따로 보낼 수도 있다: `["KIND_SUMMARY"]` 만이면 요약만, `["CHECK_POINTS"]` 만이면 요청의 `kindSummary`(없으면 대상 조건을 직접 판단)로 확인할 점만 만든다.
   - 확인할 점은 질문 유형의 `purpose`(확인하려는 것)를 보고 쓴다(2026-12-14 더함). 응답의 `checkPoints` 는 질문을 고를 차례다: `onlyFill` 이 아닌 것을 `rank` 순으로, 같은 `rank` 안에서는 지원서와 관련이 큰 것부터 두고, `onlyFill` 인 것을 맨 뒤에(`rank` 순) 둔다.
   - ③ `parts: ["QUESTIONS"]` + 요청의 `checkPoints`(저장해 둔 확인할 점. 응답의 것과 같은 모양): 앞에서부터 **확인할 점 하나에서 질문 하나**를 만들어 `questionCount`(jd + resume)까지 채운다. 확인할 점을 새로 만들지 않는다. 질문의 `category` 는 그 확인할 점의 `questionTypeName` 이다. 질문을 못 만든 확인할 점은 그 질문 유형의 `fallback` 이 있으면 대체 질문을 넣는다(`fallback: true`). 이 경우에는 "모자란 만큼 한 번 더 만들기"와 질문 예시로 채우기를 하지 않는다(모자라면 모자란 채로 준다). 백엔드는 이때 `questionCount` 를 `{ jd: 0, resume: 최대 질문 수 }` 로 보낸다. `checkPoints` 를 싣지 않으면(면접 종류별 리포트가 없을 때) 지금까지와 같이 만든다.
+- **`candidate.profile`(2026-12-16 바꿈)**: 대상 조건의 「지원자 정보.항목」과 **같은 이름**으로 싣는다. 7장의 `ApplicantSource` 목록(`GET /agents/{id}/applicant-sources`)의 `name` 이 키, 그 안의 `fields[].name` 이 항목의 키다. 전에는 `education` · `essays` · `projects` 같은 영어 묶음이라 조건에 적은 항목의 절반 가까이가 가지 않았다.
+  - `rows` 가 `one` · `calc` 인 것은 객체, `many` 는 객체의 배열(순서대로). 값은 글자(날짜 `YYYY-MM-DD`, 년월 `YYYY-MM`, 여부 `Y` · `N`), 시스템 계산은 정수다.
+  - 비어 있는 항목과 줄이 없는 지원자 정보는 싣지 않는다(= 지원자가 적지 않았다). 자격 점수 · 만점의 0 도 빈 것으로 본다.
+  - 싣지 않는 것: 목록에 없는 것(이름 · 지원자 번호 · 블라인드 · 병역 · 지역 · 자격 취득번호)과 `toAgent: false` 인 것(경력 첨부파일).
+  - 시스템 계산은 백엔드가 만드는 날을 기준으로 계산한다: `최대 공백 기간(개월)`(학업 · 군 복무 · 근무 · 연구 기간 사이의 가장 긴 빈 기간. 마지막 기간 뒤는 세지 않는다), `졸업 후 경과(개월)`(가장 늦은 졸업부터. 재학 · 졸업예정이면 0), `총 경력(개월)`(경력만. 근무 기간의 합). 날짜가 빠져 계산할 수 없으면 싣지 않는다. 군 복무는 계산에만 쓰고 그 값은 보내지 않는다.
 - `applicantType`, `applicantTypeName`, `persona`, `predictedFollowUps`는 선택 항목이다(없으면 지금까지와 같다). `applicantType`은 지원자의 유형 코드(1장 `ApplicantType` 의 코드 그대로. `CAREER_PHD` 도 온다), `applicantTypeName`(2026-12-06 더함)은 그 유형의 이름(예 `공채`, `기업경력+박사`. 2026-12-15 부터 백엔드에 고정한 이름)이다. Agent 는 유형을 요약과 질문의 참고 정보로만 쓴다(이름이 있으면 이름, 없으면 코드. 유형마다 다른 규칙은 그 유형의 에이전트가 가진 `questionSetting` 으로 온다). `persona`는 이 면접에 적용할 페르소나다(2.12 의 칸 가운데 `name` · `description` · `interviewStyle` · `questionLength` · `followUpGuide` · `guard`. 색과 사용 여부는 보내지 않는다). Agent는 `persona` 를 질문의 표현과 묻는 각도에 반영한다.
 - `predictedFollowUps`: 질문마다 미리 만들 예상 꼬리질문의 수. 백엔드는 그 면접 종류(에이전트)의 질문 생성 설정 "예상 꼬리 질문 수"(`maxFollowUps`, 0~4)를 늘 보낸다. 실시간 꼬리 질문 추천을 쓰는 면접(`liveEnabled: true`)도 같다(2026-12-09 사용자 결정 "목업대로 늘 만들기". 그전에는 실시간 기능을 쓰지 않는 면접에서만 보냈다). Agent는 그 수만큼 `questions[].followUps`에 글을 넣는다. 백엔드는 이것을 그 질문을 부모로 하는 `FOLLOW_UP` 질문으로 저장한다.
 - `summary`(선택, 2026-11-29 더함. 세 레포 합의 전 제안): 저장된 요약(응답의 `summary` 와 같은 모양). 백엔드는 질문만 만들 때(`parts: ["QUESTIONS"]`) 싣는다. Agent 는 요약을 새로 만들지 않고 이것을 이력서 질문의 참고 자료로 쓴다. 없으면 요약 없이 만든다.
@@ -535,7 +541,7 @@
   "examples": "", "fallback": "", "ban": "", "enabled": true, "updatedAt": "2026-11-28T10:00:00+09:00", "updatedBy": "관리자 이름" }
 
 // ApplicantSource
-{ "key": "applicant_education", "name": "학력사항", "rows": "many",
+{ "key": "applicant_education", "name": "학력사항", "rows": "many", "toAgent": true,
   "fields": [ { "key": "gpa_converted", "name": "환산학점", "type": "num", "hint": "" } ] }
 
 // FollowUpSetting
@@ -553,7 +559,7 @@
 - `everUsed`(사용 여부를 켠 적이 있는가)는 2026-12-15 에 없앴다(DB 칸 `agent.has_been_enabled` 를 없앴다). 질문을 만들고 보여 주는 면접 종류는 이제 "사용 중(`enabled`)이거나 이 면접 종류로 만든 질문이 있는(`use.applicants` 가 1 이상)" 것이다: 신입 · 경력 지원자의 질문, 경력 면접 일정의 `kindMissing`(17장). 사용 여부를 꺼도 이미 만든 질문은 계속 보인다.
 - `QuestionPrep.items` 의 순서가 보이는 순서이고, 우선순위는 `rank` 다(1부터, 순서대로 줄지 않고 하나씩만 는다. 같은 수면 같은 순위 묶음). `group` 은 묶음 이름으로 같은 `rank` 의 질문 유형은 같은 값이다. `onlyFill` 은 모자랄 때만, `purpose` 는 확인하려는 것(신입은 이 글로 지원자마다 확인할 점을 쓴다. 4.1). `limits` 는 화면이 질문 수의 범위를 읽는 곳이다(백엔드 설정 `app.agent-config.*`).
 - `QuestionType.target` 은 `RULE`(조건에 해당하는 지원자) · `ALL`(모든 지원자). `rule` 은 「지원자 정보.항목」을 넣은 대상 조건 글이고 `ALL` 이면 `""`. `unsure` 는 판단이 애매할 때 `SKIP`(질문을 만들지 않음) · `ASK`(질문을 만듦). `testedRule`(마지막으로 실제 지원자로 테스트한 대상 조건 글)은 2026-12-15 에 없앴다(대상 조건 테스트를 없앴다. 아래).
-- `ApplicantSource`: `key` 는 지원자 정보(표)의 키, `rows` 는 지원자 한 명에 한 줄(`one`) · 여러 줄(`many`) · 시스템 계산(`calc`). `fields[].type` 은 값의 종류 `date` · `num` · `code` · `text` · `calc`. 구분(신입 · 경력)에 따라 목록이 다르고 마지막 묶음이 시스템 계산(`key: "calc"`)이다. 이름 · 블라인드 항목 · 연결용 키는 목록에 없다.
+- `ApplicantSource`: `key` 는 지원자 정보(표)의 키, `rows` 는 지원자 한 명에 한 줄(`one`) · 여러 줄(`many`) · 시스템 계산(`calc`). `toAgent`(2026-12-16 더함)는 그 값이 Agent 로 가는가다. `false`(지금은 경력 첨부파일)면 조건에 적을 수는 있지만 AI 가 아직 보지 못해 화면이 그렇게 알린다. `true` 인 것은 4.1 의 `candidate.profile` 에 같은 이름으로 실린다. `fields[].type` 은 값의 종류 `date` · `num` · `code` · `text` · `calc`. 구분(신입 · 경력)에 따라 목록이 다르고 마지막 묶음이 시스템 계산(`key: "calc"`)이다. 이름 · 블라인드 항목 · 연결용 키는 목록에 없다.
 - 저장한 적 없는 꼬리 질문 추천 · 리포트 작성 설정은 기본값이고 `updatedAt` · `updatedBy` 가 `null` 이다(서버가 기본값으로 채운 줄). `.../default` 의 응답에는 그 두 값이 없고 리포트 항목의 `id` 도 없다.
 - `updatedBy` · `banBy` · `savedBy` 는 저장한 사람의 이름이다(DB 에는 사번을 남기고 읽을 때 이름을 찾는다. 사용자 목록에 없는 사번이면(퇴사 등) `"-"`. 2026-12-05. 전에는 사번 그대로). 저장한 적이 없으면 `null` 이다(DB 에는 그 자리에 `SYSTEM` 이 들어 있다).
 
