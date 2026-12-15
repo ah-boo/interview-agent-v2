@@ -31,7 +31,7 @@
 
 ## 1. 공통 규칙
 
-- JSON 필드는 camelCase. 시각은 ISO-8601 오프셋 포함(`2026-11-13T14:00:00+09:00`). 새 DB 설계의 표는 id 가 글자다(머리글자 3 + 날짜 8자리 + 번호 8자리. 예: 경력 면접 `EIV…`, 면접 방 `ERM…`, 질문 `EQI…`, 꼬리 질문 추천 `EFR…`, 받아 적은 말 `EUT…`, 질문 은행 `QBK…`). 그 밖의 표(사용자 등)는 숫자(Long)다.
+- JSON 필드는 camelCase. 시각은 ISO-8601 오프셋 포함(`2026-11-13T14:00:00+09:00`). 새 DB 설계의 표는 id 가 글자다(머리글자 3 + 날짜 8자리 + 번호 8자리. 예: 경력 면접 `EIV…`, 면접 방 `ERM…`, 질문 `EQI…`, 꼬리 질문 추천 `EFR…`, 받아 적은 말 `EUT…`). 그 밖의 표(사용자 등)는 숫자(Long)다.
 - 목록 응답은 `{ "items": [...], "page": 0, "size": 20, "total": 132 }`. 페이지가 없는 목록은 `{ "items": [...] }`.
 - 오류 응답(모든 구간 공통):
 
@@ -124,13 +124,10 @@
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| GET | `/question-bank?agentId=&jobCode=&category=&q=` | 질문 은행(지우지 않은 질문). 9.5 |
-| GET | `/question-bank/fields` | 분야로 고를 수 있는 값. 9.5 |
-| POST | `/question-bank` | `{ "agentId", "jobCode", "category"?, "text" }` (ADMIN). 9.5 |
-| DELETE | `/question-bank/{id}` | `id` 는 글자(`QBK…`). 지움 표시한다 (ADMIN). 9.5 |
 | GET | `/health` | `{ "status": "UP", "agent": "UP" }` (인증 없음) |
 
 - 없앴다(2026-12-06): `GET /dashboard/summary`, `POST /question-bank/from-question/{questionId}`(옛 면접의 질문을 담던 것).
+- 없앴다(2026-12-15): 질문 은행의 네 경로 `GET /question-bank`, `GET /question-bank/fields`, `POST /question-bank`, `DELETE /question-bank/{id}`(9.5. 질문 은행 표를 없앴다).
 
 ### 2.10 응답 모양 보충
 
@@ -244,7 +241,7 @@
 - `OVERLOADED` 오류는 방의 큐가 밀려 청크를 건너뛸 때 온다(연결은 유지된다). 건너뛴 구간은 사후 STT가 채운다.
 - `followup.suggested`의 `items[].id`는 `f-<기준 seq>-<번호>` 형식이고, 백엔드 follow-ups의 `clientId`와 같다.
 - `roomId` · `questionId` 는 글자다(2026-12-06. 17장의 방 id `ERM…`, 질문 id `EQI…` 또는 채택한 꼬리 질문 `EFR…`. 앞에는 숫자였다).
-- `question.matched`의 `questionId`는 방 정보(5장 context)의 `questions[].id` 가운데 하나다. 질문 은행과의 유사도는 화자 판정에만 쓰이고 이 이벤트로는 오지 않는다.
+- `question.matched`의 `questionId`는 방 정보(5장 context)의 `questions[].id` 가운데 하나다.
 - `followup.matched`는 면접관이 제안된 꼬리질문을 누르지 않고 (비슷하게) 말로 물었을 때 온다. `id`는 `followup.suggested`의 `items[].id`, `seq`는 그 말의 발화 번호다. 한 후보에 한 번만 온다. 한 말이 준비된 질문과 꼬리질문 후보 모두와 기준 이상으로 비슷하면 더 비슷한 쪽의 이벤트 하나만 온다(같으면 `question.matched`). 받은 프론트(마이크를 보내는 단말)는 누른 것과 같이 `POST /follow-ups/{id}/use`로 질문 목록에 올리고 "물었음"으로 표시한다.
 
 ## 4. 백엔드 → Agent (`/internal/v1`, `X-Internal-Key`)
@@ -269,7 +266,6 @@
 // 요청
 { "track": "NEW_GRAD", "interviewType": "JOB", "jobTitle": "SW개발", "jdText": "...",
   "candidate": { "profile": { /* 2.3의 profile, 블라인드 제외본 */ } },
-  "questionBank": [ { "id": "QBK2026120600000001", "category": "CS기초", "text": "..." } ],
   "questionCount": { "jd": 4, "resume": 6 },
   "applicantType": "OPEN", "applicantTypeName": "공채",
   "persona": { "name": "행동 탐색형", "description": "...", "interviewStyle": "...", "questionLength": "LONG", "followUpGuide": "...", "guard": "..." },
@@ -419,11 +415,10 @@
   "jobTitle": "SW개발", "jdText": "...",
   "candidateBrief": "블라인드 처리된 지원자 요약 텍스트 (사전 리포트 headline + keyPoints)",
   "questions": [ { "id": "EQI2026120600000001", "source": "QUESTION_TYPE", "category": "프로젝트", "text": "..." } ],
-  "questionBank": [ { "id": "QBK2026120600000001", "category": "CS기초", "text": "..." } ],
   "persona": { "name": "행동 탐색형", "description": "...", "interviewStyle": "...", "questionLength": "LONG", "followUpGuide": "...", "guard": "..." } }
 ```
 
-`questionBank` 는 그 면접의 에이전트에 달린 질문 은행의 질문(지우지 않은 것, 먼저 넣은 순서로 백엔드 설정 `app.briefing.question-bank-limit` 개까지)이다. 에이전트가 없는 면접은 `[]`. `id` 는 글자(`QBK…`)다(9.5).
+`questionBank`(그 면접의 에이전트에 달린 질문 은행의 질문)는 2026-12-15 에 없앴다(질문 은행 표를 없앴다. 9.5). 사전 리포트 요청(4.1)의 `questionBank` 도 함께 없앴다. Agent 의 화자 판정은 준비된 질문(`questions`)과 방금 제안한 꼬리질문만 견준다.
 
 `persona`(선택)는 이 면접에 적용되는 페르소나다. Agent는 면접 중에 추천하는 꼬리질문의 묻는 방식에 반영한다(2026-12-06 반영. 실제 모델로 확인한 것은 아니다): `followUpGuide` 와 `interviewStyle` 을 따르고 `guard` 를 넘지 않는다. 한 질문은 한 문장으로 두고(`questionLength` 는 따르지 않는다), 관리자가 정한 `followUp` 의 지침 · 금지 질문과 어긋나면 그것을 따른다. 모양이 어긋난 `persona` 는 없는 것으로 본다.
 
@@ -474,7 +469,7 @@
 - 글 칸은 앞뒤 공백을 떼고 저장한다. 비어 있는 글은 응답에서 `""` 이다.
 - **ID 는 글자다**(2026-12-05. 새 DB 구상 `agent-db.md`): 에이전트 `AGT`, 질문 유형 `QTP`, 리포트 항목 `RPI` + 만든 날짜 8자리 + 번호 8자리(예 `AGT2026120500000001`). 경로의 `{id}` · `{questionTypeId}`, 요청의 `agentId` · `ids` 도 글자다. 전에는 숫자였다.
 - **지우면 줄이 남고 지움 표시만 된다**(면접 종류, 질문 유형, 리포트 항목). 지운 것은 없는 것과 같다(목록에 없고 404). 지운 이름 · 코드는 다시 쓸 수 있다.
-- 2026-12-14에 목업(참고 목업 v4 · v9의 한 화면 에이전트 관리)과 12/14 DB 설계(`agent.md`)에 맞춰 바꾼 것: 질문 유형에 `purpose` · `rank` · `group` · `onlyFill`, 순서 저장에 `ranks`. `Agent.order` 는 유형 안에서 에이전트 ID 순(= 더한 순서)으로 셈한다(칸 `sort_order` 없앰. 응답 모양은 같다). `everUsed` 는 그대로다(신입 질문 · 경력 일정 화면이 쓴다). `QuestionPrep` 의 `banAt` · `banBy` 와 `setting.savedAt` · `savedBy` 는 생성 설정 줄 하나의 마지막 저장(같은 값)이다(따로 남기던 칸 넷 없앰).
+- 2026-12-14에 목업(참고 목업 v4 · v9의 한 화면 에이전트 관리)과 12/14 DB 설계(`agent.md`)에 맞춰 바꾼 것: 질문 유형에 `purpose` · `rank` · `group` · `onlyFill`, 순서 저장에 `ranks`. `Agent.order` 는 유형 안에서 에이전트 ID 순(= 더한 순서)으로 셈한다(칸 `sort_order` 없앰. 응답 모양은 같다). `everUsed` 는 그대로 두었다가 2026-12-15 에 없앴다(7.2). `QuestionPrep` 의 `banAt` · `banBy` 와 `setting.savedAt` · `savedBy` 는 생성 설정 줄 하나의 마지막 저장(같은 값)이다(따로 남기던 칸 넷 없앰).
 - 2026-12-05에 목업과 새 DB 구상에 맞춰 바꾼 것: 질문 유형의 대상 조건이 조건 목록에서 글 한 덩이(`target` · `rule` · `unsure` · `testedRule`)로, 질문 생성 설정에서 기본 페르소나(`personaId` · `personaOff`)가 빠짐, 리포트 항목이 `id` 를 주고받음, 글 길이 오류 `TEXT_TOO_LONG`, 경로 넷(`applicant-sources`, `question-types/test` · `importable` · `import`)을 더함.
 
 ### 7.1 경로
@@ -498,9 +493,9 @@
 | GET | `/agents/{id}/question-types/importable` | | `{ groups: [{ agentId, label, items: [{ id, name, description, target, rule }] }] }` |
 | POST | `/agents/{id}/question-types/import` | `{ items: [{ agentId, id }] }` | `QuestionPrep` + `added`(가져온 수) |
 | GET | `/agents/{id}/follow-up` | | `FollowUpSetting` |
-| GET | `/agents/{id}/follow-up/default` | | `{ prompt, count, usePersonaTone, ban }` |
-| PUT | `/agents/{id}/follow-up` | `{ prompt, count, usePersonaTone, ban }` | `FollowUpSetting` |
-| POST | `/agents/{id}/follow-up/test` | `{ answer, setting: { prompt, count, usePersonaTone, ban } }` | `{ items: ["꼬리 질문 글"] }` |
+| GET | `/agents/{id}/follow-up/default` | | `{ prompt, count, ban }` |
+| PUT | `/agents/{id}/follow-up` | `{ prompt, count, ban }` | `FollowUpSetting` |
+| POST | `/agents/{id}/follow-up/test` | `{ answer, setting: { prompt, count, ban } }` | `{ items: ["꼬리 질문 글"] }` |
 | GET | `/agents/{id}/report` | | `ReportSetting` |
 | GET | `/agents/{id}/report/default` | | `{ items, include, prompt }` |
 | PUT | `/agents/{id}/report` | `{ items: [{ id, name, description }], include, prompt }` | `ReportSetting` |
@@ -510,10 +505,10 @@
 ```json
 // Agent
 { "id": "AGT2026120500000009", "track": "EXPERIENCED", "applicantType": "CAREER", "interviewType": "PERSONALITY", "name": "인성 면접", "order": 1,
-  "liveEnabled": true, "enabled": true, "everUsed": true,
+  "liveEnabled": true, "enabled": true,
   "questionTypes": [ { "id": "QTP2026120500000041", "name": "지원 동기와 기대", "enabled": true } ],
   "maxQuestions": 5, "maxFollowUps": 2, "followUpCount": 2, "reportItemCount": 3,
-  "use": { "applicants": 0, "interviews": 0, "bank": 0, "any": false }, "last": false }
+  "use": { "applicants": 0, "interviews": 0, "any": false }, "last": false }
 
 // QuestionPrep
 { "ban": "", "banAt": null, "banBy": null,
@@ -532,7 +527,7 @@
   "fields": [ { "key": "gpa_converted", "name": "환산학점", "type": "num", "hint": "" } ] }
 
 // FollowUpSetting
-{ "prompt": "...", "count": 2, "usePersonaTone": true, "ban": "", "updatedAt": null, "updatedBy": null }
+{ "prompt": "...", "count": 2, "ban": "", "updatedAt": null, "updatedBy": null }
 
 // ReportSetting
 { "items": [ { "id": "RPI2026120500000007", "name": "직무 역량", "description": "..." } ],
@@ -542,7 +537,8 @@
 
 - `Agent.interviewType` 은 면접 종류 코드, `name` 은 화면에 보이는 이름, `order` 는 유형 안의 순서다. `questionTypes` 는 우선순위 순이다.
 - `Agent.followUpCount` 는 면접 중 한 번에 추천하는 꼬리 질문 수(`FollowUpSetting.count`), `reportItemCount` 는 리포트 항목 수다.
-- `Agent.use` 는 이 면접 종류가 쓰인 곳이다: 이 면접 종류로 질문을 만든 지원자 수, 면접 일정 수, 질문 은행의 질문 수(지우지 않은 것). `applicants` 는 이 면접 종류의 질문 묶음이 있는 지원자 수(신입 + 경력), `interviews` 는 이 면접 종류에 맞춰진 경력 면접 일정 수다(신입 면접 일정은 면접 종류를 가리키지 않아 세지 않는다). 셋 가운데 하나라도 있으면 지우기와 코드 바꾸기가 409 `AGENT_IN_USE` 다. `last` 는 유형의 마지막 면접 종류인가.
+- `Agent.use` 는 이 면접 종류가 쓰인 곳이다: 이 면접 종류로 질문을 만든 지원자 수, 면접 일정 수(2026-12-15 질문 은행의 질문 수 `bank` 를 없앴다). `applicants` 는 이 면접 종류의 질문 묶음이 있는 지원자 수(신입 + 경력), `interviews` 는 이 면접 종류에 맞춰진 경력 면접 일정 수다(신입 면접 일정은 면접 종류를 가리키지 않아 세지 않는다). 둘 가운데 하나라도 있으면 지우기와 코드 바꾸기가 409 `AGENT_IN_USE` 다. `last` 는 유형의 마지막 면접 종류인가.
+- `everUsed`(사용 여부를 켠 적이 있는가)는 2026-12-15 에 없앴다(DB 칸 `agent.has_been_enabled` 를 없앴다). 질문을 만들고 보여 주는 면접 종류는 이제 "사용 중(`enabled`)이거나 이 면접 종류로 만든 질문이 있는(`use.applicants` 가 1 이상)" 것이다: 신입 · 경력 지원자의 질문, 경력 면접 일정의 `kindMissing`(17장). 사용 여부를 꺼도 이미 만든 질문은 계속 보인다.
 - `QuestionPrep.items` 의 순서가 보이는 순서이고, 우선순위는 `rank` 다(1부터, 순서대로 줄지 않고 하나씩만 는다. 같은 수면 같은 순위 묶음). `group` 은 묶음 이름으로 같은 `rank` 의 질문 유형은 같은 값이다. `onlyFill` 은 모자랄 때만, `purpose` 는 확인하려는 것(신입은 이 글로 지원자마다 확인할 점을 쓴다. 4.1). `limits` 는 화면이 질문 수의 범위를 읽는 곳이다(백엔드 설정 `app.agent-config.*`).
 - `QuestionType.target` 은 `RULE`(조건에 해당하는 지원자) · `ALL`(모든 지원자). `rule` 은 「지원자 정보.항목」을 넣은 대상 조건 글이고 `ALL` 이면 `""`. `unsure` 는 판단이 애매할 때 `SKIP`(질문을 만들지 않음) · `ASK`(질문을 만듦). `testedRule` 은 마지막으로 실제 지원자로 테스트한 대상 조건 글이다(화면은 지금 `rule` 과 다르면 "테스트 안 함"으로 보인다. 테스트한 적이 없거나 `ALL` 이면 `""`).
 - `ApplicantSource`: `key` 는 지원자 정보(표)의 키, `rows` 는 지원자 한 명에 한 줄(`one`) · 여러 줄(`many`) · 시스템 계산(`calc`). `fields[].type` 은 값의 종류 `date` · `num` · `code` · `text` · `calc`. 구분(신입 · 경력)에 따라 목록이 다르고 마지막 묶음이 시스템 계산(`key: "calc"`)이다. 이름 · 블라인드 항목 · 연결용 키는 목록에 없다.
@@ -573,14 +569,14 @@
 
 **고치기 (`PATCH /agents/{id}`)**
 
-- 보낸 것만 바꾼다. `enabled` 를 `true` 로 바꾸면 `everUsed` 가 `true` 가 되고, 다시 꺼도 `true` 로 남는다.
+- 보낸 것만 바꾼다.
 - 이름 · 코드의 검사는 추가와 같다(자기 자신은 빼고 본다).
 - `400 VALIDATION` "신입의 면접 종류 코드는 시스템이 정합니다.", `409 AGENT_IN_USE` "이 면접 종류로 만든 질문이나 면접 일정이 있어 코드를 바꿀 수 없습니다."(쓰인 곳이 있는데 코드를 다른 값으로 바꿀 때).
 
 **지우기 (`DELETE /agents/{id}`)**
 
 - 면접 종류와 그 설정(질문 유형, 질문 생성 설정, 꼬리 질문 추천, 리포트 작성, 리포트 항목)을 함께 지움 표시한다.
-- `409 AGENT_LAST` "유형마다 면접 종류가 하나는 있어야 합니다.", `409 AGENT_IN_USE` "이 면접 종류로 만든 질문(n명) · 면접 일정(n건) · 질문 은행의 질문(n개)이 있어 지울 수 없습니다. 대신 사용 여부를 N으로 바꿔 주세요."(0 인 것은 빼고 적는다).
+- `409 AGENT_LAST` "유형마다 면접 종류가 하나는 있어야 합니다.", `409 AGENT_IN_USE` "이 면접 종류로 만든 질문(n명) · 면접 일정(n건)이 있어 지울 수 없습니다. 대신 사용 여부를 N으로 바꿔 주세요."(0 인 것은 빼고 적는다).
 
 **질문 준비**
 
@@ -631,8 +627,8 @@
 
 **꼬리 질문 추천**
 
-- `PUT follow-up`: `prompt` 가 비면 `400 VALIDATION` "AI에게 주는 지침을 적어 주세요." `ban` 이 1,000자를 넘으면 `400 TEXT_TOO_LONG`. `count` 는 1~3 으로 맞춘다(숫자가 아니거나 0 이면 1). `usePersonaTone` 은 `false` 가 아니면 `true`.
-- 기본값: 지침 "답변에서 구체적이지 않은 부분을 찾아 사실과 본인의 역할을 확인하는 질문을 만든다.", 2개, 페르소나의 말투 반영 켬, 금지 질문은 경력만 "전 직장의 영업 비밀에 해당하는 내용은 묻지 않는다."
+- `PUT follow-up`: `prompt` 가 비면 `400 VALIDATION` "AI에게 주는 지침을 적어 주세요." `ban` 이 1,000자를 넘으면 `400 TEXT_TOO_LONG`. `count` 는 1~3 으로 맞춘다(숫자가 아니거나 0 이면 1). `usePersonaTone`(페르소나 반영)은 2026-12-15 에 없앴다(DB 칸 `follow_up_setting.use_persona_tone` 을 없앴다. 보내도 무시한다). 면접 중 꼬리 질문 추천은 그 면접의 질문 묶음에 페르소나가 있으면 늘 그것을 따른다(5장 context 의 `persona`).
+- 기본값: 지침 "답변에서 구체적이지 않은 부분을 찾아 사실과 본인의 역할을 확인하는 질문을 만든다.", 2개, 금지 질문은 경력만 "전 직장의 영업 비밀에 해당하는 내용은 묻지 않는다."
 - `POST follow-up/test`: 저장하기 전의 값(`setting`)으로 꼬리 질문을 만들어 본다. 저장하지 않는다. `setting.count` 는 1~3 으로 맞추고, 응답의 글은 그 수까지다.
   - `409 LIVE_DISABLED` "면접 AI를 쓰지 않는 에이전트는 실시간 꼬리 질문이 없어 테스트할 수 없습니다.", `400 VALIDATION` "샘플 답변을 적어 주세요.", Agent 호출 실패는 `502`(`AGENT_UNAVAILABLE`, `MODEL_FAILED`).
   - 글은 Agent 가 만든다: 백엔드 → Agent `POST /internal/v1/follow-ups/test` (`X-Internal-Key`). 지원자 정보는 보내지 않는다.
@@ -859,31 +855,9 @@
 - Agent 의 사전 리포트 응답(4.1)의 `questions[]` 항목에 `fallback`(boolean)이 오면 그 질문에 저장한다. 없으면 `false`.
 - 면접 중에 채택한 꼬리 질문, 직접 더한 질문, 이 값이 생기기 전에 저장된 질문은 `fallback: false`.
 
-### 9.5 질문 은행 (2.9 질문 은행, 7 에이전트 관리. 2026-12-06 새 DB 구상 `system-db.md` 3.3 의 표 `question_bank` 로 바꿈)
+### 9.5 질문 은행 (2026-12-15 없앰)
 
-- 질문 은행의 질문은 에이전트마다 둔다. 그 에이전트를 쓰는 면접에서 면접위원이 이 질문을 말하면 Agent 가 알아본다(5장 context 의 `questionBank`).
-- 질문: `{ "id": "QBK2026120600000001", "agentId": "AGT…", "jobCode": "SW", "jobName": "SW", "category": "CS기초", "text": "..." }`
-  - `id` 는 글자다(`QBK` + 날짜 8자리 + 번호 8자리. 전에는 숫자).
-  - `agentId` 는 에이전트(7장의 면접 종류의 `id`)다. 늘 있다.
-  - `jobCode` 는 분야 코드(아래 `GET /question-bank/fields` 의 코드), `jobName` 은 그 이름이다(모르는 코드면 `jobCode` 그대로).
-  - `category` 는 분류(자유 글, 50자까지. 없으면 `null`).
-  - 없앴다(2026-12-06): `interviewType`, `sampleAnswer`(새 표에 없다. 면접 유형은 에이전트가 정한다).
-- `GET /question-bank?agentId=&jobCode=&category=&q=`: 지우지 않은 질문, 먼저 넣은 순서. `agentId` 는 그 에이전트의 질문만, `q` 는 질문 글에 든 말로 찾는다. 모두 함께 쓸 수 있다.
-- `GET /question-bank/fields` → `{ items: [{ code, name }] }`. 프로그램에 고정한 분야 목록(순서대로)이다(2026-12-15. 코드 관리를 없앴다). 관리자 화면은 분야를 여기서 고른다. 로그인한 사용자 모두 읽는다.
-- `POST /question-bank` `{ "agentId", "jobCode", "category"?, "text" }` (ADMIN) → 넣은 질문. 아래 순서로 검사한다.
-
-| 상태 | code | 메시지 |
-| --- | --- | --- |
-| 400 | `BANK_AGENT` | 에이전트를 골라 주세요. (`agentId` 가 없거나 없는 · 지운 에이전트) |
-| 400 | `BANK_AGENT_OFF` | 면접 AI를 쓰는 에이전트만 고를 수 있습니다. (사용 여부나 면접 AI 사용 여부가 꺼져 있음) |
-| 400 | `BANK_TEXT` | 질문을 적어 주세요. (`text` 가 비어 있음) |
-| 400 | `BANK_FIELD` | 분야를 골라 주세요. (`jobCode` 가 `GET /question-bank/fields` 의 코드가 아님) |
-| 400 | `BANK_CATEGORY` | 분류는 50자까지 적을 수 있습니다. |
-| 409 | `BANK_QUESTION_EXISTS` | 이 에이전트에 같은 질문이 이미 있습니다. (같은 에이전트의 지우지 않은 질문 가운데 앞뒤 빈칸을 뺀 글이 같은 것) |
-
-- `DELETE /question-bank/{id}` (ADMIN) → `204`. 줄을 지우지 않고 지움 표시한다. 없거나 이미 지운 질문은 `404 QUESTION_BANK_NOT_FOUND` "질문을 찾을 수 없습니다.". 지운 질문과 같은 글은 다시 넣을 수 있다.
-- 없앴다(2026-12-06): `agentId` 없이 넣는 예전 방식(`interviewType` · `sampleAnswer` 를 받고 `text` 가 비면 `VALIDATION_FAILED`).
-- 에이전트의 `use.bank`(7.2)는 그 에이전트의 지우지 않은 질문 수다. 질문이 달린 에이전트는 지우기(`DELETE /agents/{id}`)와 코드 바꾸기(`PATCH /agents/{id}` 의 `code`)가 409 `AGENT_IN_USE` 다. `use.applicants` · `use.interviews` 도 같은 식으로 막는다(7.2).
+2026-12-15 결정으로 질문 은행과 그 표(`question_bank`)를 없앴다. 경로(`/question-bank` 아래 넷), 오류 코드(`BANK_*`, `QUESTION_BANK_NOT_FOUND`), 분야 고정값(SW · AI · HW), 에이전트의 `use.bank`, 방 정보(5장)와 사전 리포트 요청(4.1)의 `questionBank` 는 더 없다.
 
 ### 9.6 방 정보(context)의 꼬리 질문 설정 `followUp` (5 Agent → 백엔드)
 
@@ -981,7 +955,7 @@
   - `schedules[]`: 그 지원자의 면접 종류(`questions[]` 와 같은 순서)마다 `{ interviewType, name, date }`. `date` 는 그 면접 종류의 지원자 일정 파일에 적힌 면접일(`YYYY-MM-DD`). 다른 면접 종류의 날로 대신하지 않는다(`questions[].interviewDate` 와 다르다). 없으면 null.
   - `scheduleState`: `ALL`(모든 면접 종류에 일정이 있다) · `PARTIAL`(일부만) · `NONE`(없다).
 - `closed`: 면접일이 지났다(면접일 다음 날부터). `lastInterviewDate`: 지원자 일정 파일의 면접일(없으면 null).
-- `questions[]`: 그 유형에 등록된 면접 종류(사용 여부가 Y이거나 켰다가 끈 것)마다 하나, 순서대로.
+- `questions[]`: 그 유형에 등록된 면접 종류(사용 여부가 Y이거나, N이라도 그 면접 종류로 만든 질문이 있는 것. 7.2)마다 하나, 순서대로.
 - `status`: `OK`(정상) · `SHORT`(개수 부족) · `FALLBACK`(대체 질문이 섞임) · `FAILED`(실패) · `NONE`(만들기 전) · `RUNNING`(만드는 중) · `RETRY`(오류가 나서 다시 시도를 기다린다. 2026-12-05).
   가장 최근에 만들려던 것의 상태다. `count` · `target` · `generatedAt` 은 지금 쓰는 질문(다 만든 가장 최근 것)의 값이라, 다시 만드는 중 · 실패여도 앞의 질문이 있으면 그 값이 온다.
 - `attempts` · `maxAttempts` · `nextRetryAt`(2026-12-05): 가장 최근에 만들려던 것의 시도 횟수, 최대 시도 횟수(지금 3), 다음에 다시 시도할 때(`RETRY` 일 때만. 아니면 null). 오류가 나면 5분 뒤에 같은 것으로 다시 시도하고, 3번 모두 실패하면 `FAILED` 다. 값은 서버 설정(`app.new-grad.generation.*`)이다.
@@ -1310,7 +1284,7 @@
 - `items[]`: `{ interviewId, applicant{ applicantId, name, applicantType, applyDeptCode, applyDeptName }, interviewType, interviewTypeName, kindMissing, matchStatus, date, startTime, endTime, scheduledAt, endedAt, room, interviewers[{ employeeNo, name, department, knoxId }], status }`
 - `interviewId` 는 **경력 면접 키(`EIV…`)** 다(2026-12-06. 앞에는 옛 면접의 숫자 id 였다). 면접 방(17장) · 내 메모(8장) · 질문 API 가 이 키를 쓴다. `status` 는 그 면접의 방에서 온다: 방이 없거나 시작 전이면 `SCHEDULED`, 진행 중이면 `IN_PROGRESS`, 끝났으면 `DONE`.
 - `status`: `SCHEDULED`(시작 전) · `IN_PROGRESS`(면접 방에서 시작함) · `DONE`(면접 방에서 끝냄). 아무도 시작하지 않은 면접은 면접 시간이 지나도 `SCHEDULED` 다.
-- `kindMissing`: 그 지원자의 유형에 면접 종류 코드와 맞는 면접 종류가 없다(또는 한 번도 쓰지 않은 면접 종류다).
+- `kindMissing`: 그 지원자의 유형에 면접 종류 코드와 맞는 면접 종류가 없다(또는 사용 여부가 N이고 그 면접 종류로 만든 질문도 없다. 2026-12-15 전에는 "한 번도 쓰지 않은 면접 종류"였다).
 - `matchStatus`(2026-12-05 더함. 새 DB 구상 `experienced-db.md` 3.11절): 불러올 때 지원자의 유형 + 면접 종류 코드로 면접 종류(에이전트)를 맞춘 결과. `MATCHED`(맞춤) · `DUPLICATE`(같은 지원자의 같은 면접 종류에 맞춘 일정이 이미 있다. 빠른 일정 하나만 맞춘다. 겹친 일정은 줄만 보이고 면접은 만들지 않는다) · `UNKNOWN_KIND`(그 유형에 없는 면접 종류) · `NO_TYPE`(지원자의 유형을 정하지 못함) · `NO_APPLICANT`(우리 쪽에 없는 지원자). `interviewTypeName` · `kindMissing` 은 일정에 맞춰 저장한 면접 종류로 정한다(2026-12-07. 면접 방 · 질문이 쓰는 것과 같다). 맞추지 못한 일정은 앞과 같이 읽을 때 유형 + 면접 종류 코드로 찾는다.
 - `interviewers[]` 의 `name` · `department` 는 저장하지 않고 사내 사람 정보(`USERS`)에서 찾는다(2026-12-05. 없으면 `name` 은 `"-"`, `department` 는 빈 글자). `endTime` 은 끝 시각이 없거나 시작보다 늦지 않으면 빈 글자다.
 - `days` 는 `q` 에 맞는 날만(`date` 로 거르기 전), 나머지 숫자는 전체의 것이다. `unscheduled` 는 일정이 없는 지원자다.
@@ -1622,7 +1596,7 @@ Agent `/health` 응답에 더한 값(4장):
 2026-12-15 합의로 코드 관리 메뉴와 그 표(`common_code_group` · `common_code`)를 없앴다. 이 장의 경로(`GET /codes`, `GET /code-groups/{groupCode}/codes`, `/admin/code-groups` 아래 다섯)와 오류 코드(`CODE_*`)는 더 없다.
 
 - 코드 값은 그대로다. 화면에 보이는 이름 · 순서 · 상태 배지 색은 화면이 적어 둔 표로 보인다(모르는 값은 코드 글자 그대로).
-- 프로그램이 값 목록으로 쓰던 셋은 백엔드에 고정했다: 지원자 유형(1장 `ApplicantType`. 구분 포함), 페르소나 배지 색(2.12 `tone`. `GET /admin/personas/badge-colors` 는 그대로 있다), 질문 은행 분야(`GET /question-bank/fields` 는 그대로 있다). 값을 바꾸려면 프로그램을 고친다.
+- 프로그램이 값 목록으로 쓰던 것은 백엔드에 고정했다: 지원자 유형(1장 `ApplicantType`. 구분 포함), 페르소나 배지 색(2.12 `tone`. `GET /admin/personas/badge-colors` 는 그대로 있다). 질문 은행 분야는 질문 은행과 함께 없앴다(9.5). 값을 바꾸려면 프로그램을 고친다.
 
 ## 17. 경력 면접 방 (2026-12-06. 새 DB 구상 `experienced-db.md` 의 면접 중 · 뒤의 표, 세 레포 합의 전)
 
