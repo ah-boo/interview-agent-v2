@@ -295,7 +295,7 @@ def test_briefing_request_reads_applicant_type_name_then_code():
     assert BriefingRequest.model_validate({**base, "applicantType": "CAREER_PHD"}).applicant_type_label == "CAREER_PHD"
     named = BriefingRequest.model_validate({**base, "applicantType": "CAREER_PHD", "applicantTypeName": " 기업경력+박사 "})
     assert named.applicant_type_label == "기업경력+박사"
-    # 관리자가 코드 관리에서 더한 유형(모르는 코드)도 막지 않는다
+    # 모르는 유형 코드(백엔드가 목록을 늘린 경우)도 막지 않는다
     assert BriefingRequest.model_validate({**base, "applicantType": "NEW_TYPE_9"}).applicant_type == "NEW_TYPE_9"
 
 

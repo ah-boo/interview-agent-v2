@@ -128,7 +128,7 @@ class BriefingRequest(CamelModel):
     summary: BriefingSummary | None = None
     # 이 면접에 적용할 페르소나. 없으면 표현을 바꾸지 않는다
     persona: PersonaSetting | None = None
-    # 지원자의 유형 코드와 그 이름(API 명세 4.1. 코드 관리의 유형이라 관리자가 늘릴 수 있다). 요약 · 질문의 참고 정보로만 쓴다. 없으면 싣지 않는다
+    # 지원자의 유형 코드와 그 이름(API 명세 4.1. 백엔드의 고정 목록. 모르는 코드가 와도 받는다). 요약 · 질문의 참고 정보로만 쓴다. 없으면 싣지 않는다
     applicant_type: str | None = None
     applicant_type_name: str | None = None
     # 질문마다 미리 만들 예상 꼬리질문의 수. 없거나 0이면 만들지 않는다(백엔드는 실시간 기능을 쓰지 않는 면접에서만 보낸다)

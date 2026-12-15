@@ -119,7 +119,7 @@ def _persona_parts(persona: dict[str, Any] | None, rule: str = _PERSONA_RULE) ->
 
 
 # 지원자의 유형이 왔을 때만 지시문 끝에 붙인다(API 명세 4.1의 applicantType · applicantTypeName).
-# 유형마다 다른 규칙은 여기에 두지 않는다: 유형은 관리자가 코드 관리에서 늘리고, 유형별 차이는 그 유형의 에이전트가 가진 질문 유형(questionSetting)으로 온다.
+# 유형마다 다른 규칙은 여기에 두지 않는다: 유형은 백엔드의 고정 목록이고(2026-12-15 코드 관리를 없앴다), 유형별 차이는 그 유형의 에이전트가 가진 질문 유형(questionSetting)으로 온다.
 _TYPE_RULE = """
 추가 규칙(지원자 유형): <applicant_type>은 이 지원자의 채용 유형이다(예: 공채, 일반 경력). 눈높이를 정하는 참고 정보로만 쓴다.
 유형만으로 지원자를 판단하지 않고, 지원자 자료에 없는 경력이나 학위를 유형에서 짐작해 전제로 삼지 않는다.
