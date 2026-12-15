@@ -75,11 +75,11 @@ app/
   main.py          FastAPI 앱
   container.py     객체 조립(설정 → provider, 그래프, 방 관리자)
   settings/        섹션별 설정(환경변수)
-  schemas/         API 명세 타입: common(열거형), internal(4장), backend(5장), ws(3장)
+  schemas/         API 명세 타입: common(열거형), internal(4장), report(4.3 의 checkResults), backend(5장), ws(3장)
   api/             내부 REST(4장)와 오류 형식
   providers/       LLM·STT·Embedding 인터페이스, 레지스트리, 구현(fake, openai_compatible, openai_http, whisper_http)
   prompts/         작업별 프롬프트(버전 포함)
-  graphs/          LangGraph 그래프: briefing, follow_ups_again, restyle, refine, followup, evaluation, report, rule_test
+  graphs/          LangGraph 그래프: briefing, follow_ups_again, restyle, refine, followup, evaluation, report
   blind/           블라인드/금지 항목 규칙과 필터
   audio/           VAD, 청크 분할, AudioStore(memory | file)
   speaker/         화자 판정 체인

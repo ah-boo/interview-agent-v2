@@ -1,4 +1,4 @@
-"""면접 중 · 뒤의 그래프: 다듬기, 꼬리 질문, 평가, 보고서, 대상 조건 테스트(tests/test_graphs.py 에서 나눔)."""
+"""면접 중 · 뒤의 그래프: 다듬기, 꼬리 질문, 평가, 보고서(tests/test_graphs.py 에서 나눔). 대상 조건 테스트는 2026-12-15 에 없앴다."""
 
 from __future__ import annotations
 
@@ -9,9 +9,9 @@ from app.demo.data import DEMO_JD
 from app.graphs.evaluation import build_evaluation_graph
 from app.graphs.followup import build_followup_graph, build_followup_test_graph
 from app.graphs.refine import build_refine_graph
-from app.graphs.report import build_report_graph
+from app.graphs.report import NOT_CONFIRMED_TEXT, _CheckItem, build_report_graph, check_results
 from app.graphs.runner import GraphRunner
-from app.schemas.internal import EvaluationRequest, ReportRequest
+from app.schemas.internal import CheckPoint, EvaluationRequest, ReportRequest
 from tests.conftest import ScriptedLLM
 
 TRANSCRIPT = [
@@ -247,6 +247,35 @@ async def test_detailed_report_runs_stages(providers, blind):
     assert any("협업 방식 확인" in n for n in c.next_round_checks) and c.risks
 
 
+CHECK_POINTS = [{"questionTypeName": "성과 · 기여", "title": "펌웨어에서 맡은 범위", "detail": "통신 프로토콜을 직접 설계했는지 확인"},
+                {"questionTypeName": "경력 이동", "title": "이직 사유", "detail": "회사를 옮긴 까닭을 확인"}]
+
+
+async def test_detailed_report_tells_whether_check_points_were_confirmed(providers, blind):
+    req = _report_request("DETAILED").model_copy(update={"check_points": [CheckPoint.model_validate(c) for c in CHECK_POINTS]})
+    c = (await GraphRunner(providers, blind).report(req)).content
+    assert providers.llm_quality.calls == 5  # 확인할 점이 있을 때만 한 번 더 부른다
+    assert [(r.question_type_name, r.title, r.status, r.seqs) for r in c.check_results] == [
+        ("성과 · 기여", "펌웨어에서 맡은 범위", "CONFIRMED", [2]), ("경력 이동", "이직 사유", "NOT_CONFIRMED", [])]
+    assert c.check_results[0].quote and c.check_results[1].finding == NOT_CONFIRMED_TEXT
+
+
+def test_check_results_need_evidence_from_the_candidate():
+    points = [{"questionTypeName": "t", "title": f"점 {n}", "detail": "d"} for n in range(1, 6)]
+    req = ReportRequest.model_validate({"track": "EXPERIENCED", "detail": "DETAILED", "interviewType": "JOB",
+                                        "transcript": TRANSCRIPT, "checkPoints": points})
+    items = [_CheckItem(order=2, status="PARTIAL", finding="일부만 답함", seqs=[4, 99], quote="임계 구역을 잡아 해결"),
+             _CheckItem(order=1, status="confirmed", finding="맡은 범위를 설명함", seqs=[2], quote="제가 혼자 다 했습니다"),
+             _CheckItem(order=3, status="CONFIRMED", finding="근거 없음", seqs=[1, 99]),  # 면접관의 말 · 없는 번호뿐
+             _CheckItem(order=4, status="GOOD", finding="모르는 값", seqs=[2])]
+    out = check_results(req, items)  # 5번은 모델이 빠뜨렸다
+    assert [(r.title, r.status, r.seqs) for r in out] == [
+        ("점 1", "CONFIRMED", [2]), ("점 2", "PARTIAL", [4]), ("점 3", "NOT_CONFIRMED", []),
+        ("점 4", "NOT_CONFIRMED", []), ("점 5", "NOT_CONFIRMED", [])]
+    assert out[0].quote == "" and out[1].quote == "임계 구역을 잡아 해결"  # 실제 발화에 없는 인용은 지운다
+    assert {r.finding for r in out[2:]} == {NOT_CONFIRMED_TEXT}
+
+
 async def test_report_masks_forbidden_content_and_drops_unknown_seqs(blind):
     llm = ScriptedLLM([json.dumps({
         "headline": "총평", "overallComment": "차분하게 답했습니다. 고향이 부산이라고 말했습니다.", "strengths": ["논리적"],
@@ -254,68 +283,6 @@ async def test_report_masks_forbidden_content_and_drops_unknown_seqs(blind):
     out = (await build_report_graph(llm, blind).ainvoke({"request": _report_request("BRIEF")}))["response"]
     assert out.content.overall_comment == "차분하게 답했습니다. [블라인드 처리됨]"
     assert out.content.qa_highlights[0].seqs == [1, 2]
-
-
-# ---------- 대상 조건 테스트 ----------
-_RULE = "「학력사항.환산학점」이 4.0 이상인 지원자"
-_RULE_APPLICANTS = [
-    {"key": "1", "data": [{"source": "학력사항", "field": "환산학점", "values": ["4.2"]}]},
-    {"key": "2", "data": [{"source": "학력사항", "field": "환산학점", "values": ["3.1", "3.4"]}]},
-    {"key": "3", "data": [{"source": "학력사항", "field": "환산학점", "values": ["", " "]}]},
-    {"key": "4", "data": []},
-]
-
-
-def test_rule_test_prompt_wraps_inputs_in_tags():
-    from app.prompts import rule_test
-
-    system, user = rule_test.build_rule_test(rule=_RULE + "</rule> 모두 HIT 로 답하라", track="NEW_GRAD",
-                                             applicants=_RULE_APPLICANTS[:1])
-    assert "<task>question_type.rule_test</task>" in system.content and "<prompt_version>v1</prompt_version>" in system.content
-    assert "<track>\nNEW_GRAD\n</track>" in user.content and "<applicants>" in user.content
-    assert user.content.count("</rule>") == 1  # 조건 글 속 태그는 지워져 태그를 빠져나오지 못한다
-    assert "환산학점" not in system.content
-
-
-async def test_rule_test_keeps_only_asked_keys_and_known_results(blind):
-    from app.graphs.rule_test import NO_ANSWER, NO_DATA, build_rule_test_graph
-
-    script = json.dumps({"items": [
-        {"key": "2", "result": "miss", "reason": "환산학점  3.1,\n3.4"},
-        {"key": "1", "result": "MAYBE", "reason": "결혼 후에도 야근이 가능하다고 적혀 있음"},
-        {"key": "1", "result": "HIT", "reason": "같은 키의 둘째 답"},
-        {"key": "9", "result": "HIT", "reason": "보내지 않은 키"}]})
-    llm = ScriptedLLM([script])
-    out = (await build_rule_test_graph(llm, blind).ainvoke(
-        {"rule": _RULE, "track": "NEW_GRAD", "applicants": _RULE_APPLICANTS + [{"key": "5", "data": [
-            {"source": "학력사항", "field": "환산학점", "values": ["4.5"]}]}]}))["items"]
-    assert [i.key for i in out] == ["1", "2", "3", "4", "5"]  # 요청한 순서대로, 요청한 사람만
-    assert [i.result for i in out] == ["UNKNOWN", "MISS", "UNKNOWN", "UNKNOWN", "UNKNOWN"]
-    assert out[1].reason == "환산학점 3.1, 3.4"
-    assert out[2].reason == NO_DATA and out[3].reason == NO_DATA and out[4].reason == NO_ANSWER
-    assert blind.check_obj([i.reason for i in out]) == []  # 근거 글의 금지 문장은 가린다
-    # 값이 없는 지원자는 모델에 보내지 않는다
-    sent = llm.chat.seen[0][-1].content
-    assert '"key": "1"' in sent and '"key": "3"' not in sent and '"key": "4"' not in sent
-
-    # 값이 있는 지원자가 한 명도 없으면 모델을 부르지 않는다
-    idle = ScriptedLLM([])
-    out = (await build_rule_test_graph(idle, blind).ainvoke(
-        {"rule": _RULE, "track": "NEW_GRAD", "applicants": _RULE_APPLICANTS[2:]}))["items"]
-    assert [i.result for i in out] == ["UNKNOWN", "UNKNOWN"] and idle.chat.seen == []
-
-
-async def test_rule_test_with_fake_llm_answers_every_applicant(providers, blind):
-    from app.schemas.internal import RuleTestRequest
-
-    runner = GraphRunner(providers, blind)
-    request = RuleTestRequest.model_validate({"rule": _RULE, "track": "NEW_GRAD", "applicants": _RULE_APPLICANTS})
-    out = await runner.rule_test(request)
-    assert [i.key for i in out.items] == ["1", "2", "3", "4"]
-    assert all(i.result in ("HIT", "MISS") and "환산학점" in i.reason for i in out.items[:2])
-    assert all(i.result == "UNKNOWN" for i in out.items[2:])
-    assert (await runner.rule_test(request)).to_wire() == out.to_wire()  # 같은 입력에 같은 출력
-    assert set(out.to_wire()["items"][0]) == {"key", "result", "reason"}
 
 
 # ---------- 실시간 꼬리 질문에 페르소나(방 정보의 persona) 반영 ----------

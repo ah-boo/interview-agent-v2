@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import Field, field_validator
 
@@ -17,6 +17,7 @@ from app.schemas.common import (
     Speaker,
     Track,
 )
+from app.schemas.report import CheckResult
 
 
 # ---------- 공통 조각 ----------
@@ -41,7 +42,15 @@ class KindSummaryItem(CamelModel):
     sources: list[str] = Field(default_factory=list)  # 「지원자 정보.항목」 이름
 
 
+class KindCareer(CamelModel):
+    """그 면접 종류에서 볼 학력 · 경력 요약(API 명세 4.1 의 kindSummary.career. 2026-12-15): 한 줄과 1 ~ 2문장."""
+
+    headline: str = ""
+    text: str = ""
+
+
 class KindSummary(CamelModel):
+    career: KindCareer | None = None
     items: list[KindSummaryItem] = Field(default_factory=list)
 
 
@@ -51,13 +60,6 @@ class CheckPoint(CamelModel):
     question_type_name: str = ""
     title: str = ""
     detail: str = ""
-
-
-class BankQuestion(CamelModel):
-    # 질문 은행 ID. 백엔드는 글자(`QBK…`)를 보낸다(2026-12-06, API 명세 9.5)
-    id: WireId
-    category: str = ""
-    text: str
 
 
 class TranscriptLine(CamelModel):
@@ -119,7 +121,6 @@ class BriefingRequest(CamelModel):
     job_title: str = ""
     jd_text: str = ""
     candidate: CandidateInput = Field(default_factory=CandidateInput)
-    question_bank: list[BankQuestion] = Field(default_factory=list)
     question_count: QuestionCount = Field(default_factory=QuestionCount)
     question_setting: QuestionSetting | None = None  # 없으면 지금까지와 같이 만든다
     # 이번에 필요한 부분: ["SUMMARY"] 또는 ["QUESTIONS"]. 없거나 비어 있으면 둘 다. 필요 없는 부분은 만들지 않고 비워서 돌려준다
@@ -128,7 +129,7 @@ class BriefingRequest(CamelModel):
     summary: BriefingSummary | None = None
     # 이 면접에 적용할 페르소나. 없으면 표현을 바꾸지 않는다
     persona: PersonaSetting | None = None
-    # 지원자의 유형 코드와 그 이름(API 명세 4.1. 코드 관리의 유형이라 관리자가 늘릴 수 있다). 요약 · 질문의 참고 정보로만 쓴다. 없으면 싣지 않는다
+    # 지원자의 유형 코드와 그 이름(API 명세 4.1. 백엔드의 고정 목록. 모르는 코드가 와도 받는다). 요약 · 질문의 참고 정보로만 쓴다. 없으면 싣지 않는다
     applicant_type: str | None = None
     applicant_type_name: str | None = None
     # 질문마다 미리 만들 예상 꼬리질문의 수. 없거나 0이면 만들지 않는다(백엔드는 실시간 기능을 쓰지 않는 면접에서만 보낸다)
@@ -291,6 +292,7 @@ class ReportRequest(CamelModel):
     briefing_summary: dict[str, Any] | None = None
     ai_evaluation: AiEvaluationInput | None = None
     previous_rounds: list[PreviousRound] = Field(default_factory=list)
+    check_points: list[CheckPoint] = Field(default_factory=list)  # 면접 전에 만든 확인할 점. 있으면 checkResults 를 만든다
 
 
 class QaHighlight(CamelModel):
@@ -321,6 +323,7 @@ class ReportContent(CamelModel):
     career_checks: list[CareerCheck] = Field(default_factory=list)
     next_round_checks: list[str] = Field(default_factory=list)
     risks: list[str] = Field(default_factory=list)
+    check_results: list[CheckResult] = Field(default_factory=list)
 
 
 class ReportResponse(CamelModel):
@@ -382,41 +385,6 @@ class FollowUpTestRequest(CamelModel):
 
 class FollowUpTestResponse(CamelModel):
     items: list[str] = Field(default_factory=list)  # 꼬리 질문 문장. 많아야 count 개
-
-
-# ---------- question-types/rule-test (에이전트 관리 > 질문 유형의 대상 조건 "테스트") ----------
-class RuleTestValue(CamelModel):
-    source: str = Field(default="", max_length=100)  # 지원자 정보의 이름(예: 학력사항)
-    field: str = Field(default="", max_length=100)  # 항목의 이름(예: 환산학점)
-    values: list[str] = Field(default_factory=list, max_length=50)  # 그 항목의 값. 여러 줄이면 여럿
-
-
-class RuleTestApplicant(CamelModel):
-    key: str = Field(min_length=1, max_length=20)  # 백엔드가 붙인 임시 키. 이름·번호가 아니다
-    data: list[RuleTestValue] = Field(default_factory=list, max_length=200)
-
-
-class RuleTestRequest(CamelModel):
-    rule: str = Field(min_length=1, max_length=1000)  # 저장하기 전의 대상 조건 글
-    track: Track
-    applicants: list[RuleTestApplicant] = Field(min_length=1, max_length=30)
-
-    @field_validator("rule")
-    @classmethod
-    def _rule_not_blank(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("대상 조건이 비어 있습니다.")
-        return value
-
-
-class RuleTestItem(CamelModel):
-    key: str
-    result: Literal["HIT", "MISS", "UNKNOWN"]  # 해당 | 해당 없음 | 판단 불가
-    reason: str = ""  # 판단의 근거 한 줄
-
-
-class RuleTestResponse(CamelModel):
-    items: list[RuleTestItem] = Field(default_factory=list)  # 요청의 지원자마다 하나, 같은 순서
 
 
 class HealthModel(CamelModel):

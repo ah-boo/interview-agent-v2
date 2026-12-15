@@ -6,17 +6,17 @@ from typing import Any
 
 from langchain_core.messages import BaseMessage
 
-from app.prompts.common import FAIRNESS, JSON_ONLY, build_messages, feedback_block, persona_parts, tag
+from app.prompts.common import FAIRNESS, JSON_ONLY, PROFILE_RULE, build_messages, feedback_block, persona_parts, tag
 
 SUMMARY_TASK = "briefing.summary"
 # v2 · JD v5 · RESUME v5 · MORE v4: 지원자의 유형(applicant_type)이 오면 참고 정보로 싣는다(없으면 지시문과 자료가 앞 판과 같다)
 SUMMARY_VERSION = "v2"
 JD_TASK = "briefing.jd_questions"
-JD_VERSION = "v5"  # v4: 질문 유형의 대상 조건이 글 한 덩이(target · rule · unsure)
+JD_VERSION = "v7"  # v7: 대상 조건의 항목을 지원자 자료에서 같은 이름으로 찾는다(PROFILE_RULE. 2026-12-16. RESUME v6 · MORE v5 도 같다). v6: 질문 은행(<question_bank>, source BANK)을 뺐다(2026-12-15). v4: 질문 유형의 대상 조건이 글 한 덩이(target · rule · unsure)
 RESUME_TASK = "briefing.resume_questions"
-RESUME_VERSION = "v5"
+RESUME_VERSION = "v6"
 MORE_TASK = "briefing.more_questions"
-MORE_VERSION = "v4"
+MORE_VERSION = "v5"
 FOLLOW_UPS_TASK = "briefing.follow_ups"
 FOLLOW_UPS_VERSION = "v1"
 FOLLOW_UPS_AGAIN_TASK = "briefing.follow_ups_again"  # 2026-12-09: 고른 예상 꼬리질문만 다시 만든다
@@ -37,7 +37,6 @@ _SUMMARY = f"""
 _JD = f"""
 너는 면접 질문을 준비하는 채용 보조자다. 직무 기술서(JD)에서 이 직무에 꼭 필요한 역량을 뽑아, 그것을 확인하는 질문을 만든다.
 - 질문 수는 <count>에 적힌 만큼. 한 질문은 한 가지만 묻는다. 예/아니오로 끝나지 않게 묻는다.
-- <question_bank>에 알맞은 질문이 있으면 그대로 써도 된다. 그때는 source를 "BANK"로, 새로 만들면 "JD"로 적는다.
 - <track>이 NEW_GRAD면 기초와 학습 태도 위주, EXPERIENCED면 실제 경험과 판단 근거 위주로 묻는다.
 - {FAIRNESS}
 {JSON_ONLY}
@@ -65,15 +64,16 @@ _MORE = f"""
 
 
 # 에이전트 관리에서 정한 질문 유형이 왔을 때만 지시문 끝에 붙인다(API 명세 4.1의 questionSetting)
-_TYPES_RULE = """
+_TYPES_RULE = f"""
 추가 규칙(질문 유형):
 - <question_types>는 관리자가 정한 질문 유형이다. rank가 작은 유형부터 먼저 채운다(rank가 없으면 앞에 있는 유형부터). 질문 수가 모자라면 뒤 유형은 건너뛴다.
   rank가 같은 유형끼리는 우선순위가 같다: 그 안에서는 지원서와 관련이 큰 유형부터 고르고, 한 영역에 질문이 몰리지 않게 나눈다.
   onlyFill이 true인 유형은 다른 유형으로 질문 수를 채우지 못할 때만 쓴다. purpose는 그 유형으로 확인하려는 것이다.
 - 질문마다 어느 유형의 질문인지 정하고 category에 그 유형의 name을 글자 그대로 적는다. 유형에 맞지 않는 질문은 만들지 않는다.
 - 유형의 criteria(질문 생성 기준)를 따르고 examples(질문 예시)의 결을 참고한다. 예시를 그대로 베끼지 않는다.
-- 유형의 target이 RULE이면 지원자 자료가 rule(대상 조건)에 해당할 때만 그 유형의 질문을 만든다. rule의 「지원자 정보.항목」은 지원자 자료의 항목을 가리킨다.
+- 유형의 target이 RULE이면 지원자 자료가 rule(대상 조건)에 해당할 때만 그 유형의 질문을 만든다.
   해당하는지 판단하기 어려우면 unsure를 따른다: SKIP이면 만들지 않고 ASK면 만든다. target이 ALL이면 모든 지원자에게 만든다.
+{PROFILE_RULE}
 - 유형의 ban에 해당하는 질문은 만들지 않는다.
 """
 _BAN_RULE = """
@@ -119,7 +119,7 @@ def _persona_parts(persona: dict[str, Any] | None, rule: str = _PERSONA_RULE) ->
 
 
 # 지원자의 유형이 왔을 때만 지시문 끝에 붙인다(API 명세 4.1의 applicantType · applicantTypeName).
-# 유형마다 다른 규칙은 여기에 두지 않는다: 유형은 관리자가 코드 관리에서 늘리고, 유형별 차이는 그 유형의 에이전트가 가진 질문 유형(questionSetting)으로 온다.
+# 유형마다 다른 규칙은 여기에 두지 않는다: 유형은 백엔드의 고정 목록이고(2026-12-15 코드 관리를 없앴다), 유형별 차이는 그 유형의 에이전트가 가진 질문 유형(questionSetting)으로 온다.
 _TYPE_RULE = """
 추가 규칙(지원자 유형): <applicant_type>은 이 지원자의 채용 유형이다(예: 공채, 일반 경력). 눈높이를 정하는 참고 정보로만 쓴다.
 유형만으로 지원자를 판단하지 않고, 지원자 자료에 없는 경력이나 학위를 유형에서 짐작해 전제로 삼지 않는다.
@@ -160,7 +160,7 @@ def build_summary(*, track: str, interview_type: str, job_title: str, jd_text: s
 
 
 def build_jd_questions(*, track: str, interview_type: str, job_title: str, jd_text: str,
-                       question_bank: list[dict[str, Any]], count: int,
+                       count: int,
                        violations: list[str] | None = None,
                        question_setting: dict[str, Any] | None = None,
                       persona: dict[str, Any] | None = None, applicant_type: str = "") -> list[BaseMessage]:
@@ -169,7 +169,7 @@ def build_jd_questions(*, track: str, interview_type: str, job_title: str, jd_te
     return build_messages(
         JD_TASK, JD_VERSION, _JD + type_rule + rules,
         tag("track", track), tag("interview_type", interview_type), *type_tags, tag("job_title", job_title),
-        tag("jd", jd_text), tag("question_bank", question_bank), tag("count", str(count)), *setting,
+        tag("jd", jd_text), tag("count", str(count)), *setting,
         feedback_block(violations or []),
     )
 

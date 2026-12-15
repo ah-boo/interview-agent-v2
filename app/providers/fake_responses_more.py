@@ -5,20 +5,30 @@
 
 from __future__ import annotations
 
-from app.providers.fake_responses import _PREDICTED_FOLLOW_UPS, _json, _load, _persona_mark, responder
+from app.providers.fake_responses import (
+    _PREDICTED_FOLLOW_UPS,
+    _json,
+    _keywords,
+    _lines,
+    _load,
+    _persona_mark,
+    _profile,
+    responder,
+)
 
 
 def _profile_fact(profile: dict, i: int) -> tuple[str, str]:
-    """(사실 한 문장, 근거 항목). 지원자 자료에서 i 번째로 쓸 만한 것을 돌려 가며 고른다."""
+    """(사실 한 문장, 근거 항목). 지원자 자료에서 i 번째로 쓸 만한 것을 돌려 가며 고른다.
+    근거 항목은 "지원자 정보.항목" 화면 이름이다(신입 지원자 정보의 이름. 백엔드 ApplicantSources 와 같다. 2026-12-16)."""
     facts: list[tuple[str, str]] = []
     for p in profile.get("projects") or []:
-        facts.append((f"'{p.get('title', '')}' 활동을 했다고 적었다.", "대내외활동.활동내용"))
+        facts.append((f"'{p.get('title', '')}' 활동을 했다고 적었다.", "대내외활동.활동상세설명"))
     for c in profile.get("careers") or []:
-        facts.append((f"{c.get('company', '')}에서 {c.get('role', '')}로 일했다고 적었다.", "경력사항.담당업무"))
+        facts.append((f"{c.get('company', '')}에서 {c.get('role', '')}로 일했다고 적었다.", "경력사항.직무"))
     for e in profile.get("essays") or []:
-        facts.append((f"자기소개서 '{e.get('title', '')}'에 경험을 적었다.", "자기소개서.내용"))
+        facts.append((f"자기소개서 '{e.get('title', '')}'에 경험을 적었다.", "에세이.에세이1"))
     for e in profile.get("education") or []:
-        facts.append((f"{e.get('major', '')} 전공({e.get('degree', '')})이다.", "학력사항.전공"))
+        facts.append((f"{e.get('major', '')} 전공({e.get('degree', '')})이다.", "학력사항.전공명"))
     if not facts:
         return "지원자 정보에 이 유형과 관계있는 사실이 적지 않다.", ""
     return facts[i % len(facts)]
@@ -56,13 +66,22 @@ def _briefing_restyle(tags: dict[str, str]) -> str:
 @responder("briefing.kind_summary")
 def _briefing_kind_summary(tags: dict[str, str]) -> str:
     """질문 유형마다 한 칸: 지원자 자료에서 돌려 가며 고른 사실 한 문장과 근거 항목(2026-12-14)."""
-    profile = _load(tags, "profile", {})
+    profile = _profile(tags)
     items = []
     for i, t in enumerate(_load(tags, "question_types", [])):
         fact, source = _profile_fact(profile, i)
         items.append({"questionTypeName": t.get("name", ""), "summary": f"{t.get('name', '')}: {fact}",
                       "sources": [source] if source else []})
-    return _json({"items": items})
+    # 면접 종류별 학력 · 경력 요약(2026-12-15): 직무는 학력 · 경력, 인성은 활동을 앞에 둔다
+    edu = (profile.get("education") or [{}])[-1]
+    acts = [p.get("title", "") for p in profile.get("projects") or [] if p.get("title")]
+    jobs = [f"{c.get('company', '')} {c.get('role', '')}".strip() for c in profile.get("careers") or []]
+    major = f"{edu.get('major', '')} {edu.get('degree', '')}".strip()
+    if tags.get("interview_type", "") == "JOB":
+        head, body = major or "학력 정보 없음", " · ".join(filter(None, [major, *jobs])) or "적은 학력 · 경력이 없다."
+    else:
+        head, body = f"활동 {len(acts)}건" + (f" · 경력 {len(jobs)}건" if jobs else ""), " · ".join(acts[:2]) or "적은 활동이 없다."
+    return _json({"career": {"headline": head, "text": body}, "items": items})
 
 
 @responder("briefing.check_points")
@@ -95,3 +114,20 @@ def _briefing_check_questions(tags: dict[str, str]) -> str:
                                  "answerTypes": ["경험을 구체적으로 설명", "팀 성과 위주로 설명", "자기소개서에 쓴 내용을 다시 말함"],
                                  "guide": ["본인이 직접 한 일과 판단 근거를 설명하는가", "결과를 숫자나 사실로 말하는가"]}
                                 for c in _load(tags, "check_points", [])]})
+
+
+@responder("report.detailed.checks")
+def _report_checks(tags: dict[str, str]) -> str:
+    """확인할 점의 낱말이 지원자의 말에 나오면 확인된 것으로 본다(둘 이상이면 CONFIRMED, 하나면 PARTIAL)."""
+    answers = [ln for ln in _lines(tags.get("transcript", "")) if ln["speaker"] == "CANDIDATE"]
+    items = []
+    for p in _load(tags, "check_points", []):
+        words = _keywords(f"{p.get('title', '')} {p.get('detail', '')}", 6)
+        best = max(answers, key=lambda a: sum(w in a["text"] for w in words), default=None)
+        hits = sum(w in best["text"] for w in words) if best else 0
+        item = {"order": p.get("order"), "status": "NOT_CONFIRMED", "finding": "", "seqs": [], "quote": ""}
+        if hits:
+            item |= {"status": "CONFIRMED" if hits > 1 else "PARTIAL", "finding": "면접에서 관련 경험을 설명했습니다.",
+                     "seqs": [best["seq"]], "quote": best["text"][:60]}
+        items.append(item)
+    return _json({"items": items})

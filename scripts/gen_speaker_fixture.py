@@ -2,9 +2,9 @@
 
 실제 면접 녹음이 아니라 규칙으로 만든 대화다(시드 고정, 다시 돌려도 같은 파일). 음성 인식 결과처럼 문장 부호가 없다.
 발화 종류(kind):
-  bank_exact        질문 은행 문장을 거의 그대로 말함
-  bank_variant      질문 은행 질문을 다른 말로 바꿔 말함
-  improvised        질문 은행에 없는 즉석 질문
+  prepared_exact        준비된 질문 문장을 거의 그대로 말함
+  prepared_variant      준비된 질문을 다른 말로 바꿔 말함
+  improvised        준비된 질문에 없는 즉석 질문
   procedural        면접관의 진행 말("다음 질문으로 넘어가겠습니다")
   interviewer_explain 면접관이 지원자의 되물음에 설명함(평서문이라 어렵다)
   answer / short_answer / echo_answer  지원자 답(echo는 질문의 말을 되받아 시작)
@@ -28,7 +28,7 @@ TOPICS = [
     "펌웨어 업데이트", "객체 지향 설계", "예외 처리", "로그 수집", "성능 최적화", "동시성 문제",
     "데이터베이스 인덱스", "빌드 자동화", "요구사항 분석", "일정 관리", "기술 문서 작성",
 ]
-BANK_TEMPLATES = [
+QUESTION_TEMPLATES = [
     ("개념", "{t}에 대해 설명해 주세요."),
     ("경험", "{t} 관련해서 실제로 다뤄 본 경험이 있나요?"),
     ("판단", "{t}에서 주의해야 할 점은 무엇인가요?"),
@@ -100,43 +100,43 @@ INTERVIEWER_EXPLAIN = [
 ]
 
 
-def build_bank() -> list[dict]:
-    bank, next_id = [], 1
+def build_questions() -> list[dict]:
+    questions, next_id = [], 1
     for topic in TOPICS:
-        for category, template in BANK_TEMPLATES:
-            bank.append({"id": next_id, "category": category, "text": template.format(t=topic), "topic": topic})
+        for category, template in QUESTION_TEMPLATES:
+            questions.append({"id": next_id, "category": category, "text": template.format(t=topic), "topic": topic})
             next_id += 1
     for text in BEHAVIORAL:
-        bank.append({"id": next_id, "category": "인성", "text": text, "topic": None})
+        questions.append({"id": next_id, "category": "인성", "text": text, "topic": None})
         next_id += 1
-    random.Random(11).shuffle(bank)  # 앞에서 N개를 잘라 써도 주제가 고르게 섞이게
-    for i, q in enumerate(bank, 1):
+    random.Random(11).shuffle(questions)  # 앞에서 N개를 잘라 써도 주제가 고르게 섞이게
+    for i, q in enumerate(questions, 1):
         q["id"] = i
-    return bank
+    return questions
 
 
 def spoken(text: str) -> str:
     return text.replace("?", "").replace(".", "").strip()
 
 
-def build_dialogue(bank: list[dict]) -> list[dict]:
+def build_dialogue(questions: list[dict]) -> list[dict]:
     rng = random.Random(7)
     out: list[dict] = []
 
-    def add(speaker: str, kind: str, text: str, bank_id: int | None = None) -> None:
-        out.append({"speaker": speaker, "kind": kind, "text": text, "bankId": bank_id})
+    def add(speaker: str, kind: str, text: str, question_id: int | None = None) -> None:
+        out.append({"speaker": speaker, "kind": kind, "text": text, "questionId": question_id})
 
     add("INTERVIEWER", "procedural", "안녕하세요 자리에 앉으시고 간단하게 자기소개 부탁드립니다")
     add("CANDIDATE", "answer", "안녕하세요 저는 임베디드 소프트웨어 개발자를 지망하는 지원자입니다 학부에서 전자공학을 전공했고 동아리에서 펌웨어를 삼 년 동안 개발했습니다")
-    picks = rng.sample(bank, 46)
+    picks = rng.sample(questions, 46)
     behavioral_variants = iter(BEHAVIORAL_VARIANTS)
     improvised = iter(IMPROVISED)
     for i, q in enumerate(picks):
         topic = q["topic"] or "협업"
-        style = ("bank_exact", "bank_variant", "improvised")[i % 3] if i % 7 else "bank_exact"
-        if style == "bank_exact":
+        style = ("prepared_exact", "prepared_variant", "improvised")[i % 3] if i % 7 else "prepared_exact"
+        if style == "prepared_exact":
             add("INTERVIEWER", style, rng.choice(PREFIXES) + spoken(q["text"]), q["id"])
-        elif style == "bank_variant":
+        elif style == "prepared_variant":
             if q["topic"] is None:
                 text = next(behavioral_variants, None) or spoken(q["text"])
             else:
@@ -148,7 +148,7 @@ def build_dialogue(bank: list[dict]) -> list[dict]:
         roll = rng.random()
         if style == "improvised" and roll < 0.35:
             add("CANDIDATE", "short_answer", rng.choice(SHORT_ANSWERS))
-        elif style == "bank_exact" and roll < 0.25:
+        elif style == "prepared_exact" and roll < 0.25:
             add("CANDIDATE", "echo_answer", rng.choice(ECHO_TEMPLATES).format(t=topic))
         else:
             add("CANDIDATE", "answer", rng.choice(ANSWER_TEMPLATES).format(t=topic))
@@ -166,18 +166,18 @@ def build_dialogue(bank: list[dict]) -> list[dict]:
 
 
 def main() -> None:
-    bank = build_bank()
-    dialogue = build_dialogue(bank)
+    questions = build_questions()
+    dialogue = build_dialogue(questions)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps({
         "description": "합성 면접 대화(화자 정답 표시). scripts/gen_speaker_fixture.py로 만든 파일이다. 직접 고치지 않는다.",
-        "bank": [{"id": q["id"], "category": q["category"], "text": q["text"]} for q in bank],
+        "questions": [{"id": q["id"], "category": q["category"], "text": q["text"]} for q in questions],
         "utterances": dialogue,
     }, ensure_ascii=False, indent=1), encoding="utf-8")
     kinds: dict[str, int] = {}
     for u in dialogue:
         kinds[u["kind"]] = kinds.get(u["kind"], 0) + 1
-    print(f"질문 은행 {len(bank)}개, 발화 {len(dialogue)}개 → {OUT}")
+    print(f"준비된 질문 {len(questions)}개, 발화 {len(dialogue)}개 → {OUT}")
     print(json.dumps(kinds, ensure_ascii=False))
 
 

@@ -106,7 +106,12 @@ async def kind_summary(llm: LLMProvider, blind: BlindFilter, req: BriefingReques
         item.question_type_name = item.question_type_name.strip()
         item.sources = [x.strip() for x in item.sources if x and x.strip()]
         items.append(item)
-    return KindSummary(items=items)
+    career = out.career
+    if career is not None:
+        career.headline, career.text = career.headline.strip(), career.text.strip()
+        if not career.headline or blind.check_obj([career.headline, career.text]):
+            career = None
+    return KindSummary(career=career, items=items)
 
 
 def _common(req: BriefingRequest) -> dict[str, Any]:

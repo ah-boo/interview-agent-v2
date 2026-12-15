@@ -46,7 +46,7 @@ class ChannelJudge(SpeakerJudge):
 
 
 class QuestionMatchJudge(SpeakerJudge):
-    """③ 준비된 질문·질문 은행·방금 제안한 꼬리질문과 비슷하면 면접관의 말이다."""
+    """③ 준비된 질문·방금 제안한 꼬리질문과 비슷하면 면접관의 말이다."""
 
     name = "question_match"
 

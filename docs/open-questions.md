@@ -39,9 +39,7 @@
 | 꼬리질문 id는 `f-<기준 seq>-<번호>` | `app/live/followups.py` |
 | 60분 면접 전사 전체가 LLM 문맥에 한 번에 들어간다 | 안 들어가면 `app/graphs/evaluation.py`, `report.py`에 나누어 요약하는 단계 |
 | 평가 근거는 면접관이 아닌 발화(`CANDIDATE`, `UNKNOWN`)만 인정한다 | `app/graphs/evaluation.py`의 `validate` |
-| 브리핑의 JD 질문은 질문 은행 문장을 그대로 쓰면 `source: BANK`, 새로 만들면 `JD` | `app/graphs/briefing.py`, `app/prompts/briefing.py` |
 | 백엔드는 값이 없는 칸을 `null`로 보낸다. `null`로 온 칸은 오지 않은 것으로 보고 기본값을 쓴다(꼭 있어야 하는 칸이 `null`이면 형식 오류) | `app/schemas/common.py`의 `CamelModel` |
-| 질문 은행 ID는 글자(`QBK…`)로 온다. 숫자로 와도 받는다 | `app/schemas/internal.py`의 `BankQuestion.id` |
 | 블라인드 기준은 임시(일반 원칙) | `config/blind_rules.yaml` ([blind-rules.md](blind-rules.md)) |
 | 실시간·보정 전사는 블라인드로 가리지 않는다(기록이므로) | 가려야 하면 `app/live/session.py`, `post_stt.py`에 단계 추가 |
 | 방의 음성과 대화 문맥은 주인 인스턴스의 메모리에만 둔다(인스턴스가 죽으면 그 방의 사후 STT는 못 한다) | 견뎌야 하면 `AudioStore`를 공유 저장소 구현으로, 문맥은 백엔드의 `/rooms/{id}/utterances`에서 복구 |
@@ -72,7 +70,6 @@
 | 제안 | 이유 | 지금의 우회 |
 | --- | --- | --- |
 | 평가 응답의 `score`를 `null` 허용 | "근거가 없어 점수를 내지 않음"을 항목별로 표시할 수 있다 | 항목을 빼고 총평에 적는다 |
-| `question.matched`에 질문 은행 매칭도 싣기(예: `bankQuestionId`) | 준비된 질문은 `question.matched`, 제안한 꼬리질문은 `followup.matched`로 알린다. 은행 질문과의 매칭은 화자 판정에만 쓰이고 화면에 못 알린다 | 알리지 않는다 |
 | 면접 중 추가·채택된 질문을 백엔드가 Agent에 알리는 방법(백엔드 → Agent 알림, 또는 주기적 context 재조회 규칙) | 프런트를 거치지 않고 더해진 질문의 id를 Agent가 모른다 | 프런트가 `question.added`를 보내거나 `question.asked`로 모르는 id가 오면 context를 다시 읽는다 |
 | 방이 끝났음을 알리는 이벤트(예: `room.ended`) | 지금은 닫힘 코드 1000으로만 안다 | 닫힘 코드 |
 | 2채널 오디오(면접관 마이크 / 지원자 소리) 프레임 형식 | 화자를 채널로 정할 수 있다([speaker-separation.md](speaker-separation.md) 5장) | 모노만 받는다 |
@@ -93,7 +90,7 @@
 
 | 항목 | API 명세 | 지금 | 있는 곳 |
 | --- | --- | --- | --- |
-| 사전 리포트 요청의 `applicantType` · `applicantTypeName` | 4.1 | 반영했다(2026-12-06): 요약과 질문 프롬프트에 `applicant_type` 태그로 싣는다(이름이 있으면 이름, 없으면 코드). 참고 정보일 뿐이고 유형마다 다른 규칙은 두지 않는다(유형은 관리자가 코드 관리에서 늘리고, 유형별 차이는 `questionSetting`으로 온다) | `BriefingRequest.applicant_type_label`(`app/schemas/internal.py`), `_type_parts`(`app/prompts/briefing.py`), `_typed`(`app/graphs/briefing.py`) |
+| 사전 리포트 요청의 `applicantType` · `applicantTypeName` | 4.1 | 반영했다(2026-12-06): 요약과 질문 프롬프트에 `applicant_type` 태그로 싣는다(이름이 있으면 이름, 없으면 코드). 참고 정보일 뿐이고 유형마다 다른 규칙은 두지 않는다(유형은 백엔드의 고정 목록이고(2026-12-15 코드 관리를 없앴다), 유형별 차이는 `questionSetting`으로 온다) | `BriefingRequest.applicant_type_label`(`app/schemas/internal.py`), `_type_parts`(`app/prompts/briefing.py`), `_typed`(`app/graphs/briefing.py`) |
 | 사전 리포트 응답의 `summary.checkItems` | - | 만들지 않고 명세에서 없앴다(2026-12-06): 모양을 정한 2.6절이 없어졌고 백엔드 · 화면이 읽지 않는다. 확인할 점은 `checkPoints`다 | - |
 | 방 정보(context)의 `persona`를 면접 중 꼬리질문에 반영 | 5장 | 반영했다(2026-12-06): `followUpGuide` · `interviewStyle`을 따르고 `guard`를 넘지 않는다. 한 질문은 한 문장을 지킨다. 관리자 설정(`followUp`)이 페르소나보다 앞선다. 모양이 어긋난 값은 없는 것으로 본다 | `RoomContext.persona`(`app/schemas/backend.py`), `_PERSONA_RULE`(`app/prompts/live.py`), `app/graphs/followup.py`, `app/live/followups.py` |
 | `/health`의 `llmStatus`·`sttStatus` | 4장, 2.13 | 싣는다(2026-12-06): provider의 `health`(연달아 실패한 횟수)로 정하고 역할 둘 가운데 나쁜 쪽이다. 아직 부르지 않은 모델은 `OK`다 | `HealthResponse`(`app/schemas/internal.py`), `health`와 `_worst`(`app/api/internal.py`) |

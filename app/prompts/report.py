@@ -13,6 +13,8 @@ OVERVIEW_TASK = "report.detailed.overview"
 COMPETENCY_TASK = "report.detailed.competencies"
 CAREER_TASK = "report.detailed.career"
 NEXT_TASK = "report.detailed.next"
+CHECKS_TASK = "report.detailed.checks"
+CHECKS_VERSION = "v1"
 VERSION = "v2"  # v2: 인성 면접이 아니면 사담은 보고서에 옮기지 않는다
 
 _COMMON = f"""
@@ -57,6 +59,16 @@ risks는 채용 결정에서 살펴야 할 위험이다. <previous_rounds>에서
 형식: {"nextRoundChecks": [""], "risks": [""]}
 """
 
+_CHECKS = _COMMON + """
+면접 전에 만든 확인할 점(<check_points>)이 이번 면접에서 확인됐는지 적는다. <check_points>의 order마다 하나씩, 빠짐없이 쓴다.
+- status: 지원자의 답으로 그 점이 확인됐으면 CONFIRMED, 일부만 답했거나 설명이 부족하면 PARTIAL, 묻지 않았거나 관련 답이 없으면 NOT_CONFIRMED.
+  답이 좋았는지가 아니라 확인할 만큼 답이 있었는지로 정한다.
+- finding: 무엇이 확인됐고 무엇이 남았는지 1~2문장. 거짓이나 과장이라고 단정하지 않는다.
+- seqs: 근거가 된 지원자(CANDIDATE) 발화 번호. 근거가 없으면 빈 배열로 두고 status는 NOT_CONFIRMED로 한다.
+- quote: 그 발화에서 그대로 옮긴 한 구절. 고치거나 이어 붙이지 않는다. 없으면 빈 글이다.
+형식: {"items": [{"order": 1, "status": "CONFIRMED", "finding": "", "seqs": [2], "quote": ""}]}
+"""
+
 
 def _with_rule(instructions: str, ctx: dict[str, Any]) -> str:
     return instructions + small_talk_rule(ctx.get("interview_type", ""), "그런 발화는 문답·강점·우려·근거로 옮기지 않는다.")
@@ -87,6 +99,13 @@ def build_competencies(ctx: dict[str, Any]) -> list[BaseMessage]:
 
 def build_career(ctx: dict[str, Any]) -> list[BaseMessage]:
     return build_messages(CAREER_TASK, VERSION, _with_rule(_CAREER, ctx), *_base_parts(ctx))
+
+
+def build_checks(ctx: dict[str, Any], points: list[dict[str, Any]]) -> list[BaseMessage]:
+    """points: [{ order, questionTypeName, title, detail }]. 사람이 물은 것과 답만 보면 되므로 요약 · 앞 차수는 싣지 않는다."""
+    return build_messages(
+        CHECKS_TASK, CHECKS_VERSION, _with_rule(_CHECKS, ctx), tag("interview_type", ctx.get("interview_type", "")),
+        tag("check_points", points), tag("transcript", transcript_block(ctx.get("transcript") or [])))
 
 
 def build_next(ctx: dict[str, Any], overview: dict[str, Any]) -> list[BaseMessage]:

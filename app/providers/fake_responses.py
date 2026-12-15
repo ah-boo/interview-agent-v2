@@ -37,6 +37,35 @@ def _load(tags: dict[str, str], name: str, default: Any) -> Any:
         return default
 
 
+def _join(sep: str, *parts: str) -> str:
+    return sep.join(p for p in parts if p)
+
+
+def _profile(tags: dict[str, str]) -> dict[str, Any]:
+    """<profile>(지원자 정보 이름 → 항목 이름 → 값. API 명세 4.1)을 가짜 응답이 쓰기 좋은 묶음으로. 신입과 경력은 이름이 다르다."""
+    raw = _load(tags, "profile", {})
+
+    def rows(*names: str) -> list[dict[str, str]]:
+        found = [raw[n] for n in names if raw.get(n)]
+        return [r for v in found for r in (v if isinstance(v, list) else [v]) if isinstance(r, dict)]
+
+    essays = [{"title": e.get(f"에세이주제{n}", ""), "text": e[f"에세이{n}"]}
+              for e in rows("에세이") for n in range(1, 5) if e.get(f"에세이{n}")]
+    return {
+        "education": [{"school": e.get("학교명", ""), "major": e.get("전공명") or e.get("전공", ""),
+                       "degree": e.get("학력") or e.get("구분", "")} for e in rows("학력사항", "학력")],
+        "courses": [c["전공과목명"] for c in rows("입력과목") if c.get("전공과목명")],
+        "essays": essays,
+        "projects": [{"title": p.get("활동명") or p.get("연구제목", ""), "text": p.get("활동상세설명") or p.get("연구내용", ""),
+                      "period": _join(" ~ ", p.get("시작년월") or p.get("시작일", ""), p.get("종료년월") or p.get("종료일", ""))}
+                     for p in rows("대내외활동", "연구경력")],
+        "careers": [{"company": c.get("근무처") or c.get("기업명", ""), "role": c.get("직무") or c.get("직책", ""),
+                     "period": _join(" ~ ", c.get("입사일", ""), c.get("퇴사일", "")),
+                     "text": c.get("경력상세설명") or c.get("담당업무", "")} for c in rows("경력사항", "근무경력")],
+        "certificates": [c.get("자격종류") or c.get("종류", "") for c in rows("어학및자격사항", "어학자격")],
+    }
+
+
 def _lines(text: str) -> list[dict[str, Any]]:
     out = []
     for ln in text.splitlines():
@@ -59,7 +88,7 @@ def _short(text: str, limit: int = 50) -> str:
 # ---------- 브리핑 ----------
 @responder("briefing.summary")
 def _briefing_summary(tags: dict[str, str]) -> str:
-    profile = _load(tags, "profile", {})
+    profile = _profile(tags)
     job = tags.get("job_title", "") or "해당 직무"
     projects = profile.get("projects") or []
     careers = profile.get("careers") or []
@@ -79,6 +108,7 @@ def _briefing_summary(tags: dict[str, str]) -> str:
     checks += [f"{c.get('company', '')} 재직 중 실제 담당 업무 확인 필요" for c in careers[:1]]
     timeline = [{"period": c.get("period", ""), "text": f"{c.get('company', '')} {c.get('role', '')}".strip()}
                 for c in careers if c.get("period")]
+    timeline += [{"period": p["period"], "text": p.get("title", "")} for p in projects if p.get("period")]
     return _json({"headline": headline, "keyPoints": [k for k in key_points if k.strip()] or ["자료가 적음"],
                   "strengths": strengths or ["자료에서 뚜렷한 강점을 찾지 못함"],
                   "checkPoints": checks or ["지원 동기와 직무 이해도 확인 필요"], "timeline": timeline})
@@ -137,11 +167,6 @@ def _briefing_jd(tags: dict[str, str]) -> str:
     for p in phrases[:n]:
         questions.append({"source": "JD", "category": "직무", "intent": f"JD 요건 '{_short(p, 20)}' 확인",
                           "text": f"{p}와 관련해 직접 해 본 경험을 구체적으로 설명해 주세요."})
-    for b in _load(tags, "question_bank", []):
-        if len(questions) >= n:
-            break
-        questions.append({"source": "BANK", "category": b.get("category", ""), "text": b.get("text", ""),
-                          "intent": "질문 은행에서 고름"})
     while len(questions) < n:
         questions.append({"source": "JD", "category": "직무", "intent": "직무 이해도 확인",
                           "text": f"{tags.get('job_title', '이')} 직무에서 중요하다고 보는 역량 {len(questions) + 1}가지를 설명해 주세요."})
@@ -151,7 +176,7 @@ def _briefing_jd(tags: dict[str, str]) -> str:
 @responder("briefing.resume_questions")
 def _briefing_resume(tags: dict[str, str]) -> str:
     n = _count(tags, 6)
-    profile = _load(tags, "profile", {})
+    profile = _profile(tags)
     questions: list[dict[str, str]] = []
     for p in profile.get("projects") or []:
         questions.append({"source": "RESUME", "category": "프로젝트", "intent": "기여도 확인",
@@ -286,22 +311,6 @@ def _followup_test(tags: dict[str, str]) -> str:
     items += [{"text": text, "rationale": why} for text, why in _FOLLOWUP_TEST_FALLBACKS]
     items = [it for it in items if not any(b in it["text"] for b in banned)]
     return _json({"items": items[:count]})
-
-
-# ---------- 대상 조건 테스트 ----------
-@responder("question_type.rule_test")
-def _rule_test(tags: dict[str, str]) -> str:
-    """지원자마다 키와 조건 글의 길이로 결과를 정한다(같은 입력에 같은 출력). 근거에는 첫 값을 붙인다."""
-    salt = len(tags.get("rule", ""))
-    items = []
-    for a in _load(tags, "applicants", []):
-        key = str(a.get("key", ""))
-        first = next((v for v in a.get("data") or [] if v.get("values")), None)
-        hit = (sum(ord(ch) for ch in key) * 7 + salt) % 5 < 2
-        shown = f" · {first.get('field', '')} {str(first['values'][0])[:24]}" if first else ""
-        items.append({"key": key, "result": "HIT" if hit else "MISS",
-                      "reason": ("조건에 맞는 내용이 확인됨" if hit else "조건에 맞는 내용이 없음") + shown})
-    return _json({"items": items})
 
 
 # ---------- 평가 ----------

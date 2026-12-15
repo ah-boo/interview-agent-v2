@@ -97,7 +97,7 @@ class FollowUpOrigin(str, Enum):
 class QuestionSource(str, Enum):
     JD = "JD"
     RESUME = "RESUME"
-    BANK = "BANK"
+    BANK = "BANK"  # 없앤 예전 값(질문 은행. 2026-12-15 없앰). 받을 수는 있게 남긴다(API 명세 1장 QuestionSource)
     FOLLOW_UP = "FOLLOW_UP"
     MANUAL = "MANUAL"
 

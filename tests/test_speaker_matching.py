@@ -7,7 +7,7 @@ import json
 import pytest
 
 import eval_speaker
-from app.matching.matcher import KIND_BANK, KIND_FOLLOWUP, KIND_PREPARED, MatchCandidate, QuestionMatcher
+from app.matching.matcher import KIND_FOLLOWUP, KIND_PREPARED, MatchCandidate, QuestionMatcher
 from app.matching.tfidf import pair_similarity
 from app.providers.base import RoleConfig
 from app.providers.embedding import HashingEmbeddingProvider
@@ -20,8 +20,8 @@ from tests.conftest import ScriptedLLM
 QUESTIONS = [
     MatchCandidate(KIND_PREPARED, "캡스톤 프로젝트에서 맡은 역할은 무엇이었나요?", question_id=7001),
     MatchCandidate(KIND_PREPARED, "RTOS 환경에서 태스크 간 동기화는 어떻게 처리하나요?", question_id=7003),
-    MatchCandidate(KIND_BANK, "프로세스와 스레드의 차이를 설명해 주세요.", question_id=31),
-    MatchCandidate(KIND_BANK, "협업 중 의견 충돌을 어떻게 해결했나요?", question_id=33),
+    MatchCandidate(KIND_FOLLOWUP, "프로세스와 스레드의 차이를 설명해 주세요.", ref="f-3-1"),
+    MatchCandidate(KIND_FOLLOWUP, "협업 중 의견 충돌을 어떻게 해결했나요?", ref="f-3-2"),
 ]
 
 
@@ -30,7 +30,7 @@ async def test_matches_question_despite_particle_and_ending_changes():
     m = await matcher.best("캡스톤 프로젝트에서 맡으신 역할이 무엇이었나요")
     assert m.candidate.question_id == 7001 and m.similarity > 0.55
     m = await matcher.best("네 잘 들었습니다. 그럼 프로세스와 스레드의 차이를 설명해 주시겠어요?")
-    assert m.candidate.question_id == 31 and m.similarity > 0.6  # 앞말이 붙어도 문장 단위로 비교한다
+    assert m.candidate.ref == "f-3-1" and m.similarity > 0.6  # 앞말이 붙어도 문장 단위로 비교한다
 
 
 async def test_answer_is_not_mistaken_for_the_question():
@@ -43,7 +43,7 @@ async def test_answer_is_not_mistaken_for_the_question():
 async def test_kind_filter_and_incremental_add():
     matcher = QuestionMatcher(QUESTIONS)
     text = "프로세스와 스레드의 차이를 설명해 주세요"
-    assert (await matcher.best(text)).candidate.kind == KIND_BANK
+    assert (await matcher.best(text)).candidate.kind == KIND_FOLLOWUP
     assert (await matcher.best(text, kinds=(KIND_PREPARED,))).similarity < 0.3
     matcher.add([MatchCandidate(KIND_FOLLOWUP, "경합 조건을 어떻게 찾아내셨나요?", ref="f-6-1")])
     m = await matcher.best("경합 조건은 어떻게 찾아내셨어요")
@@ -120,10 +120,10 @@ def test_unknown_judge_name_is_rejected():
 async def test_fixture_accuracy_does_not_regress():
     """합성 대화(125발화) 기준 회귀 방지선. 실제 수치는 docs/speaker-separation.md."""
     data = eval_speaker.load_fixture()
-    assert len(data["utterances"]) >= 100 and len(data["bank"]) == 100
-    auto = eval_speaker.summarize(await eval_speaker.run_chain(data["utterances"], data["bank"], "question_match,rule"))
+    assert len(data["utterances"]) >= 100 and len(data["questions"]) == 100
+    auto = eval_speaker.summarize(await eval_speaker.run_chain(data["utterances"], data["questions"], "question_match,rule"))
     assert auto["accuracy"] >= 0.90 and auto["precision"] >= 0.93
-    only_match = eval_speaker.summarize(await eval_speaker.run_chain(data["utterances"], data["bank"], "question_match"))
+    only_match = eval_speaker.summarize(await eval_speaker.run_chain(data["utterances"], data["questions"], "question_match"))
     assert only_match["precision"] == 1.0  # 질문 유사도로 면접관이라 한 것은 모두 맞아야 한다
-    small = eval_speaker.summarize(await eval_speaker.run_chain(data["utterances"], data["bank"][:20], "question_match"))
-    assert small["interviewer_recall"] < only_match["interviewer_recall"]  # 은행이 클수록 더 많이 잡는다
+    small = eval_speaker.summarize(await eval_speaker.run_chain(data["utterances"], data["questions"][:20], "question_match"))
+    assert small["interviewer_recall"] < only_match["interviewer_recall"]  # 준비된 질문이 많을수록 더 많이 잡는다

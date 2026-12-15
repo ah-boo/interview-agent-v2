@@ -19,7 +19,7 @@ from typing import Any
 from app.audio.chunker import AudioChunk, SpeechChunker
 from app.live.deps import LiveDeps, PendingUtterance, Utterance, glossary_from_context
 from app.live.followups import FollowUpScheduler
-from app.matching.matcher import KIND_BANK, KIND_FOLLOWUP, KIND_PREPARED, MatchCandidate, QuestionMatcher
+from app.matching.matcher import KIND_FOLLOWUP, KIND_PREPARED, MatchCandidate, QuestionMatcher
 from app.providers.base import ProviderBusy, ProviderDown, ProviderError, SttRequest
 from app.schemas import ws as events
 from app.schemas.backend import BackendEvent, RoomContext, UtterancesRequest
@@ -73,8 +73,7 @@ class RoomSession:
     # ---------- 준비 ----------
     def _load_candidates(self, context: RoomContext) -> None:
         prepared = [MatchCandidate(KIND_PREPARED, q.text, question_id=q.id) for q in context.questions]
-        bank = [MatchCandidate(KIND_BANK, q.text, question_id=q.id) for q in context.question_bank]
-        self.matcher.replace(prepared + bank, keep_kinds=("FOLLOWUP",))
+        self.matcher.replace(prepared, keep_kinds=("FOLLOWUP",))
 
     def start(self) -> None:
         self._tasks = [asyncio.create_task(self._stt_worker(), name=f"room-{self.room_id}-stt"),

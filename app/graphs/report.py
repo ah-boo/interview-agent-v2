@@ -2,6 +2,7 @@
 
 BRIEF(신입): LLM 한 번으로 총평·강점·우려·문답만. 빨리 끝나야 한다(1~2분 안).
 DETAILED(경력): 총평 → 역량별 분석 → 이력 검증 → 다음 차수 확인점을 단계별로(오래 걸려도 된다).
+요청에 확인할 점(checkPoints)이 있으면 그것이 면접에서 확인됐는지도 한 번 더 부른다(2026-12-16).
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from app.blind.filter import BlindFilter
 from app.graphs.structured import call_structured
 from app.prompts import report as prompts
 from app.providers.base import LLMProvider
-from app.schemas.common import CamelModel
+from app.schemas.common import CamelModel, Speaker
 from app.schemas.internal import (
     CareerCheck,
     Competency,
@@ -24,6 +25,9 @@ from app.schemas.internal import (
     ReportRequest,
     ReportResponse,
 )
+from app.schemas.report import CheckResult, CheckStatus
+
+NOT_CONFIRMED_TEXT = "면접에서 이 점을 확인할 답변이 없었습니다."
 
 
 class _Overview(CamelModel):
@@ -47,6 +51,38 @@ class _Next(CamelModel):
     risks: list[str] = Field(default_factory=list)
 
 
+class _CheckItem(CamelModel):
+    order: int = 0
+    status: str = ""
+    finding: str = ""
+    quote: str = ""
+    seqs: list[int] = Field(default_factory=list)
+
+
+class _Checks(CamelModel):
+    items: list[_CheckItem] = Field(default_factory=list)
+
+
+def check_results(req: ReportRequest, items: list[_CheckItem]) -> list[CheckResult]:
+    """확인할 점마다 하나씩, 요청의 차례대로. 근거가 되는 지원자의 발화가 없으면 확인 안 됨으로 두고, 실제 발화에 없는 인용은 지운다."""
+    said = {t.seq: " ".join(t.text.split()) for t in req.transcript if t.speaker != Speaker.INTERVIEWER}
+    by_order = {i.order: i for i in items}
+    out = []
+    for n, point in enumerate(req.check_points, start=1):
+        result = CheckResult(question_type_name=point.question_type_name, title=point.title, finding=NOT_CONFIRMED_TEXT)
+        item = by_order.get(n)
+        seqs = [s for s in item.seqs if s in said] if item else []
+        status = item.status.strip().upper() if item else ""
+        if seqs and status in (CheckStatus.CONFIRMED.value, CheckStatus.PARTIAL.value):
+            quote = " ".join(item.quote.split()).strip("\"“”'")
+            result.status = CheckStatus(status)
+            result.finding = item.finding.strip()
+            result.seqs = seqs
+            result.quote = quote if quote and any(quote in said[s] for s in seqs) else ""
+        out.append(result)
+    return out
+
+
 class ReportState(TypedDict, total=False):
     request: ReportRequest
     ctx: dict[str, Any]
@@ -55,6 +91,7 @@ class ReportState(TypedDict, total=False):
     career_checks: list[CareerCheck]
     next_round_checks: list[str]
     risks: list[str]
+    check_results: list[CheckResult]
     response: ReportResponse
 
 
@@ -86,6 +123,14 @@ def build_report_graph(llm: LLMProvider, blind: BlindFilter):
         out = await call_structured(llm, prompts.build_career(state["ctx"]), _Career)
         return {"career_checks": out.career_checks}
 
+    async def checks(state: ReportState) -> dict:
+        req = state["request"]
+        if not req.check_points:
+            return {"check_results": []}
+        points = [{"order": n, **p.to_wire()} for n, p in enumerate(req.check_points, start=1)]
+        out = await call_structured(llm, prompts.build_checks(state["ctx"], points), _Checks)
+        return {"check_results": check_results(req, out.items)}
+
     async def next_round(state: ReportState) -> dict:
         out = await call_structured(llm, prompts.build_next(state["ctx"], state["overview"].to_wire()), _Next)
         return {"next_round_checks": out.next_round_checks, "risks": out.risks}
@@ -106,20 +151,22 @@ def build_report_graph(llm: LLMProvider, blind: BlindFilter):
             career_checks=state.get("career_checks", []) if detailed else [],
             next_round_checks=state.get("next_round_checks", []) if detailed else [],
             risks=state.get("risks", []) if detailed else [],
+            check_results=state.get("check_results", []) if detailed else [],
         )
         clean, _ = blind.scrub(content.to_wire())  # 금지 항목이 있는 문장은 가린다
         return {"response": ReportResponse(content=ReportContent.model_validate(clean), model=llm.model)}
 
     g = StateGraph(ReportState)
     for name, fn in [("prepare", prepare), ("brief", brief), ("overview", overview), ("competencies", competencies),
-                     ("career", career), ("next_round", next_round), ("finalize", finalize)]:
+                     ("career", career), ("checks", checks), ("next_round", next_round), ("finalize", finalize)]:
         g.add_node(name, fn)
     g.add_edge(START, "prepare")
     g.add_conditional_edges("prepare", route, {"brief": "brief", "overview": "overview"})
     g.add_edge("brief", "finalize")
     g.add_edge("overview", "competencies")
     g.add_edge("competencies", "career")
-    g.add_edge("career", "next_round")
+    g.add_edge("career", "checks")
+    g.add_edge("checks", "next_round")
     g.add_edge("next_round", "finalize")
     g.add_edge("finalize", END)
     return g.compile()

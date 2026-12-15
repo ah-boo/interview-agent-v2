@@ -7,7 +7,7 @@ from typing import Any
 from pydantic import Field, field_validator
 
 from app.schemas.common import CamelModel, FollowUpOrigin, InterviewMode, InterviewType, RoomStatus, Speaker, Track, WireId
-from app.schemas.internal import BankQuestion, PersonaSetting
+from app.schemas.internal import PersonaSetting
 
 
 class ContextQuestion(CamelModel):
@@ -39,7 +39,6 @@ class RoomContext(CamelModel):
     jd_text: str = ""
     candidate_brief: str = ""
     questions: list[ContextQuestion] = Field(default_factory=list)
-    question_bank: list[BankQuestion] = Field(default_factory=list)
     follow_up: FollowUpConfig | None = None  # 없거나 null 이면 관리자 설정 없이 만든다
     # 이 면접에 적용되는 페르소나(API 명세 5장). 꼬리 질문의 표현에 반영한다. 없거나 null 이면 반영하지 않는다
     persona: PersonaSetting | None = None

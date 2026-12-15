@@ -42,6 +42,16 @@ async def test_kind_summary_one_item_per_type_in_type_order(providers, blind):
     assert all(i.summary for i in out.kind_summary.items)
     assert out.questions == [] and out.check_points == []
     assert out.to_wire()["kindSummary"]["items"][0]["questionTypeName"] == "협업과 갈등 조정"
+    assert out.kind_summary.career is not None and out.kind_summary.career.headline
+
+
+async def test_kind_summary_career_is_kept_or_dropped_when_blind(blind):
+    ok = {"career": {"headline": " 화학공학 석사 ", "text": "박막 공정 실험을 2년 맡았다고 적었다."}, "items": []}
+    out = (await build_briefing_graph(ScriptedLLM([json.dumps(ok)]), blind).ainvoke({"request": _request(["KIND_SUMMARY"])}))["response"]
+    assert out.kind_summary.career.headline == "화학공학 석사"
+    bad = {"career": {"headline": "기혼 지원자", "text": "결혼 후에도 근무 의사가 있다."}, "items": []}
+    out = (await build_briefing_graph(ScriptedLLM([json.dumps(bad)]), blind).ainvoke({"request": _request(["KIND_SUMMARY"])}))["response"]
+    assert out.kind_summary.career is None
 
 
 async def test_kind_summary_drops_unknown_types_duplicates_and_blind_items(blind):

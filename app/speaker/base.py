@@ -26,7 +26,7 @@ class SpeakerContext:
     text: str
     role_override: str | None = None  # 클라이언트 role 메시지: INTERVIEWER | CANDIDATE | None(AUTO)
     channel_speaker: str | None = None  # 마이크·트랙이 나뉘어 있을 때 채널에서 온 화자(지금은 항상 None)
-    match: Match | None = None  # 준비된 질문·질문 은행·제안한 꼬리질문과의 최고 유사도
+    match: Match | None = None  # 준비된 질문·제안한 꼬리질문과의 최고 유사도
     recent: list[RecentUtterance] = field(default_factory=list)  # 앞선 발화(오래된 것부터)
     duration_ms: int = 0
 

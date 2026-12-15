@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from app.demo.data import DEMO_BANK, DEMO_JD, DEMO_PROFILE
+from app.demo.data import DEMO_JD, DEMO_PROFILE
 from app.graphs.briefing import build_briefing_graph
 from app.graphs.runner import GraphRunner
 from app.graphs.structured import StructuredOutputError, call_structured, extract_json
@@ -17,7 +17,7 @@ def _briefing_request(profile: dict | None = None, jd: int = 4, resume: int = 6)
     return BriefingRequest.model_validate({
         "track": "NEW_GRAD", "interviewType": "JOB", "jobTitle": "SW개발", "jdText": DEMO_JD,
         "candidate": {"profile": profile if profile is not None else DEMO_PROFILE},
-        "questionBank": DEMO_BANK, "questionCount": {"jd": jd, "resume": resume}})
+        "questionCount": {"jd": jd, "resume": resume}})
 
 
 # ---------- 구조화 출력 ----------
@@ -44,7 +44,7 @@ async def test_briefing_with_fake_llm(providers, blind):
     assert out.model == "fake-llm" and out.excluded == []
     assert out.summary.headline and out.summary.key_points and out.summary.check_points
     sources = [q.source for q in out.questions]
-    assert sources.count("RESUME") == 6 and len(out.questions) == 10 and set(sources) <= {"JD", "BANK", "RESUME"}
+    assert sources.count("RESUME") == 6 and len(out.questions) == 10 and set(sources) <= {"JD", "RESUME"}
     assert all(q.text and q.intent for q in out.questions)
 
 
@@ -101,7 +101,7 @@ async def test_briefing_puts_question_types_in_prompts_and_names_the_type(blind)
     llm = ScriptedLLM([])  # fake 규칙으로 답한다: 유형 이름을 돌려 가며 category 에 붙인다
     out = (await build_briefing_graph(llm, blind).ainvoke({"request": req}))["response"]
     jd_system, jd_user = llm.chat.seen[1][0].content, llm.chat.seen[1][1].content
-    assert "<prompt_version>v5</prompt_version>" in jd_system and "추가 규칙(질문 유형)" in jd_system and "추가 규칙(금지 질문)" in jd_system
+    assert "<prompt_version>v7</prompt_version>" in jd_system and "「시스템 계산」은 서버가" in jd_system and "추가 규칙(질문 유형)" in jd_system and "추가 규칙(금지 질문)" in jd_system
     # 대상 조건은 글 한 덩이로 간다(target · rule · unsure). 모든 지원자(ALL)인 유형은 rule 이 비어 실리지 않는다
     assert "「프로젝트.과제명」이 하나 이상인 지원자" in jd_user and '"unsure": "ASK"' in jd_user and "conditions" not in jd_user
     assert "<question_types>" in jd_user and "프로젝트 경험" in jd_user and "<banned_questions>" in jd_user
@@ -273,7 +273,7 @@ def test_briefing_prompts_carry_applicant_type_only_when_given():
     base = dict(track="EXPERIENCED", interview_type="JOB", job_title="SW개발")
     builders = [
         lambda **kw: briefing.build_summary(**base, jd_text="", profile={}, **kw),
-        lambda **kw: briefing.build_jd_questions(**base, jd_text="", question_bank=[], count=2, **kw),
+        lambda **kw: briefing.build_jd_questions(**base, jd_text="", count=2, **kw),
         lambda **kw: briefing.build_resume_questions(**base, profile={}, summary={}, count=2, **kw),
         lambda **kw: briefing.build_more_questions(**base, jd_text="", profile={}, existing=[], count=1, **kw),
     ]
@@ -295,7 +295,7 @@ def test_briefing_request_reads_applicant_type_name_then_code():
     assert BriefingRequest.model_validate({**base, "applicantType": "CAREER_PHD"}).applicant_type_label == "CAREER_PHD"
     named = BriefingRequest.model_validate({**base, "applicantType": "CAREER_PHD", "applicantTypeName": " 기업경력+박사 "})
     assert named.applicant_type_label == "기업경력+박사"
-    # 관리자가 코드 관리에서 더한 유형(모르는 코드)도 막지 않는다
+    # 모르는 유형 코드(백엔드가 목록을 늘린 경우)도 막지 않는다
     assert BriefingRequest.model_validate({**base, "applicantType": "NEW_TYPE_9"}).applicant_type == "NEW_TYPE_9"
 
 
@@ -308,7 +308,7 @@ async def test_briefing_graph_sends_applicant_type_to_the_model(blind):
     request = BriefingRequest.model_validate({
         "track": "EXPERIENCED", "interviewType": "JOB", "jobTitle": "SW개발", "applicantType": "CAREER_PHD",
         "applicantTypeName": "기업경력+박사", "predictedFollowUps": 1,
-        "candidate": {"profile": {"projects": [{"title": "제어기", "text": "펌웨어를 맡았다"}]}}})
+        "candidate": {"profile": {"대내외활동": [{"활동명": "제어기", "활동상세설명": "펌웨어를 맡았다"}]}}})
     await build_briefing_graph(llm, blind).ainvoke({"request": request})
     by_task = {m[0].content.split("</task>")[0].replace("<task>", ""): m[1].content for m in llm.chat.seen}
     for task in ("briefing.summary", "briefing.jd_questions", "briefing.resume_questions"):

@@ -16,7 +16,7 @@
                                     (memory | redis)   └─ BackendOutbox ──REST──▶ 백엔드 (전사·꼬리질문·보정 전사 저장)
 ```
 
-- REST(브리핑·예상 꼬리질문 다시 만들기·평가·보고서·꼬리 질문 테스트·대상 조건 테스트·블라인드 검사)는 상태가 없다. 입력을 받아 결과를 돌려준다.
+- REST(브리핑·예상 꼬리질문 다시 만들기·평가·보고서·꼬리 질문 테스트·블라인드 검사)는 상태가 없다. 입력을 받아 결과를 돌려준다.
 - 상태가 있는 것은 실시간 방뿐이다. 여러 인스턴스가 같아야 하는 값(seq, 마이크 잠금, 방 주인)은 `RoomStateStore`에, 방의 대화 문맥과 음성은 방 주인 인스턴스의 메모리에 있다.
 - 객체는 `app/container.py`에서 한 번 조립한다.
 
@@ -26,7 +26,7 @@
 | --- | --- | --- |
 | `app/api/` | 내부 REST(API 명세 4장), 오류 형식, `X-Internal-Key` 검사 | `router`, `ApiError` |
 | `app/live/` | WebSocket(API 명세 3장), 방 파이프라인, 꼬리질문 시점, 사후 STT | `RoomManager`, `RoomSession`, `LocalHub`, `FollowUpScheduler` |
-| `app/graphs/` | LangGraph 그래프 8종(briefing, follow_ups_again, restyle, refine, followup, evaluation, report, rule_test)과 구조화 출력 | `GraphRunner`, `call_structured` |
+| `app/graphs/` | LangGraph 그래프 7종(briefing, follow_ups_again, restyle, refine, followup, evaluation, report. 대상 조건 테스트 rule_test 는 2026-12-15 에 없앴다)과 구조화 출력 | `GraphRunner`, `call_structured` |
 | `app/prompts/` | 작업별 프롬프트 | `build_*` |
 | `app/providers/` | 모델 인터페이스, 레지스트리, 구현 | `LLMProvider`, `STTProvider`, `ProviderSet` |
 | `app/blind/` | 금지 항목 규칙과 필터 | `BlindFilter` |
