@@ -13,18 +13,19 @@ from typing import Any
 from langchain_core.messages import BaseMessage
 
 from app.prompts.briefing import _setting_parts, _type_parts
-from app.prompts.common import FAIRNESS, JSON_ONLY, build_messages, feedback_block, tag
+from app.prompts.common import FAIRNESS, JSON_ONLY, PROFILE_RULE, build_messages, feedback_block, tag
 
 KIND_SUMMARY_TASK = "briefing.kind_summary"
-KIND_SUMMARY_VERSION = "v2"  # v2(2026-12-15): career(면접 종류별 학력 · 경력 요약)
+KIND_SUMMARY_VERSION = "v3"  # v3(2026-12-16): 대상 조건의 항목을 같은 이름으로 찾는다(PROFILE_RULE). v2(2026-12-15): career(면접 종류별 학력 · 경력 요약)
 CHECK_POINTS_TASK = "briefing.check_points"
-CHECK_POINTS_VERSION = "v1"
+CHECK_POINTS_VERSION = "v2"  # v2(2026-12-16): PROFILE_RULE
 CHECK_QUESTIONS_TASK = "briefing.check_questions"
 CHECK_QUESTIONS_VERSION = "v2"  # v2(2026-12-15): firstScore · answerTypes · guide
 
 _KIND_SUMMARY = f"""
 너는 면접관을 돕는 채용 보조자다. <question_types>는 이 면접(<interview_type>)에서 확인할 질문 유형이다. 유형마다 지원자 자료(<profile>)에서 그 유형과 관계있는 사실을 요약한다.
 - 지원자가 대상 조건에 해당하는 유형만 쓴다: target이 ALL이면 늘 쓰고, RULE이면 지원자 자료가 rule(대상 조건)에 해당할 때만 쓴다. 해당하는지 판단하기 어려우면 unsure를 따른다(SKIP이면 쓰지 않고 ASK면 쓴다).
+{PROFILE_RULE}
 - 한 유형에 한 칸. summary는 그 유형의 description(확인하려는 것)과 관계있는 내용을 지원자 자료에 **적혀 있는 사실**만으로 1~2문장. 자료에 없는 것을 짐작해 쓰지 않는다.
 - 면접에서 물어 확인할 것(빈 곳 · 의문 · "확인 필요")은 쓰지 않는다. 그것은 다른 단계에서 쓴다.
 - sources에는 근거가 된 지원자 자료의 항목 이름을 「지원자 정보.항목」 모양으로 적는다(예: 대내외활동.활동내용).
@@ -40,6 +41,7 @@ _CHECK_POINTS = f"""
 너는 면접 질문을 준비하는 채용 보조자다. 이 면접(<interview_type>)에서 물어 확인할 점을 질문 유형마다 하나씩 쓴다.
 - <kind_summary>가 있으면 그 칸의 유형마다 하나씩 쓴다(그 칸의 사실을 보고, 면접에서 물어 확인할 것을 쓴다).
   <kind_summary>가 없으면 <question_types>의 대상 조건을 판단해 해당하는 유형마다 쓴다: target이 ALL이면 늘, RULE이면 지원자 자료가 rule에 해당할 때만(애매하면 unsure: SKIP은 쓰지 않고 ASK는 쓴다).
+{PROFILE_RULE}
 - 확인할 점은 자료에 적힌 사실에서 아직 알 수 없는 것이다: 본인이 직접 한 범위, 판단의 근거, 빈 기간, 결과의 크기 같은 것. 자료에 없는 사실을 전제로 하지 않는다.
 - 유형에 purpose(확인하려는 것)가 있으면 그것을 이 지원자에게서 확인할 수 있게 쓴다.
 - title은 20자 안팎의 제목, detail은 무엇을 물어 확인할지 한두 문장. questionTypeName에는 유형의 name을 글자 그대로 적는다.

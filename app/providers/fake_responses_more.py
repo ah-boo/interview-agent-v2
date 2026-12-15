@@ -12,6 +12,7 @@ from app.providers.fake_responses import (
     _lines,
     _load,
     _persona_mark,
+    _profile,
     responder,
 )
 
@@ -65,7 +66,7 @@ def _briefing_restyle(tags: dict[str, str]) -> str:
 @responder("briefing.kind_summary")
 def _briefing_kind_summary(tags: dict[str, str]) -> str:
     """질문 유형마다 한 칸: 지원자 자료에서 돌려 가며 고른 사실 한 문장과 근거 항목(2026-12-14)."""
-    profile = _load(tags, "profile", {})
+    profile = _profile(tags)
     items = []
     for i, t in enumerate(_load(tags, "question_types", [])):
         fact, source = _profile_fact(profile, i)

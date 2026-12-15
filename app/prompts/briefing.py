@@ -6,17 +6,17 @@ from typing import Any
 
 from langchain_core.messages import BaseMessage
 
-from app.prompts.common import FAIRNESS, JSON_ONLY, build_messages, feedback_block, persona_parts, tag
+from app.prompts.common import FAIRNESS, JSON_ONLY, PROFILE_RULE, build_messages, feedback_block, persona_parts, tag
 
 SUMMARY_TASK = "briefing.summary"
 # v2 · JD v5 · RESUME v5 · MORE v4: 지원자의 유형(applicant_type)이 오면 참고 정보로 싣는다(없으면 지시문과 자료가 앞 판과 같다)
 SUMMARY_VERSION = "v2"
 JD_TASK = "briefing.jd_questions"
-JD_VERSION = "v6"  # v6: 질문 은행(<question_bank>, source BANK)을 뺐다(2026-12-15). v4: 질문 유형의 대상 조건이 글 한 덩이(target · rule · unsure)
+JD_VERSION = "v7"  # v7: 대상 조건의 항목을 지원자 자료에서 같은 이름으로 찾는다(PROFILE_RULE. 2026-12-16. RESUME v6 · MORE v5 도 같다). v6: 질문 은행(<question_bank>, source BANK)을 뺐다(2026-12-15). v4: 질문 유형의 대상 조건이 글 한 덩이(target · rule · unsure)
 RESUME_TASK = "briefing.resume_questions"
-RESUME_VERSION = "v5"
+RESUME_VERSION = "v6"
 MORE_TASK = "briefing.more_questions"
-MORE_VERSION = "v4"
+MORE_VERSION = "v5"
 FOLLOW_UPS_TASK = "briefing.follow_ups"
 FOLLOW_UPS_VERSION = "v1"
 FOLLOW_UPS_AGAIN_TASK = "briefing.follow_ups_again"  # 2026-12-09: 고른 예상 꼬리질문만 다시 만든다
@@ -64,15 +64,16 @@ _MORE = f"""
 
 
 # 에이전트 관리에서 정한 질문 유형이 왔을 때만 지시문 끝에 붙인다(API 명세 4.1의 questionSetting)
-_TYPES_RULE = """
+_TYPES_RULE = f"""
 추가 규칙(질문 유형):
 - <question_types>는 관리자가 정한 질문 유형이다. rank가 작은 유형부터 먼저 채운다(rank가 없으면 앞에 있는 유형부터). 질문 수가 모자라면 뒤 유형은 건너뛴다.
   rank가 같은 유형끼리는 우선순위가 같다: 그 안에서는 지원서와 관련이 큰 유형부터 고르고, 한 영역에 질문이 몰리지 않게 나눈다.
   onlyFill이 true인 유형은 다른 유형으로 질문 수를 채우지 못할 때만 쓴다. purpose는 그 유형으로 확인하려는 것이다.
 - 질문마다 어느 유형의 질문인지 정하고 category에 그 유형의 name을 글자 그대로 적는다. 유형에 맞지 않는 질문은 만들지 않는다.
 - 유형의 criteria(질문 생성 기준)를 따르고 examples(질문 예시)의 결을 참고한다. 예시를 그대로 베끼지 않는다.
-- 유형의 target이 RULE이면 지원자 자료가 rule(대상 조건)에 해당할 때만 그 유형의 질문을 만든다. rule의 「지원자 정보.항목」은 지원자 자료의 항목을 가리킨다.
+- 유형의 target이 RULE이면 지원자 자료가 rule(대상 조건)에 해당할 때만 그 유형의 질문을 만든다.
   해당하는지 판단하기 어려우면 unsure를 따른다: SKIP이면 만들지 않고 ASK면 만든다. target이 ALL이면 모든 지원자에게 만든다.
+{PROFILE_RULE}
 - 유형의 ban에 해당하는 질문은 만들지 않는다.
 """
 _BAN_RULE = """
