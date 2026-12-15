@@ -158,12 +158,12 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
         if req.question_count.jd <= 0 or not req.wants("QUESTIONS") or req.from_check_points:
             return {"jd_questions": []}
         out = await call_structured(llm, prompts.build_jd_questions(
-            **_typed(state), jd_text=req.jd_text, question_bank=[q.to_wire() for q in req.question_bank],
+            **_typed(state), jd_text=req.jd_text,
             count=req.question_count.jd, violations=state.get("violations"),
             question_setting=_setting(state), persona=_persona(state)), _Questions)
         for q in out.questions:
             q.fallback = False  # 대체 질문은 마무리에서만 넣는다
-            if q.source not in ("JD", "BANK"):
+            if q.source != "JD":
                 q.source = "JD"
         return {"jd_questions": out.questions}
 
@@ -233,7 +233,7 @@ def build_briefing_graph(llm: LLMProvider, blind: BlindFilter):
                 if blind.check_obj([q.text, q.intent, q.category]) or not usable(q.text):
                     continue
                 q.fallback = False
-                if q.source not in ("JD", "BANK", "RESUME"):
+                if q.source not in ("JD", "RESUME"):
                     q.source = "RESUME"
                 questions.append(q)
         # 질문 유형이 왔는데 어떤 유형의 질문이 하나도 없으면 그 유형의 대체 질문을 넣는다(앞 유형부터, 전체 수를 넘지 않게)

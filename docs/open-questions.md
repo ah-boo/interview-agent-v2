@@ -39,9 +39,7 @@
 | 꼬리질문 id는 `f-<기준 seq>-<번호>` | `app/live/followups.py` |
 | 60분 면접 전사 전체가 LLM 문맥에 한 번에 들어간다 | 안 들어가면 `app/graphs/evaluation.py`, `report.py`에 나누어 요약하는 단계 |
 | 평가 근거는 면접관이 아닌 발화(`CANDIDATE`, `UNKNOWN`)만 인정한다 | `app/graphs/evaluation.py`의 `validate` |
-| 브리핑의 JD 질문은 질문 은행 문장을 그대로 쓰면 `source: BANK`, 새로 만들면 `JD` | `app/graphs/briefing.py`, `app/prompts/briefing.py` |
 | 백엔드는 값이 없는 칸을 `null`로 보낸다. `null`로 온 칸은 오지 않은 것으로 보고 기본값을 쓴다(꼭 있어야 하는 칸이 `null`이면 형식 오류) | `app/schemas/common.py`의 `CamelModel` |
-| 질문 은행 ID는 글자(`QBK…`)로 온다. 숫자로 와도 받는다 | `app/schemas/internal.py`의 `BankQuestion.id` |
 | 블라인드 기준은 임시(일반 원칙) | `config/blind_rules.yaml` ([blind-rules.md](blind-rules.md)) |
 | 실시간·보정 전사는 블라인드로 가리지 않는다(기록이므로) | 가려야 하면 `app/live/session.py`, `post_stt.py`에 단계 추가 |
 | 방의 음성과 대화 문맥은 주인 인스턴스의 메모리에만 둔다(인스턴스가 죽으면 그 방의 사후 STT는 못 한다) | 견뎌야 하면 `AudioStore`를 공유 저장소 구현으로, 문맥은 백엔드의 `/rooms/{id}/utterances`에서 복구 |
@@ -72,7 +70,6 @@
 | 제안 | 이유 | 지금의 우회 |
 | --- | --- | --- |
 | 평가 응답의 `score`를 `null` 허용 | "근거가 없어 점수를 내지 않음"을 항목별로 표시할 수 있다 | 항목을 빼고 총평에 적는다 |
-| `question.matched`에 질문 은행 매칭도 싣기(예: `bankQuestionId`) | 준비된 질문은 `question.matched`, 제안한 꼬리질문은 `followup.matched`로 알린다. 은행 질문과의 매칭은 화자 판정에만 쓰이고 화면에 못 알린다 | 알리지 않는다 |
 | 면접 중 추가·채택된 질문을 백엔드가 Agent에 알리는 방법(백엔드 → Agent 알림, 또는 주기적 context 재조회 규칙) | 프런트를 거치지 않고 더해진 질문의 id를 Agent가 모른다 | 프런트가 `question.added`를 보내거나 `question.asked`로 모르는 id가 오면 context를 다시 읽는다 |
 | 방이 끝났음을 알리는 이벤트(예: `room.ended`) | 지금은 닫힘 코드 1000으로만 안다 | 닫힘 코드 |
 | 2채널 오디오(면접관 마이크 / 지원자 소리) 프레임 형식 | 화자를 채널로 정할 수 있다([speaker-separation.md](speaker-separation.md) 5장) | 모노만 받는다 |

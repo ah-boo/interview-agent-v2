@@ -9,7 +9,7 @@
 | 작업(`<task>`) | 버전 | 파일 | 역할 | 입력 태그 | 출력 |
 | --- | --- | --- | --- | --- | --- |
 | `briefing.summary` | v2 | `app/prompts/briefing.py` | `llm.quality` | `track`, `interview_type`, (`applicant_type`), `job_title`, `jd`, `profile`, (`feedback`) | JSON: headline, keyPoints, strengths, checkPoints, timeline |
-| `briefing.jd_questions` | v5 | 〃 | `llm.quality` | `track`, `interview_type`, (`applicant_type`), `job_title`, `jd`, `question_bank`, `count`, (`question_types`, `banned_questions`, `persona`, `feedback`) | JSON: questions[source JD\|BANK] |
+| `briefing.jd_questions` | v6 | 〃 | `llm.quality` | `track`, `interview_type`, (`applicant_type`), `job_title`, `jd`, `count`, (`question_types`, `banned_questions`, `persona`, `feedback`) | JSON: questions[source JD] |
 | `briefing.resume_questions` | v5 | 〃 | `llm.quality` | `track`, `interview_type`, (`applicant_type`), `job_title`, `profile`, `summary`, `count`, (`question_types`, `banned_questions`, `persona`, `feedback`) | JSON: questions[source RESUME] |
 | `briefing.more_questions` | v4 | 〃 | `llm.quality` | `track`, `interview_type`, (`applicant_type`), `job_title`, `jd`, `profile`, `existing_questions`, `count`, (`question_types`, `banned_questions`, `persona`) | JSON: questions. 만든 질문이 요청한 수보다 모자랄 때만 한 번 부른다(`app/graphs/briefing.py`의 마무리) |
 | `briefing.follow_ups` | v1 | 〃 | `llm.quality` | `track`, `interview_type`, `job_title`, `profile`, `questions`, `count`, (`persona`) | JSON: items[order, followUps]. 요청에 `predictedFollowUps`가 1 이상일 때만, 질문이 다 정해진 뒤 한 번 부른다(마무리) |

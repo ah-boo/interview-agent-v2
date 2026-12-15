@@ -182,7 +182,7 @@ async def test_http_backend_client_follows_contract_paths():
             return httpx.Response(200, json={"roomId": 9001, "interviewId": 501, "status": "LIVE", "track": "EXPERIENCED",
                                              "interviewType": "JOB", "mode": "ONLINE", "jobTitle": "SW", "jdText": "jd",
                                              "candidateBrief": "b", "questions": [{"id": 1, "source": "JD", "category": "c",
-                                                                                  "text": "q"}], "questionBank": []})
+                                                                                  "text": "q"}]})
         return httpx.Response(204)
 
     client = HttpBackendClient(BackendSettings(mode="http", base_url="http://backend:8080/"), "key-1",
@@ -256,7 +256,7 @@ def test_rule_test_auth_and_validation(client):
 def test_null_fields_are_read_as_absent(client):
     """백엔드(Jackson)는 값이 없는 칸을 null 로 보낸다. null 은 오지 않은 것으로 보고 기본값을 쓴다(2026-12-06 실제 연결에서 400 이 났다)."""
     body = {"track": "EXPERIENCED", "interviewType": "JOB", "jobTitle": None, "jdText": None, "questionCount": None,
-            "questionBank": None, "persona": None, "parts": None, "summary": None, "applicantType": None,
+            "persona": None, "parts": None, "summary": None, "applicantType": None,
             "candidate": {"profile": {"projects": [{"title": "제어기", "text": "펌웨어를 맡았다"}]}}}
     r = client.post("/internal/v1/briefings", json=body, headers=INTERNAL)
     assert r.status_code == 200 and r.json()["questions"]

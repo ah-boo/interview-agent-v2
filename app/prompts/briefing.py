@@ -12,7 +12,7 @@ SUMMARY_TASK = "briefing.summary"
 # v2 · JD v5 · RESUME v5 · MORE v4: 지원자의 유형(applicant_type)이 오면 참고 정보로 싣는다(없으면 지시문과 자료가 앞 판과 같다)
 SUMMARY_VERSION = "v2"
 JD_TASK = "briefing.jd_questions"
-JD_VERSION = "v5"  # v4: 질문 유형의 대상 조건이 글 한 덩이(target · rule · unsure)
+JD_VERSION = "v6"  # v6: 질문 은행(<question_bank>, source BANK)을 뺐다(2026-12-15). v4: 질문 유형의 대상 조건이 글 한 덩이(target · rule · unsure)
 RESUME_TASK = "briefing.resume_questions"
 RESUME_VERSION = "v5"
 MORE_TASK = "briefing.more_questions"
@@ -37,7 +37,6 @@ _SUMMARY = f"""
 _JD = f"""
 너는 면접 질문을 준비하는 채용 보조자다. 직무 기술서(JD)에서 이 직무에 꼭 필요한 역량을 뽑아, 그것을 확인하는 질문을 만든다.
 - 질문 수는 <count>에 적힌 만큼. 한 질문은 한 가지만 묻는다. 예/아니오로 끝나지 않게 묻는다.
-- <question_bank>에 알맞은 질문이 있으면 그대로 써도 된다. 그때는 source를 "BANK"로, 새로 만들면 "JD"로 적는다.
 - <track>이 NEW_GRAD면 기초와 학습 태도 위주, EXPERIENCED면 실제 경험과 판단 근거 위주로 묻는다.
 - {FAIRNESS}
 {JSON_ONLY}
@@ -160,7 +159,7 @@ def build_summary(*, track: str, interview_type: str, job_title: str, jd_text: s
 
 
 def build_jd_questions(*, track: str, interview_type: str, job_title: str, jd_text: str,
-                       question_bank: list[dict[str, Any]], count: int,
+                       count: int,
                        violations: list[str] | None = None,
                        question_setting: dict[str, Any] | None = None,
                       persona: dict[str, Any] | None = None, applicant_type: str = "") -> list[BaseMessage]:
@@ -169,7 +168,7 @@ def build_jd_questions(*, track: str, interview_type: str, job_title: str, jd_te
     return build_messages(
         JD_TASK, JD_VERSION, _JD + type_rule + rules,
         tag("track", track), tag("interview_type", interview_type), *type_tags, tag("job_title", job_title),
-        tag("jd", jd_text), tag("question_bank", question_bank), tag("count", str(count)), *setting,
+        tag("jd", jd_text), tag("count", str(count)), *setting,
         feedback_block(violations or []),
     )
 

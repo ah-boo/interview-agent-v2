@@ -137,11 +137,6 @@ def _briefing_jd(tags: dict[str, str]) -> str:
     for p in phrases[:n]:
         questions.append({"source": "JD", "category": "직무", "intent": f"JD 요건 '{_short(p, 20)}' 확인",
                           "text": f"{p}와 관련해 직접 해 본 경험을 구체적으로 설명해 주세요."})
-    for b in _load(tags, "question_bank", []):
-        if len(questions) >= n:
-            break
-        questions.append({"source": "BANK", "category": b.get("category", ""), "text": b.get("text", ""),
-                          "intent": "질문 은행에서 고름"})
     while len(questions) < n:
         questions.append({"source": "JD", "category": "직무", "intent": "직무 이해도 확인",
                           "text": f"{tags.get('job_title', '이')} 직무에서 중요하다고 보는 역량 {len(questions) + 1}가지를 설명해 주세요."})

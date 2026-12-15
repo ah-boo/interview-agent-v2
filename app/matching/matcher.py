@@ -1,4 +1,4 @@
-"""질문 매칭: 발화가 준비된 질문·질문 은행·방금 제안한 꼬리질문 중 어느 것과 비슷한지 찾는다.
+"""질문 매칭: 발화가 준비된 질문·방금 제안한 꼬리질문 중 어느 것과 비슷한지 찾는다(질문 은행은 2026-12-15 에 없앴다).
 
 기본은 문자 n-gram TF-IDF. `EmbeddingProvider`가 설정돼 있으면 임베딩 코사인을 쓴다.
 발화가 "네 잘 들었습니다. 그럼 ~은 무엇인가요?"처럼 앞말이 붙은 경우를 위해, 전체와 문장별 유사도 중 큰 값을 쓴다.
@@ -14,7 +14,6 @@ from app.matching.tfidf import NgramTfidfIndex, split_sentences
 from app.providers.base import EmbeddingProvider
 
 KIND_PREPARED = "PREPARED"  # 이 면접에 준비된 질문(id가 Question id)
-KIND_BANK = "BANK"  # 질문 은행(id가 은행 id, question.matched로는 내보내지 않는다)
 KIND_FOLLOWUP = "FOLLOWUP"  # 방금 제안한 꼬리질문(id 없음)
 
 

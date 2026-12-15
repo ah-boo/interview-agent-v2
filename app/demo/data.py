@@ -18,14 +18,6 @@ DEMO_QUESTIONS: list[dict[str, Any]] = [
     {"id": "EQI2026120600007005", "source": "RESUME", "category": "경력", "text": "인턴 기간에 맡았던 업무를 소개해 주세요."},
 ]
 
-DEMO_BANK: list[dict[str, Any]] = [
-    {"id": "QBK2026120600000031", "category": "CS기초", "text": "프로세스와 스레드의 차이를 설명해 주세요."},
-    {"id": "QBK2026120600000032", "category": "CS기초", "text": "교착 상태가 생기는 조건과 예방 방법은 무엇인가요?"},
-    {"id": "QBK2026120600000033", "category": "협업", "text": "협업 중 의견 충돌을 어떻게 해결했나요?"},
-    {"id": "QBK2026120600000034", "category": "CS기초", "text": "인터럽트와 폴링의 차이와 각각 알맞은 상황을 설명해 주세요."},
-    {"id": "QBK2026120600000035", "category": "태도", "text": "새로운 기술을 배울 때 어떤 방법으로 익히나요?"},
-]
-
 DEMO_BRIEF = (
     "임베디드 프로젝트 경험이 뚜렷한 SW 지원자. 캡스톤에서 펌웨어 담당, STM32 기반 센서 수집 모듈 개발, "
     "반도체 장비 업체 인턴 2개월."
@@ -55,12 +47,12 @@ def demo_context(room_id: str, follow_up: dict[str, Any] | None = None) -> dict[
     return extra | {
         "roomId": room_id, "interviewId": 501, "status": "LIVE", "track": "NEW_GRAD", "interviewType": "JOB",
         "mode": "OFFLINE", "jobTitle": "SW개발", "jdText": DEMO_JD, "candidateBrief": DEMO_BRIEF,
-        "questions": DEMO_QUESTIONS, "questionBank": DEMO_BANK,
+        "questions": DEMO_QUESTIONS,
     }
 
 
 def demo_briefing_request() -> dict[str, Any]:
     return {
         "track": "NEW_GRAD", "interviewType": "JOB", "jobTitle": "SW개발", "jdText": DEMO_JD,
-        "candidate": {"profile": DEMO_PROFILE}, "questionBank": DEMO_BANK, "questionCount": {"jd": 4, "resume": 6},
+        "candidate": {"profile": DEMO_PROFILE}, "questionCount": {"jd": 4, "resume": 6},
     }

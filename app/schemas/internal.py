@@ -53,13 +53,6 @@ class CheckPoint(CamelModel):
     detail: str = ""
 
 
-class BankQuestion(CamelModel):
-    # 질문 은행 ID. 백엔드는 글자(`QBK…`)를 보낸다(2026-12-06, API 명세 9.5)
-    id: WireId
-    category: str = ""
-    text: str
-
-
 class TranscriptLine(CamelModel):
     seq: int
     speaker: Speaker = Speaker.UNKNOWN
@@ -119,7 +112,6 @@ class BriefingRequest(CamelModel):
     job_title: str = ""
     jd_text: str = ""
     candidate: CandidateInput = Field(default_factory=CandidateInput)
-    question_bank: list[BankQuestion] = Field(default_factory=list)
     question_count: QuestionCount = Field(default_factory=QuestionCount)
     question_setting: QuestionSetting | None = None  # 없으면 지금까지와 같이 만든다
     # 이번에 필요한 부분: ["SUMMARY"] 또는 ["QUESTIONS"]. 없거나 비어 있으면 둘 다. 필요 없는 부분은 만들지 않고 비워서 돌려준다

@@ -1,7 +1,7 @@
 """화자 판정 방법별 정확도를 잰다(합성 대화: tests/fixtures/speaker_dialogue.json).
 
-  python scripts/eval_speaker.py                 # 질문 은행 0 / 20 / 100개
-  python scripts/eval_speaker.py --bank 0 50 100 --threshold 0.5
+  python scripts/eval_speaker.py                 # 준비된 질문 0 / 20 / 100개
+  python scripts/eval_speaker.py --questions 0 50 100 --threshold 0.5
 
 직전 화자 문맥에는 정답이 아니라 **판정 결과**를 넣는다(실제 동작과 같게: 한 번 틀리면 다음에도 영향을 준다).
 LLM 판정(⑤)은 llm.fast가 fake가 아닐 때만 잰다. fake LLM의 판정은 규칙 흉내라서 재는 의미가 없다.
@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app.matching.matcher import KIND_BANK, MatchCandidate, QuestionMatcher  # noqa: E402
+from app.matching.matcher import KIND_PREPARED, MatchCandidate, QuestionMatcher  # noqa: E402
 from app.providers.registry import build_providers  # noqa: E402
 from app.schemas.common import Speaker  # noqa: E402
 from app.settings import ProviderSettings, SpeakerSettings  # noqa: E402
@@ -33,12 +33,12 @@ def load_fixture() -> dict:
     return json.loads(FIXTURE.read_text(encoding="utf-8"))
 
 
-async def run_chain(utterances: list[dict], bank: list[dict], chain_names: str, *, threshold: float = 0.55,
+async def run_chain(utterances: list[dict], questions: list[dict], chain_names: str, *, threshold: float = 0.55,
                     llm=None) -> list[dict]:
     """대화를 처음부터 차례로 판정한다. 결과: [{speaker(정답), kind, predicted, method}]"""
     settings = SpeakerSettings(chain=chain_names, question_match_threshold=threshold)
     chain = build_speaker_chain(settings, llm)
-    matcher = QuestionMatcher([MatchCandidate(KIND_BANK, q["text"], question_id=q["id"]) for q in bank])
+    matcher = QuestionMatcher([MatchCandidate(KIND_PREPARED, q["text"], question_id=q["id"]) for q in questions])
     recent: list[RecentUtterance] = []
     results = []
     for i, u in enumerate(utterances, 1):
@@ -92,37 +92,37 @@ def _pct(x: float) -> str:
 
 async def main_async(args: argparse.Namespace) -> None:
     data = load_fixture()
-    utterances, bank_all = data["utterances"], data["bank"]
+    utterances, questions_all = data["utterances"], data["questions"]
     providers = build_providers(ProviderSettings().providers_file)
     llm = providers.llm_fast if providers.llm_fast.impl != "fake" else None
     n_i = sum(u["speaker"] == "INTERVIEWER" for u in utterances)
-    print(f"발화 {len(utterances)}개 (면접관 {n_i}, 지원자 {len(utterances) - n_i}), 질문 은행 전체 {len(bank_all)}개, "
+    print(f"발화 {len(utterances)}개 (면접관 {n_i}, 지원자 {len(utterances) - n_i}), 준비된 질문 전체 {len(questions_all)}개, "
           f"유사도 임계값 {args.threshold}")
     print("LLM 판정(⑤): " + (f"포함 ({providers.llm_fast.model})" if llm else "제외 (llm.fast가 fake) → ①~④만 측정"))
     print()
-    header = f"| {'방법':<34} | 은행 | 정확도 | 판정한 것 중 정확 | UNKNOWN | 면접관 재현 | 지원자 재현 |"
+    header = f"| {'방법':<34} | 질문 | 정확도 | 판정한 것 중 정확 | UNKNOWN | 면접관 재현 | 지원자 재현 |"
     print(header)
     print("| " + "-" * 34 + " | ---: | ---: | ---: | ---: | ---: | ---: |")
 
-    def row(name: str, bank_size: str, s: dict) -> None:
-        print(f"| {name:<34} | {bank_size:>4} | {_pct(s['accuracy'])} | {_pct(s['precision'])} | {_pct(s['unknown'])} "
+    def row(name: str, question_count: str, s: dict) -> None:
+        print(f"| {name:<34} | {question_count:>4} | {_pct(s['accuracy'])} | {_pct(s['precision'])} | {_pct(s['unknown'])} "
               f"| {_pct(s['interviewer_recall'])} | {_pct(s['candidate_recall'])} |")
 
     row("① MANUAL (전환을 잊지 않음)", "-", summarize(simulate_manual(utterances, 0.0)))
     row("① MANUAL (전환 10% 잊음)", "-", summarize(simulate_manual(utterances, 0.10)))
     row("④ 규칙만", "-", summarize(await run_chain(utterances, [], "rule")))
     last_chain: list[dict] = []
-    for size in args.bank:
-        bank = bank_all[:size]
-        row("③ QUESTION_MATCH만", str(size), summarize(await run_chain(utterances, bank, "question_match",
+    for size in args.questions:
+        questions = questions_all[:size]
+        row("③ QUESTION_MATCH만", str(size), summarize(await run_chain(utterances, questions, "question_match",
                                                                       threshold=args.threshold)))
-        last_chain = await run_chain(utterances, bank, "question_match,rule", threshold=args.threshold)
+        last_chain = await run_chain(utterances, questions, "question_match,rule", threshold=args.threshold)
         row("③+④ 자동 체인", str(size), summarize(last_chain))
         if llm is not None:
             row("③+④+⑤ 자동 체인(LLM 포함)", str(size), summarize(
-                await run_chain(utterances, bank, "question_match,rule,llm", threshold=args.threshold, llm=llm)))
+                await run_chain(utterances, questions, "question_match,rule,llm", threshold=args.threshold, llm=llm)))
     print()
-    print(f"발화 종류별 정확도 (③+④ 자동 체인, 은행 {args.bank[-1]}개):")
+    print(f"발화 종류별 정확도 (③+④ 자동 체인, 준비된 질문 {args.questions[-1]}개):")
     print("| 종류 | 맞음/전체 | 정확도 |")
     print("| --- | ---: | ---: |")
     for kind, (ok, total) in sorted(by_kind(last_chain).items()):
@@ -131,7 +131,7 @@ async def main_async(args: argparse.Namespace) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser(description="화자 판정 정확도 측정")
-    p.add_argument("--bank", type=int, nargs="+", default=[0, 20, 100], help="질문 은행 크기들")
+    p.add_argument("--questions", type=int, nargs="+", default=[0, 20, 100], help="준비된 질문 수들")
     p.add_argument("--threshold", type=float, default=0.55, help="QUESTION_MATCH 유사도 임계값")
     asyncio.run(main_async(p.parse_args()))
 
