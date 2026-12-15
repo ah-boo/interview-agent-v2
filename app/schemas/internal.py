@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import Field, field_validator
 
@@ -374,41 +374,6 @@ class FollowUpTestRequest(CamelModel):
 
 class FollowUpTestResponse(CamelModel):
     items: list[str] = Field(default_factory=list)  # 꼬리 질문 문장. 많아야 count 개
-
-
-# ---------- question-types/rule-test (에이전트 관리 > 질문 유형의 대상 조건 "테스트") ----------
-class RuleTestValue(CamelModel):
-    source: str = Field(default="", max_length=100)  # 지원자 정보의 이름(예: 학력사항)
-    field: str = Field(default="", max_length=100)  # 항목의 이름(예: 환산학점)
-    values: list[str] = Field(default_factory=list, max_length=50)  # 그 항목의 값. 여러 줄이면 여럿
-
-
-class RuleTestApplicant(CamelModel):
-    key: str = Field(min_length=1, max_length=20)  # 백엔드가 붙인 임시 키. 이름·번호가 아니다
-    data: list[RuleTestValue] = Field(default_factory=list, max_length=200)
-
-
-class RuleTestRequest(CamelModel):
-    rule: str = Field(min_length=1, max_length=1000)  # 저장하기 전의 대상 조건 글
-    track: Track
-    applicants: list[RuleTestApplicant] = Field(min_length=1, max_length=30)
-
-    @field_validator("rule")
-    @classmethod
-    def _rule_not_blank(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("대상 조건이 비어 있습니다.")
-        return value
-
-
-class RuleTestItem(CamelModel):
-    key: str
-    result: Literal["HIT", "MISS", "UNKNOWN"]  # 해당 | 해당 없음 | 판단 불가
-    reason: str = ""  # 판단의 근거 한 줄
-
-
-class RuleTestResponse(CamelModel):
-    items: list[RuleTestItem] = Field(default_factory=list)  # 요청의 지원자마다 하나, 같은 순서
 
 
 class HealthModel(CamelModel):

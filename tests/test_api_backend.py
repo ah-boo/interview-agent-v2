@@ -227,32 +227,6 @@ async def test_outbox_gives_up_after_max_attempts():
     await outbox.stop()
 
 
-# ---------- 대상 조건 테스트 ----------
-RULE_TEST = {
-    "rule": "「학력사항.환산학점」이 4.0 이상인 지원자", "track": "NEW_GRAD",
-    "applicants": [{"key": "1", "data": [{"source": "학력사항", "field": "환산학점", "values": ["4.2"]}]},
-                   {"key": "2", "data": []}]}
-
-
-def test_rule_test_contract_shape(client, container):
-    r = client.post("/internal/v1/question-types/rule-test", json=RULE_TEST, headers=INTERNAL)
-    assert r.status_code == 200
-    body = r.json()
-    assert set(body) == {"items"} and [i["key"] for i in body["items"]] == ["1", "2"]
-    assert all(set(i) == {"key", "result", "reason"} and i["result"] in ("HIT", "MISS", "UNKNOWN") for i in body["items"])
-    assert body["items"][1]["result"] == "UNKNOWN"  # 값이 없는 지원자는 판단 불가
-    assert container.blind.check_obj(body) == []
-
-
-def test_rule_test_auth_and_validation(client):
-    assert client.post("/internal/v1/question-types/rule-test", json=RULE_TEST).status_code == 401
-    for bad in ({"rule": "   "}, {"track": "SENIOR"}, {"applicants": []}):
-        r = client.post("/internal/v1/question-types/rule-test", json={**RULE_TEST, **bad}, headers=INTERNAL)
-        body = r.json()
-        assert r.status_code == 400 and body["code"] == "VALIDATION_FAILED"
-        assert body["details"]["errors"][0]["field"] == next(iter(bad))
-
-
 def test_null_fields_are_read_as_absent(client):
     """백엔드(Jackson)는 값이 없는 칸을 null 로 보낸다. null 은 오지 않은 것으로 보고 기본값을 쓴다(2026-12-06 실제 연결에서 400 이 났다)."""
     body = {"track": "EXPERIENCED", "interviewType": "JOB", "jobTitle": None, "jdText": None, "questionCount": None,

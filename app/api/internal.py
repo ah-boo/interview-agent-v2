@@ -30,8 +30,6 @@ from app.schemas.internal import (
     ReportResponse,
     RestyleRequest,
     RestyleResponse,
-    RuleTestRequest,
-    RuleTestResponse,
 )
 
 health_router = APIRouter()
@@ -105,12 +103,6 @@ async def reports(body: ReportRequest, c: Container = Depends(get_container)) ->
 async def follow_ups_test(body: FollowUpTestRequest, c: Container = Depends(get_container)) -> FollowUpTestResponse:
     """에이전트 관리 > 꼬리 질문 추천 탭의 "테스트"(제안). 저장하기 전의 지침으로 샘플 답변의 꼬리 질문을 만든다."""
     return await c.graphs.followup_test(body)
-
-
-@router.post("/question-types/rule-test", response_model=RuleTestResponse)
-async def question_types_rule_test(body: RuleTestRequest, c: Container = Depends(get_container)) -> RuleTestResponse:
-    """에이전트 관리 > 질문 유형의 대상 조건 "테스트". 저장하기 전의 조건 글에 지원자가 해당하는지 판단한다."""
-    return await c.graphs.rule_test(body)
 
 
 @router.post("/rooms/{room_id}/finalize", response_model=FinalizeResponse, status_code=202)
