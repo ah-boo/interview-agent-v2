@@ -58,7 +58,7 @@
 | `InterviewStatus` | `WAITING`(일정 전), `SCHEDULED`, `IN_PROGRESS`, `EVALUATING`, `DONE`, `CANCELED` |
 | `RoomStatus` | `CREATED`, `LIVE`, `ENDED` |
 | `Speaker` | `INTERVIEWER`, `CANDIDATE`, `UNKNOWN` |
-| `SpeakerMethod` | `MANUAL`(면접관이 지정), `QUESTION_MATCH`(질문 유사도), `RULE`(말투·문형 규칙), `LLM`(문맥 판정), `CHANNEL`(마이크·트랙 분리), `NONE`(판정하지 못함. 2026-12-06: 코드 표의 값이 아니다. 저장할 때는 비우고, 화면은 방법을 붙이지 않는다) |
+| `SpeakerMethod` | `MANUAL`(면접관이 지정), `QUESTION_MATCH`(질문 유사도), `RULE`(말투·문형 규칙), `LLM`(문맥 판정), `CHANNEL`(마이크·트랙 분리), `NONE`(판정하지 못함. 2026-12-06: 정한 값이 아니다. 저장할 때는 비우고, 화면은 방법을 붙이지 않는다) |
 | `QuestionSource` | `QUESTION_TYPE`(에이전트의 질문 유형으로 만든 준비된 질문. 17장), `FOLLOW_UP`(예상 꼬리 질문 · 채택한 답변 추천). `JD` · `RESUME` · `BANK` · `MANUAL` 은 없앤 예전 면접(2.6)의 값이라 17장의 질문에는 나오지 않는다 |
 | `JobStatus` | `PENDING`, `RUNNING`, `SUCCEEDED`, `FAILED` |
 | `JobType` | `BRIEFING`, `AI_EVALUATION`, `REPORT` |
@@ -66,7 +66,7 @@
 | `ReportDetail` | `BRIEF`(신입), `DETAILED`(경력) |
 | `UserRole` | `ADMIN`, `INTERVIEWER` |
 | `MatchedBy` | `JD`(JD 기반 자동), `MANUAL`, `IMPORT`(엑셀로 들어옴) |
-| `ApplicantType` | 면접자 유형의 코드(코드 그룹 `APPLICANT_TYPE`. 16장). 처음 값 — 신입: `SCHOLARSHIP`(장학생), `OPEN`(공채), `INTERN`(인턴 전환). 경력: `CAREER`(일반 경력), `PHD`(박사), `CAREER_MASTER`(경력 석사), `CAREER_PHD`(기업경력+박사). 관리자가 코드 관리에서 늘릴 수 있으므로 받는 쪽은 모르는 코드도 받는다. 모르면 null |
+| `ApplicantType` | 면접자 유형의 코드. 프로그램에 고정한 일곱 가지다(2026-12-15. 코드 관리를 없앴다. 16장) — 신입: `SCHOLARSHIP`(장학생), `OPEN`(공채), `INTERN`(인턴 전환). 경력: `CAREER`(일반 경력), `PHD`(박사), `CAREER_MASTER`(경력 석사), `CAREER_PHD`(기업경력+박사). 받는 쪽은 모르는 코드가 와도 죽지 않는다. 모르면 null |
 | `FeedbackOverall` | `GOOD`(도움이 됐다), `SOSO`(보통), `BAD`(도움이 안 됐다) |
 | `QuestionVote` | `UP`, `DOWN` |
 | `ServiceStatus` | `OK`, `DEGRADED`(느리거나 일부 실패), `DOWN` |
@@ -147,7 +147,7 @@
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
 | GET | `/personas` | 전체 목록(쓰지 않는 것 포함. 지운 것은 빠진다), 만든 순서 |
-| GET | `/admin/personas/badge-colors` | `{ "items": [{ "code", "name", "light", "dark" }], "next" }` 고를 수 있는 배지 색(코드 관리의 "배지 색"에서 사용 중인 것, 순서대로)과 새로 만들 때 미리 골라 둘 색. `light` · `dark` 는 밝은 화면 · 어두운 화면의 색(RGB "20 40 160") (ADMIN) |
+| GET | `/admin/personas/badge-colors` | `{ "items": [{ "code", "name", "light", "dark" }], "next" }` 고를 수 있는 배지 색(프로그램에 고정한 열 가지, 순서대로. 2026-12-15)과 새로 만들 때 미리 골라 둘 색. `light` · `dark` 는 밝은 화면 · 어두운 화면의 색(RGB "20 40 160") (ADMIN) |
 | POST | `/admin/personas` | `{ "name", "description", "tone", "interviewStyle", "questionLength"?, "followUpGuide"?, "guard"?, "enabled"? }` 새 페르소나. 목록 맨 아래에 들어간다 (ADMIN) |
 | PATCH | `/admin/personas/{id}` | `{ "enabled" }` 만 보내면 사용만 바꾼다. `name` 을 보내면 글 칸과 `tone` 을 모두 바꾼다(POST 와 같은 검사. `tone` 을 빼면 지금 색) (ADMIN) |
 | DELETE | `/admin/personas/{id}` | 지운다(목록에서 사라지고 고를 수 없다. 같은 이름을 다시 쓸 수 있다). 면접위원이 이 페르소나로 다시 만든 질문이 있으면 지우지 못한다 (ADMIN) |
@@ -170,7 +170,7 @@
 - `interviewStyle`: 면접 스타일. AI 에게 그대로 주는 지시문이다("~를 묻고, ~하면 ~를 다시 묻는다").
 - `questionLength`: 질문 길이 `SHORT`(짧게) · `MEDIUM`(보통) · `LONG`(자세히). 그 밖의 값이나 없으면 `MEDIUM`.
 - `followUpGuide`: 꼬리 질문 가이드(경우별 여러 줄). `guard`: 이 페르소나만의 지침.
-- `tone`: 이름 배지의 색 코드. `NAVY` 남색 · `GREEN` 초록 · `GRAY` 회색 · `TEAL` 청록 · `SKY` 하늘 · `VIOLET` 보라 · `PLUM` 자주 · `OLIVE` 올리브 · `BROWN` 갈색 · `SLATE` 청회색. 관리자가 고르고, 같은 색을 여러 페르소나가 써도 된다. 이 열 가지는 처음 값이고, 고를 수 있는 색은 코드 관리(16장)의 "배지 색"(`BADGE_COLOR`) 그룹에서 사용 중인 코드다(2026-12-04). 관리자가 그 그룹에 코드를 더하면 색이 늘고, 사용을 끄면 새로 고를 수 없다(이미 그 색인 페르소나는 그대로 보인다). 화면은 색 값을 `GET /code-groups/BADGE_COLOR/codes` 의 추가 내용 1 · 2 에서 읽어 그린다. `badge-colors` 의 `next` 는 고를 수 있는 색 가운데 지금 페르소나 수 번째 색이다(끝나면 처음부터. 고를 수 있는 색이 없으면 `null`).
+- `tone`: 이름 배지의 색 코드. `NAVY` 남색 · `GREEN` 초록 · `GRAY` 회색 · `TEAL` 청록 · `SKY` 하늘 · `VIOLET` 보라 · `PLUM` 자주 · `OLIVE` 올리브 · `BROWN` 갈색 · `SLATE` 청회색. 관리자가 고르고, 같은 색을 여러 페르소나가 써도 된다. 이 열 가지는 프로그램에 고정한 값이다(2026-12-15. 코드 관리를 없앴다. 16장). 색을 늘리려면 백엔드와 화면의 목록을 함께 고친다. 화면은 색 값(밝은 화면 · 어두운 화면 RGB)을 화면에 적어 둔 표로 그린다. `badge-colors` 의 `next` 는 고를 수 있는 색 가운데 지금 페르소나 수 번째 색이다(끝나면 처음부터. 고를 수 있는 색이 없으면 `null`).
 - 어느 페르소나든 지울 수 있다(견본도). 지운 페르소나는 어느 목록에도 나오지 않고, 그 `id` 로 읽거나 고치면 404 `PERSONA_NOT_FOUND` 다. 이름이 겹치는지는 지우지 않은 것끼리만 본다(지운 이름은 다시 쓸 수 있다). 사용 중인 페르소나를 하나 이상 남겨야 한다는 규칙은 없다. 모두 끄면 면접위원은 페르소나 없이만 다시 만든다.
 - 처음 값: 견본 다섯(전통형, 행동 탐색형, 상황 가정형, 기술 심층형, 컬처핏형)을 표가 비어 있을 때 백엔드가 넣는다.
 - 오류: `PERSONA_NOT_FOUND`(404), `PERSONA_NAME_REQUIRED`(400) "페르소나명을 적어 주세요.", `PERSONA_DESCRIPTION_REQUIRED`(400) "설명을 적어 주세요.", `PERSONA_STYLE_REQUIRED`(400) "면접 스타일을 적어 주세요.", `TEXT_TOO_LONG`(400) "페르소나명은 20자까지 적을 수 있습니다." / "설명은 120자까지 적을 수 있습니다.", `BADGE_COLOR_INVALID`(400) "쓸 수 없는 배지 색입니다."(PATCH 에서 지금 색과 같으면 검사하지 않는다), `PERSONA_NAME_TAKEN`(409), `PERSONA_IN_USE`(409. 2026-12-15 부터 나오지 않는다) 면접에 고를 때의 오류(`PERSONA_LOCKED`, `PERSONA_NOT_AVAILABLE`)는 2.5.
@@ -298,7 +298,7 @@
     - 두 값은 따로 보낼 수도 있다: `["KIND_SUMMARY"]` 만이면 요약만, `["CHECK_POINTS"]` 만이면 요청의 `kindSummary`(없으면 대상 조건을 직접 판단)로 확인할 점만 만든다.
   - 확인할 점은 질문 유형의 `purpose`(확인하려는 것)를 보고 쓴다(2026-12-14 더함). 응답의 `checkPoints` 는 질문을 고를 차례다: `onlyFill` 이 아닌 것을 `rank` 순으로, 같은 `rank` 안에서는 지원서와 관련이 큰 것부터 두고, `onlyFill` 인 것을 맨 뒤에(`rank` 순) 둔다.
   - ③ `parts: ["QUESTIONS"]` + 요청의 `checkPoints`(저장해 둔 확인할 점. 응답의 것과 같은 모양): 앞에서부터 **확인할 점 하나에서 질문 하나**를 만들어 `questionCount`(jd + resume)까지 채운다. 확인할 점을 새로 만들지 않는다. 질문의 `category` 는 그 확인할 점의 `questionTypeName` 이다. 질문을 못 만든 확인할 점은 그 질문 유형의 `fallback` 이 있으면 대체 질문을 넣는다(`fallback: true`). 이 경우에는 "모자란 만큼 한 번 더 만들기"와 질문 예시로 채우기를 하지 않는다(모자라면 모자란 채로 준다). 백엔드는 이때 `questionCount` 를 `{ jd: 0, resume: 최대 질문 수 }` 로 보낸다. `checkPoints` 를 싣지 않으면(면접 종류별 리포트가 없을 때) 지금까지와 같이 만든다.
-- `applicantType`, `applicantTypeName`, `persona`, `predictedFollowUps`는 선택 항목이다(없으면 지금까지와 같다). `applicantType`은 지원자의 유형 코드(코드 그룹 `APPLICANT_TYPE` 의 코드 그대로. `CAREER_PHD` 와 관리자가 더한 코드도 온다), `applicantTypeName`(2026-12-06 더함)은 그 유형의 이름(코드 관리의 코드 이름. 예 `공채`, `기업경력+박사`)이다. Agent 는 유형을 요약과 질문의 참고 정보로만 쓴다(이름이 있으면 이름, 없으면 코드. 유형마다 다른 규칙은 그 유형의 에이전트가 가진 `questionSetting` 으로 온다). `persona`는 이 면접에 적용할 페르소나다(2.12 의 칸 가운데 `name` · `description` · `interviewStyle` · `questionLength` · `followUpGuide` · `guard`. 색과 사용 여부는 보내지 않는다). Agent는 `persona` 를 질문의 표현과 묻는 각도에 반영한다.
+- `applicantType`, `applicantTypeName`, `persona`, `predictedFollowUps`는 선택 항목이다(없으면 지금까지와 같다). `applicantType`은 지원자의 유형 코드(1장 `ApplicantType` 의 코드 그대로. `CAREER_PHD` 도 온다), `applicantTypeName`(2026-12-06 더함)은 그 유형의 이름(예 `공채`, `기업경력+박사`. 2026-12-15 부터 백엔드에 고정한 이름)이다. Agent 는 유형을 요약과 질문의 참고 정보로만 쓴다(이름이 있으면 이름, 없으면 코드. 유형마다 다른 규칙은 그 유형의 에이전트가 가진 `questionSetting` 으로 온다). `persona`는 이 면접에 적용할 페르소나다(2.12 의 칸 가운데 `name` · `description` · `interviewStyle` · `questionLength` · `followUpGuide` · `guard`. 색과 사용 여부는 보내지 않는다). Agent는 `persona` 를 질문의 표현과 묻는 각도에 반영한다.
 - `predictedFollowUps`: 질문마다 미리 만들 예상 꼬리질문의 수. 백엔드는 그 면접 종류(에이전트)의 질문 생성 설정 "예상 꼬리 질문 수"(`maxFollowUps`, 0~4)를 늘 보낸다. 실시간 꼬리 질문 추천을 쓰는 면접(`liveEnabled: true`)도 같다(2026-12-09 사용자 결정 "목업대로 늘 만들기". 그전에는 실시간 기능을 쓰지 않는 면접에서만 보냈다). Agent는 그 수만큼 `questions[].followUps`에 글을 넣는다. 백엔드는 이것을 그 질문을 부모로 하는 `FOLLOW_UP` 질문으로 저장한다.
 - `summary`(선택, 2026-11-29 더함. 세 레포 합의 전 제안): 저장된 요약(응답의 `summary` 와 같은 모양). 백엔드는 질문만 만들 때(`parts: ["QUESTIONS"]`) 싣는다. Agent 는 요약을 새로 만들지 않고 이것을 이력서 질문의 참고 자료로 쓴다. 없으면 요약 없이 만든다.
 - Agent 에 반영했다(2026-11-29): `parts` 가 한 부분만이면 나머지 부분의 모델 호출을 건너뛰고 그 부분은 비워서 돌려준다(질문만이면 요약 호출이 빠져 모델 호출이 세 번에서 두 번으로 준다).
@@ -556,7 +556,7 @@
 - `copyFrom` 은 `{ agentId, parts }` 또는 `null`. `parts` 는 `"QUESTION"`(질문 유형 · 질문 생성 설정 · 공통 금지 질문), `"FOLLOW_UP"`, `"REPORT"` 가운데 고른 것이고, 보내지 않으면 셋 다다. 복사한 질문 유형(대상 조건 · 마지막으로 테스트한 글 포함)과 리포트 항목은 새 `id` 를 받는다. 복사하지 않은 부분은 기본값으로 채운다(질문 유형은 빈 채).
 - `liveEnabled` 를 보내지 않으면 복사 원본의 값, 복사하지 않으면 `false`.
 - 신입의 코드는 시스템이 `KIND_` + 에이전트 ID 의 날짜 · 번호 16자리로 붙인다(예 에이전트 `AGT2026120500000031` → `KIND_2026120500000031`. 보낸 `code` 는 쓰지 않는다. 2026-12-05. 전에는 `KIND{id}`).
-- `applicantType` 은 코드 그룹 `APPLICANT_TYPE`(16장)에 있는 코드여야 하고, `track` 은 그 코드의 추가 내용 1(구분)과 같아야 한다. 아니면 400 `VALIDATION`. 유형을 늘리려면 코드 관리에서 그 그룹에 코드를 더한다. 경력은 `code` 가 필수이고 대문자로 바꿔 저장한다.
+- `applicantType` 은 1장 `ApplicantType` 의 일곱 코드 가운데 하나여야 하고, `track` 은 그 유형의 구분(신입 셋은 `NEW_GRAD`, 경력 넷은 `EXPERIENCED`)과 같아야 한다. 아니면 400 `VALIDATION`. 유형을 늘리려면 프로그램을 고친다(2026-12-15). 경력은 `code` 가 필수이고 대문자로 바꿔 저장한다.
 - 검사 순서와 오류:
 
 | 상태 | code | 메시지 |
@@ -716,7 +716,7 @@
   "newGradExpiresOn": "2026-12-04", // (2026-12-06 더함) 받은 곳별 만료일. 그 곳의 줄이 없으면 null
   "experiencedExpiresOn": "2026-12-06",
   "expiresOn": "2026-12-06",        // 만료일 = lastDate + 3일(둘 가운데 늦은 쪽). 이날까지 쓸 수 있다
-  "sources": ["NEW_GRAD_SCHEDULE", "EXPERIENCED_SCHEDULE"],   // 지금 쓸 수 있는 권한 줄의 받은 곳(코드 그룹 GRANT_SOURCE)
+  "sources": ["NEW_GRAD_SCHEDULE", "EXPERIENCED_SCHEDULE"],   // 지금 쓸 수 있는 권한 줄의 받은 곳
   "daysLeft": 8,                    // 오늘부터 만료일까지 남은 날. 만료일 당일이 0
   "state": "ACTIVE"
 }
@@ -725,7 +725,7 @@
 { "sources": [], "state": "NONE" }
 ```
 
-- `sources` 의 값은 코드 그룹 `GRANT_SOURCE`(16장)의 코드다: `NEW_GRAD_SCHEDULE`(신입 면접 일정) · `EXPERIENCED_SCHEDULE`(경력 면접 일정) · `MANUAL`(관리자가 줌). 2026-12-06 에 새 DB 구상의 이름으로 바꿨다(앞에는 `NEW_GRAD` · `EXPERIENCED`). 면접위원 권한은 일정으로만 생기므로 `MANUAL` 은 나오지 않는다.
+- `sources` 의 값: `NEW_GRAD_SCHEDULE`(신입 면접 일정) · `EXPERIENCED_SCHEDULE`(경력 면접 일정) · `MANUAL`(관리자가 줌). 2026-12-06 에 새 DB 구상의 이름으로 바꿨다(앞에는 `NEW_GRAD` · `EXPERIENCED`). 면접위원 권한은 일정으로만 생기므로 `MANUAL` 은 나오지 않는다.
 - (2026-12-06) 받은 곳별 마지막 면접일(`newGradLast` · `experiencedLast`)은 그 곳의 권한 줄의 끝(만료일 다음 날 0시)에서 거꾸로 센 날이다. 끝난 줄의 곳은 `null` 이고 `sources` 에서도 빠진다.
 
 | `state` | 뜻 |
@@ -865,11 +865,11 @@
 - 질문: `{ "id": "QBK2026120600000001", "agentId": "AGT…", "jobCode": "SW", "jobName": "SW", "category": "CS기초", "text": "..." }`
   - `id` 는 글자다(`QBK` + 날짜 8자리 + 번호 8자리. 전에는 숫자).
   - `agentId` 는 에이전트(7장의 면접 종류의 `id`)다. 늘 있다.
-  - `jobCode` 는 분야 코드(코드 그룹 `QUESTION_BANK_FIELD`, 16장), `jobName` 은 그 이름이다(코드가 없어졌으면 `jobCode` 그대로).
+  - `jobCode` 는 분야 코드(아래 `GET /question-bank/fields` 의 코드), `jobName` 은 그 이름이다(모르는 코드면 `jobCode` 그대로).
   - `category` 는 분류(자유 글, 50자까지. 없으면 `null`).
   - 없앴다(2026-12-06): `interviewType`, `sampleAnswer`(새 표에 없다. 면접 유형은 에이전트가 정한다).
 - `GET /question-bank?agentId=&jobCode=&category=&q=`: 지우지 않은 질문, 먼저 넣은 순서. `agentId` 는 그 에이전트의 질문만, `q` 는 질문 글에 든 말로 찾는다. 모두 함께 쓸 수 있다.
-- `GET /question-bank/fields` → `{ items: [{ code, name }] }`. 코드 그룹 `QUESTION_BANK_FIELD` 의 쓰는 코드(순서대로)다. 관리자 화면은 분야를 여기서 고른다. 로그인한 사용자 모두 읽는다.
+- `GET /question-bank/fields` → `{ items: [{ code, name }] }`. 프로그램에 고정한 분야 목록(순서대로)이다(2026-12-15. 코드 관리를 없앴다). 관리자 화면은 분야를 여기서 고른다. 로그인한 사용자 모두 읽는다.
 - `POST /question-bank` `{ "agentId", "jobCode", "category"?, "text" }` (ADMIN) → 넣은 질문. 아래 순서로 검사한다.
 
 | 상태 | code | 메시지 |
@@ -877,7 +877,7 @@
 | 400 | `BANK_AGENT` | 에이전트를 골라 주세요. (`agentId` 가 없거나 없는 · 지운 에이전트) |
 | 400 | `BANK_AGENT_OFF` | 면접 AI를 쓰는 에이전트만 고를 수 있습니다. (사용 여부나 면접 AI 사용 여부가 꺼져 있음) |
 | 400 | `BANK_TEXT` | 질문을 적어 주세요. (`text` 가 비어 있음) |
-| 400 | `BANK_FIELD` | 분야를 골라 주세요. (`jobCode` 가 코드 그룹 `QUESTION_BANK_FIELD` 의 쓰는 코드가 아님) |
+| 400 | `BANK_FIELD` | 분야를 골라 주세요. (`jobCode` 가 `GET /question-bank/fields` 의 코드가 아님) |
 | 400 | `BANK_CATEGORY` | 분류는 50자까지 적을 수 있습니다. |
 | 409 | `BANK_QUESTION_EXISTS` | 이 에이전트에 같은 질문이 이미 있습니다. (같은 에이전트의 지우지 않은 질문 가운데 앞뒤 빈칸을 뺀 글이 같은 것) |
 
@@ -1180,7 +1180,7 @@
 ```
 
 - `id`: 글자 ID. `NGR` + 만든 날짜 8자리 + 번호 8자리.
-- `applicantType`(2026-12-14 더함): 시즌의 신입 유형. `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생) 가운데 하나다. 만들 때 꼭 고르고, 만든 뒤에는 바꾸지 않는다. 화면은 코드 표 `APPLICANT_TYPE` 의 이름 · 순서를 쓰고, 사용을 끈 유형은 고를 수 없다. 그 시즌에 올린 지원자는 모두 이 유형이다(2026-12-14. 10.3). `applicantTypes` 는 지원자가 있으면 `[시즌의 유형]`, 없으면 `[]` 이다. 기본 시즌(서버가 만듦)은 `OPEN`.
+- `applicantType`(2026-12-14 더함): 시즌의 신입 유형. `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생) 가운데 하나다. 만들 때 꼭 고르고, 만든 뒤에는 바꾸지 않는다. 화면은 화면에 적어 둔 유형 이름 · 순서를 쓴다. 그 시즌에 올린 지원자는 모두 이 유형이다(2026-12-14. 10.3). `applicantTypes` 는 지원자가 있으면 `[시즌의 유형]`, 없으면 `[]` 이다. 기본 시즌(서버가 만듦)은 `OPEN`.
 - `half`: `H1`(상반기) · `H2`(하반기). `status`: `READY`(준비 중) · `OPEN`(진행 중) · `CLOSED`(마감). 만들면 `READY` 이고, 그 시즌에 기본사항 파일을 처음 올리면 `OPEN` 이 된다.
 - `closedAt`: 마감일 = 그 시즌의 마지막 면접일 + 3일(면접 일정이 없으면 `null`). 마감한 때가 아니다. 면접 일정이 바뀔 때마다(일정 파일 올리기 · 조 고치기) 서버가 다시 넣는다. "+3일"은 `app.new-grad.close-days`.
 - `autoClosed`: 서버가 자동으로 마감했다(마감이고 수정아이디가 `SYSTEM`). `listUntil`: 마감한 시즌이 목록에 보이는 마지막 날(마감한 때 + 30일. `YYYY-MM-DD`). 마감일(`closedAt`)이 아니라 마감으로 바뀐 때부터 센다(2026-12-07. 새 DB 구상 `new-grad-db.md` 3.1): 관리자가 일찍 마감하면 그날부터 30일이다. 마감하지 않았으면 `null`.
@@ -1617,58 +1617,12 @@ Agent `/health` 응답에 더한 값(4장):
 - `model`: 설정의 모델 이름. 비어 있으면 `impl`과 같은 값.
 - 모델의 주소, 키, 옵션은 넣지 않는다.
 
-## 16. 시스템 관리 > 코드 관리 (제안. 새 목업 v2 · 새 DB 설계 기준, 세 레포 합의 전)
+## 16. 시스템 관리 > 코드 관리 (2026-12-15 없앰)
 
-화면과 프로그램에 박혀 있던 값(고르는 목록)을 코드로 꺼내 한곳에서 관리한다. 코드 그룹 하나가 값 목록 하나다. 표는 새 DB 구상의 `common_code_group` · `common_code` 다(백엔드 `docs/db-v2/20261204/system-db.md` 3.4 · 3.5. 이름은 지우지 않은 줄끼리 겹치지 않는다). 처음 값은 새 DB 구상 `codes.md` 의 그룹 31개 · 코드 120개다(2026-12-06. 백엔드 `docs/db-v2/20261204/codes.md`). "유형"(`APPLICANT_TYPE`)은 지원자 유형 일곱(`OPEN` 공채 · `INTERN` 인턴 · `SCHOLARSHIP` 장학생 · `PHD` 신입박사 · `CAREER` 기업경력 · `CAREER_PHD` 기업경력+박사 · `CAREER_MASTER` 기업경력+석사)이고 추가 내용 1 이 구분(`NEW_GRAD` · `EXPERIENCED`)이다. 에이전트 관리(7장)가 면접 종류를 더할 때 이 그룹을 본다.
+2026-12-15 합의로 코드 관리 메뉴와 그 표(`common_code_group` · `common_code`)를 없앴다. 이 장의 경로(`GET /codes`, `GET /code-groups/{groupCode}/codes`, `/admin/code-groups` 아래 다섯)와 오류 코드(`CODE_*`)는 더 없다.
 
-**화면이 코드를 읽는 규칙(2026-12-06. 새 DB 구상 `codes.md` 0.1절)**: 코드 값은 프로그램에 고정하고, 화면에 보이는 이름 · 순서 · 배지 색은 코드 표에서 읽는다. 화면은 로그인한 뒤 한 번 `GET /codes` 로 코드 전체를 받아 기억하고(코드 관리에서 저장하면 다시 받는다), 읽지 못하면 화면에 적어 둔 이름 · 색으로, 그것도 없으면 코드 값 글자로 보인다. 사용을 끈 코드는 고르는 칸 · 탭에서만 빠지고 이미 저장된 줄에서는 이름이 그대로 보인다. 값 하나를 길게 풀어 쓰는 안내 글은 코드 이름이 아니라 화면 글자다.
-
-### 16.1 경로
-
-| 메서드 | 경로 | 요청 | 응답 |
-| --- | --- | --- | --- |
-| GET | `/codes` | | `{ "items": [{ "groupCode", "codes": [ScreenCode] }] }` 화면이 읽는 코드 전체(모든 그룹, 쓰지 않는 코드 포함, 순서대로). 로그인한 사용자 모두(2026-12-06) |
-| GET | `/code-groups/{groupCode}/codes` | | `{ "items": [Code] }` 그 그룹의 코드(쓰지 않는 것 포함), 순서대로. 로그인한 사용자 모두 |
-| GET | `/admin/code-groups` | | `{ "items": [CodeGroup] }` 순서대로 (ADMIN) |
-| POST | `/admin/code-groups` | `{ "groupCode", "name", "description"? }` | 더한 `CodeGroup`(`codes` 는 빈 목록). 목록 맨 아래에 들어간다 (ADMIN) |
-| POST | `/admin/code-groups/{groupCode}/codes` | `{ "code", "name", "description"?, "extras"?, "tone"? }` | 고친 `CodeGroup`. 코드는 그룹의 맨 아래에 들어간다 (ADMIN) |
-| PATCH | `/admin/code-groups/{groupCode}/codes/{code}` | `{ "name"?, "description"?, "extras"?, "enabled"?, "tone"? }` 보낸 것만 바꾼다 | 고친 `CodeGroup` (ADMIN) |
-| PUT | `/admin/code-groups/{groupCode}/codes/order` | `{ "codes": ["코드 값", ...] }` 새 순서대로 모두 | 고친 `CodeGroup` (ADMIN) |
-
-### 16.2 응답 모양
-
-```json
-// CodeGroup
-{ "groupCode": "BADGE_COLOR", "name": "배지 색", "description": "페르소나 이름 배지의 색입니다. ...", "programUsed": "N", "sortOrder": 1,
-  "codes": [ /* Code */ ] }
-
-// Code
-{ "code": "NAVY", "name": "남색", "description": "", "extras": ["20 40 160", "116 148 255", ""], "tone": null,
-  "sortOrder": 1, "enabled": true, "updatedAt": null, "updatedBy": null }
-
-// ScreenCode (GET /codes 의 코드 하나)
-{ "code": "FAILED", "name": "실패", "tone": "RED", "sortOrder": 4, "enabled": true }
-// 상태 배지 색(STATUS_COLOR) 그룹의 코드에만 extras 가 붙는다
-{ "code": "RED", "name": "빨강", "tone": null, "sortOrder": 4, "enabled": true, "extras": ["214 40 40", "246 110 110", "tone-bad"] }
-```
-
-- `extras`: 추가 내용 1 · 2 · 3. 늘 세 칸이고 쓰지 않는 칸은 빈 글이다. 칸마다 무엇을 적는지는 그룹의 `description` 에 적는다. "배지 색"은 1 = 밝은 화면의 색, 2 = 어두운 화면의 색(둘 다 RGB 세 수를 빈칸으로 띄운 글, 예 `20 40 160`)이다.
-- `tone`: 상태 배지의 점 색. 코드 그룹 "상태 배지 색"(`STATUS_COLOR`)의 코드(예 `RED`) 또는 `null`(점 없이 글자만)이다(2026-12-06. 앞에는 `brand` · `ok` 같은 화면 이름이었고 화면에서 고치지 않았다). 실제 색은 그 색 코드의 추가 내용 1(밝은 화면 RGB) · 2(어두운 화면 RGB)이고, 추가 내용 3 은 화면 클래스(예 `tone-bad`. 깜빡임 · 글자색처럼 RGB 만으로 안 되는 모양)다. 관리자가 코드 관리에서 코드마다 고른다.
-- `programUsed`: 프로그램이 값을 보고 동작하는 그룹이면 `"Y"`. 그런 그룹에 더한 코드는 개발이 반영되기 전에는 쓰이지 않으므로 화면이 안내 한 줄을 보인다. 표의 칸이 아니라 서버가 안다: 처음 값의 그룹 가운데 반기(`RECRUITMENT_HALF`) · 배지 색(`BADGE_COLOR`) · 질문 은행 분야(`QUESTION_BANK_FIELD`) · 상태 배지 색(`STATUS_COLOR`)과 관리자가 더한 그룹은 `"N"`, 나머지는 `"Y"`.
-- `ScreenCode`: 화면에 필요한 것만 준다. 설명 · 고친 사람은 없고, 추가 내용(`extras`)은 `STATUS_COLOR` 그룹만 준다. 지운 그룹 · 코드는 주지 않는다.
-- `description` 은 비어 있으면 빈 글이다. `updatedAt` · `updatedBy`(사번)는 화면에서 고친 적이 없으면 `null`.
-
-### 16.3 규칙과 오류
-
-- 그룹 코드: 영문 대문자로 시작하고 영문 대문자 · 숫자 · 밑줄만, 30자까지. 코드 값: 영문 대문자나 숫자로 시작하고 영문 대문자 · 숫자 · 밑줄만, 30자까지. 둘 다 정한 뒤에는 바꾸지 못한다.
-- 그룹은 화면에서 고치거나 지우지 않는다. 코드는 지우지 않고 사용을 끈다(`enabled: false`). 끈 코드는 새로 고르는 목록에서 빠지고, 이미 저장된 값의 이름은 그대로 보인다.
-- **지움 표시된 그룹 · 코드**(`is_deleted = Y`. 화면에는 지우기가 없고 DB 에서만 표시한다)는 없는 것으로 본다(2026-12-06): 16.1 의 모든 응답에서 빠지고, 지운 그룹을 열거나 코드를 더하면 404 `CODE_GROUP_NOT_FOUND`, 지운 코드를 고치면 404 `CODE_NOT_FOUND` 다. 순서 바꾸기는 지우지 않은 코드만 받는다. 그룹 이름 · 그룹 안의 코드 이름은 지우지 않은 줄끼리만 겹치지 않으면 되므로 지운 줄의 이름은 다시 쓸 수 있다. 그룹 코드 · 코드 값은 지운 뒤에도 다시 쓰지 못한다(409 `CODE_GROUP_CODE_TAKEN` · `CODE_TAKEN`).
-- 이름은 100자, 설명과 추가 내용은 칸마다 1,000자까지다.
-- "배지 색" 그룹의 추가 내용 1 · 2 는 비우거나 `0`~`255` 의 수 셋을 빈칸으로 띄워 적는다. 아니면 400 `CODE_EXTRA_INVALID` "색은 0~255 의 수 셋을 빈칸으로 띄워 적어 주세요(예: 20 40 160)." 비운 색은 회색으로 그린다.
-- 배지 색(`tone`): 비우거나(`null` · 빈 글 = 점 없음) `STATUS_COLOR` 그룹의 **사용 중인** 코드여야 한다. 아니면 400 `CODE_TONE_INVALID` "쓸 수 없는 배지 색입니다." `STATUS_COLOR` · `BADGE_COLOR` 그룹의 코드에 배지 색을 보내면 400 `CODE_TONE_NOT_ALLOWED` "이 그룹의 코드에는 배지 색을 두지 않습니다."(화면은 이 두 그룹에서 배지 색 칸을 숨긴다). 고칠 때는 보낸 값이 지금 값과 다를 때만 확인한다(이미 꺼진 색인 코드의 다른 칸을 고칠 수 있게).
-- "상태 배지 색" 그룹의 추가 내용 1 · 2(RGB)는 저장할 때 모양을 확인하지 않는다. 화면은 RGB 세 수 모양일 때만 그 색으로 칠하고, 아니면 색 없이 보인다.
-- "유형" 그룹의 추가 내용 1 은 `NEW_GRAD` 나 `EXPERIENCED` 여야 한다. 아니면 400 `CODE_EXTRA_INVALID` "유형의 추가 내용 1에는 구분을 NEW_GRAD(신입)나 EXPERIENCED(경력)로 적어 주세요."
-- 오류: `CODE_GROUP_NOT_FOUND`(404), `CODE_NOT_FOUND`(404), `CODE_GROUP_CODE_REQUIRED`(400) "그룹 코드를 적어 주세요.", `CODE_GROUP_CODE_INVALID`(400) "그룹 코드는 영문 대문자로 시작하고 영문 대문자 · 숫자 · 밑줄(_)만 쓸 수 있습니다.", `CODE_GROUP_NAME_REQUIRED`(400) "그룹 이름을 적어 주세요.", `CODE_GROUP_CODE_TAKEN`(409) "이미 있는 그룹 코드입니다.", `CODE_GROUP_NAME_TAKEN`(409) "같은 이름의 코드 그룹이 이미 있습니다.", `CODE_REQUIRED`(400) "코드 값을 적어 주세요.", `CODE_INVALID`(400) "코드 값은 영문 대문자나 숫자로 시작하고 영문 대문자 · 숫자 · 밑줄(_)만 쓸 수 있습니다.", `CODE_TAKEN`(409) "같은 코드 값이 이 그룹에 이미 있습니다.", `CODE_NAME_REQUIRED`(400) "이름을 적어 주세요.", `CODE_NAME_TAKEN`(409) "같은 이름의 코드가 이 그룹에 이미 있습니다.", `CODE_ORDER_INVALID`(400) "코드 순서가 맞지 않습니다. 다시 읽어 주세요.", `TEXT_TOO_LONG`(400).
+- 코드 값은 그대로다. 화면에 보이는 이름 · 순서 · 상태 배지 색은 화면이 적어 둔 표로 보인다(모르는 값은 코드 글자 그대로).
+- 프로그램이 값 목록으로 쓰던 셋은 백엔드에 고정했다: 지원자 유형(1장 `ApplicantType`. 구분 포함), 페르소나 배지 색(2.12 `tone`. `GET /admin/personas/badge-colors` 는 그대로 있다), 질문 은행 분야(`GET /question-bank/fields` 는 그대로 있다). 값을 바꾸려면 프로그램을 고친다.
 
 ## 17. 경력 면접 방 (2026-12-06. 새 DB 구상 `experienced-db.md` 의 면접 중 · 뒤의 표, 세 레포 합의 전)
 
