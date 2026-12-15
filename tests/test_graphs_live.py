@@ -9,9 +9,9 @@ from app.demo.data import DEMO_JD
 from app.graphs.evaluation import build_evaluation_graph
 from app.graphs.followup import build_followup_graph, build_followup_test_graph
 from app.graphs.refine import build_refine_graph
-from app.graphs.report import build_report_graph
+from app.graphs.report import NOT_CONFIRMED_TEXT, _CheckItem, build_report_graph, check_results
 from app.graphs.runner import GraphRunner
-from app.schemas.internal import EvaluationRequest, ReportRequest
+from app.schemas.internal import CheckPoint, EvaluationRequest, ReportRequest
 from tests.conftest import ScriptedLLM
 
 TRANSCRIPT = [
@@ -245,6 +245,35 @@ async def test_detailed_report_runs_stages(providers, blind):
     assert [(k.claim, k.finding) for k in c.career_checks] == [
         ("캡스톤에서 펌웨어 담당", "면접에서 관련 답변이 있었음"), ("해외 인턴 경험", "면접에서 다루지 않음")]
     assert any("협업 방식 확인" in n for n in c.next_round_checks) and c.risks
+
+
+CHECK_POINTS = [{"questionTypeName": "성과 · 기여", "title": "펌웨어에서 맡은 범위", "detail": "통신 프로토콜을 직접 설계했는지 확인"},
+                {"questionTypeName": "경력 이동", "title": "이직 사유", "detail": "회사를 옮긴 까닭을 확인"}]
+
+
+async def test_detailed_report_tells_whether_check_points_were_confirmed(providers, blind):
+    req = _report_request("DETAILED").model_copy(update={"check_points": [CheckPoint.model_validate(c) for c in CHECK_POINTS]})
+    c = (await GraphRunner(providers, blind).report(req)).content
+    assert providers.llm_quality.calls == 5  # 확인할 점이 있을 때만 한 번 더 부른다
+    assert [(r.question_type_name, r.title, r.status, r.seqs) for r in c.check_results] == [
+        ("성과 · 기여", "펌웨어에서 맡은 범위", "CONFIRMED", [2]), ("경력 이동", "이직 사유", "NOT_CONFIRMED", [])]
+    assert c.check_results[0].quote and c.check_results[1].finding == NOT_CONFIRMED_TEXT
+
+
+def test_check_results_need_evidence_from_the_candidate():
+    points = [{"questionTypeName": "t", "title": f"점 {n}", "detail": "d"} for n in range(1, 6)]
+    req = ReportRequest.model_validate({"track": "EXPERIENCED", "detail": "DETAILED", "interviewType": "JOB",
+                                        "transcript": TRANSCRIPT, "checkPoints": points})
+    items = [_CheckItem(order=2, status="PARTIAL", finding="일부만 답함", seqs=[4, 99], quote="임계 구역을 잡아 해결"),
+             _CheckItem(order=1, status="confirmed", finding="맡은 범위를 설명함", seqs=[2], quote="제가 혼자 다 했습니다"),
+             _CheckItem(order=3, status="CONFIRMED", finding="근거 없음", seqs=[1, 99]),  # 면접관의 말 · 없는 번호뿐
+             _CheckItem(order=4, status="GOOD", finding="모르는 값", seqs=[2])]
+    out = check_results(req, items)  # 5번은 모델이 빠뜨렸다
+    assert [(r.title, r.status, r.seqs) for r in out] == [
+        ("점 1", "CONFIRMED", [2]), ("점 2", "PARTIAL", [4]), ("점 3", "NOT_CONFIRMED", []),
+        ("점 4", "NOT_CONFIRMED", []), ("점 5", "NOT_CONFIRMED", [])]
+    assert out[0].quote == "" and out[1].quote == "임계 구역을 잡아 해결"  # 실제 발화에 없는 인용은 지운다
+    assert {r.finding for r in out[2:]} == {NOT_CONFIRMED_TEXT}
 
 
 async def test_report_masks_forbidden_content_and_drops_unknown_seqs(blind):

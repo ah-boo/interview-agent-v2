@@ -24,6 +24,7 @@
 | `report.detailed.overview` | v2 | 〃 | `llm.quality` | 공통 9개 | 〃 |
 | `report.detailed.competencies` | v2 | 〃 | `llm.quality` | 공통 9개 | JSON: competencies |
 | `report.detailed.career` | v2 | 〃 | `llm.quality` | 공통 9개 | JSON: careerChecks |
+| `report.detailed.checks` | v1 | 〃 | `llm.quality` | `interview_type`, `check_points`(order, questionTypeName, title, detail), `transcript` | JSON: items[order, status, finding, seqs, quote]. 요청에 `checkPoints`가 있을 때만(2026-12-16). 근거가 되는 지원자 발화가 없으면 코드가 `NOT_CONFIRMED`로 바꾸고, 실제 발화에 없는 인용은 지운다 |
 | `report.detailed.next` | v2 | 〃 | `llm.quality` | 공통 9개 + `overview` | JSON: nextRoundChecks, risks |
 
 보고서 공통 입력: `track`, `interview_type`, `basis`, `job_title`, `jd`, `briefing_summary`, `ai_evaluation`, `previous_rounds`, `transcript`.
@@ -77,4 +78,4 @@
 | `followup` | 답에 없는 내용을 전제로 묻지 않는가. 이미 한 질문을 되풀이하지 않는가 |
 | `briefing.*` | 자료에 없는 사실을 만들지 않는가. 금지 항목 재생성이 얼마나 자주 도는가 |
 | `evaluation` | 근거 seq가 실제로 그 내용을 담고 있는가. 근거 없는 항목에 null을 내는가 |
-| `report.*` | DETAILED 4단계의 총 시간. 신입 실시간 기능을 열었을 때(백엔드 `app.live.new-grad-enabled=true`. 기본은 꺼져 있어 신입은 보고서를 만들지 않는다)는 BRIEF가 백엔드의 제한 시간(신입 120초) 안에 끝나는가 |
+| `report.*` | DETAILED 4단계(확인할 점이 있으면 5단계)의 총 시간. 신입 실시간 기능을 열었을 때(백엔드 `app.live.new-grad-enabled=true`. 기본은 꺼져 있어 신입은 보고서를 만들지 않는다)는 BRIEF가 백엔드의 제한 시간(신입 120초) 안에 끝나는가 |

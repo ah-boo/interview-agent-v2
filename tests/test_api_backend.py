@@ -96,7 +96,7 @@ def test_report_contract_shape(client):
             "transcript": TRANSCRIPT, "briefingSummary": {}, "aiEvaluation": {"scores": [], "overallComment": ""},
             "previousRounds": [{"type": "JOB", "headline": "...", "checkPoints": []}]}
     keys = {"headline", "overallComment", "strengths", "concerns", "qaHighlights", "competencies", "careerChecks",
-            "nextRoundChecks", "risks"}
+            "nextRoundChecks", "risks", "checkResults"}
     brief = client.post("/internal/v1/reports", headers=INTERNAL, json=base | {"detail": "BRIEF"}).json()
     assert set(brief) == {"content", "model"} and set(brief["content"]) == keys
     assert set(brief["content"]["qaHighlights"][0]) == {"question", "answerSummary", "seqs"}
@@ -104,6 +104,10 @@ def test_report_contract_shape(client):
     detailed = client.post("/internal/v1/reports", headers=INTERNAL, json=base | {"detail": "DETAILED"}).json()
     assert set(detailed["content"]["competencies"][0]) == {"name", "assessment", "evidence"}
     assert detailed["content"]["nextRoundChecks"] and detailed["content"]["risks"]
+    assert detailed["content"]["checkResults"] == []  # 확인할 점을 보내지 않으면 빈 배열
+    points = [{"questionTypeName": "역할", "title": "맡은 역할", "detail": "본인이 맡은 범위를 확인"}]
+    checked = client.post("/internal/v1/reports", headers=INTERNAL, json=base | {"detail": "DETAILED", "checkPoints": points}).json()
+    assert [set(c) for c in checked["content"]["checkResults"]] == [{"questionTypeName", "title", "status", "finding", "quote", "seqs"}]
 
 
 def test_finalize_unknown_room_is_a_noop_202(client):

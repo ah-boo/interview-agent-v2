@@ -17,6 +17,7 @@ from app.schemas.common import (
     Speaker,
     Track,
 )
+from app.schemas.report import CheckResult
 
 
 # ---------- 공통 조각 ----------
@@ -291,6 +292,7 @@ class ReportRequest(CamelModel):
     briefing_summary: dict[str, Any] | None = None
     ai_evaluation: AiEvaluationInput | None = None
     previous_rounds: list[PreviousRound] = Field(default_factory=list)
+    check_points: list[CheckPoint] = Field(default_factory=list)  # 면접 전에 만든 확인할 점. 있으면 checkResults 를 만든다
 
 
 class QaHighlight(CamelModel):
@@ -321,6 +323,7 @@ class ReportContent(CamelModel):
     career_checks: list[CareerCheck] = Field(default_factory=list)
     next_round_checks: list[str] = Field(default_factory=list)
     risks: list[str] = Field(default_factory=list)
+    check_results: list[CheckResult] = Field(default_factory=list)
 
 
 class ReportResponse(CamelModel):

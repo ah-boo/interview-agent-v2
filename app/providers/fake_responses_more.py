@@ -5,7 +5,15 @@
 
 from __future__ import annotations
 
-from app.providers.fake_responses import _PREDICTED_FOLLOW_UPS, _json, _load, _persona_mark, responder
+from app.providers.fake_responses import (
+    _PREDICTED_FOLLOW_UPS,
+    _json,
+    _keywords,
+    _lines,
+    _load,
+    _persona_mark,
+    responder,
+)
 
 
 def _profile_fact(profile: dict, i: int) -> tuple[str, str]:
@@ -105,3 +113,20 @@ def _briefing_check_questions(tags: dict[str, str]) -> str:
                                  "answerTypes": ["경험을 구체적으로 설명", "팀 성과 위주로 설명", "자기소개서에 쓴 내용을 다시 말함"],
                                  "guide": ["본인이 직접 한 일과 판단 근거를 설명하는가", "결과를 숫자나 사실로 말하는가"]}
                                 for c in _load(tags, "check_points", [])]})
+
+
+@responder("report.detailed.checks")
+def _report_checks(tags: dict[str, str]) -> str:
+    """확인할 점의 낱말이 지원자의 말에 나오면 확인된 것으로 본다(둘 이상이면 CONFIRMED, 하나면 PARTIAL)."""
+    answers = [ln for ln in _lines(tags.get("transcript", "")) if ln["speaker"] == "CANDIDATE"]
+    items = []
+    for p in _load(tags, "check_points", []):
+        words = _keywords(f"{p.get('title', '')} {p.get('detail', '')}", 6)
+        best = max(answers, key=lambda a: sum(w in a["text"] for w in words), default=None)
+        hits = sum(w in best["text"] for w in words) if best else 0
+        item = {"order": p.get("order"), "status": "NOT_CONFIRMED", "finding": "", "seqs": [], "quote": ""}
+        if hits:
+            item |= {"status": "CONFIRMED" if hits > 1 else "PARTIAL", "finding": "면접에서 관련 경험을 설명했습니다.",
+                     "seqs": [best["seq"]], "quote": best["text"][:60]}
+        items.append(item)
+    return _json({"items": items})
