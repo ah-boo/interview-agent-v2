@@ -934,9 +934,11 @@
 - `GET /new-grad/schedule-files` → `{ items: [{ interviewType, interviewTypeName, kind, name, upload }] }`. 네 칸이 인성(지원자 일정 · 면접위원) → 직무 순서로 온다.
 - **면접 일정은 채용 시즌 · 면접 종류마다 따로다(2026-12-05. 새 DB 구상 `new-grad-schedule-db.md`)**: 면접 종류는 인성 면접(`PERSONALITY`) · 직무 면접(`JOB`)이고, 파일 안의 열이 아니라 파일을 넣은 칸(`interviewType`)이 정한다. 같은 조 코드라도 인성 A1 과 직무 A1 은 다른 조다. 일정 경로의 `interviewType` 을 주지 않으면 `PERSONALITY` 로 본다(조회의 `ALL` 은 두 면접 종류를 함께). 모르는 값이면 400 `INTERVIEW_TYPE_INVALID`. 앞 판의 `PUT /new-grad/schedule/groups/{groupCode}`(면접 종류 없음)는 인성 면접의 조로 처리하고, 프런트가 새 경로로 바뀌면 없앤다.
 
-지원자 목록 `GET /new-grad/applicants` → `{ items, page, size, total, questionSummary, applyDivisions, interviewKinds }`.
+지원자 목록 `GET /new-grad/applicants` → `{ items, page, size, total, questionSummary, briefSummary, applyDivisions, interviewKinds }`.
 `interviewType`(2026-12-14 더함. 질문 탭의 면접 종류 탭): 주면 `questionState=CHECK` 는 **그 면접 종류**가 확인이 필요한 지원자만 남긴다(그 면접 종류가 없는 지원자는 빠진다). `questionSummary` 와 줄(`items[].questions[]`, 모든 면접 종류)은 주지 않을 때와 같다.
-`interviewKinds`(2026-12-14 더함): 그 시즌 지원자에게 있는 면접 종류마다 `{ interviewType, name, total, ok, check, running, generated, byStatus, locked }`(거르기 전. 에이전트 순서). 질문 탭의 면접 종류 탭 · 요약 카드에 쓴다.
+`interviewKinds`(2026-12-14 더함): 그 시즌 지원자에게 있는 면접 종류마다 `{ interviewType, name, total, ok, check, running, generated, byStatus, locked, scheduled }`(거르기 전. 에이전트 순서). 질문 탭의 면접 종류 탭 · 요약 카드와 지원자 탭의 요약에 쓴다.
+  - `scheduled`(2026-12-16 더함): 그 면접 종류의 면접 일정이 있는 지원자 수(줄의 `schedules[].date` 가 있는 지원자).
+`briefSummary`(2026-12-16 더함. 지원자 탭의 요약 "사전 리포트 생성 상태"): `{ total, ready, running, failed, none }`. 거르기 전 시즌 전체의 지원자 수이고, 지원자마다의 상태는 줄의 `briefState` 와 같은 규칙이다(`ready` = `READY`).
   - `total`: 그 면접 종류가 있는 지원자 수. `ok` · `check` · `running`: 그 면접 종류가 정상 · 확인 필요 · 만드는 중(다시 시도 기다림 포함)인 지원자 수.
   - `generated`: 그 면접 종류의 질문을 다 만든 적이 있는(지금 쓰는 질문이 있는) 지원자 수. `byStatus` · `locked`: `questionSummary` 와 같은 모양으로 그 면접 종류의 것.
 `applyDivision`(2026-12-05): 지원부문이 그 값과 같은 지원자만 남긴다. `applyDivisions` 는 그 시즌 지원자 전체의 지원부문(거르기 전. 빈 값은 빼고 가나다순)이고, 화면의 지원부문 고르기에 쓴다.
@@ -1250,11 +1252,12 @@
 - `lastFailure`: 가장 최근의 불러오기가 실패했으면 `{ importId, at, by, reason }`, 아니면 `null`. 실패한 불러오기는 아무것도 바꾸지 않는다(모두 되돌린다).
 - `running`: 지금 불러오는 중인가.
 
-지원자 목록 `GET /experienced/applicants` → `{ items, page, size, total, questionSummary, attachmentSummary, checkCount, interviewKinds }`.
+지원자 목록 `GET /experienced/applicants` → `{ items, page, size, total, questionSummary, briefSummary, attachmentSummary, checkCount, interviewKinds }`.
 
 - **화면을 신입과 같은 구성으로(2026-12-15 사용자 결정)**: 지원자 탭 · 질문 탭을 나누고, 지원자 탭의 목록에 지원자 상태(사전 리포트 · 질문 · 면접 일정)를 보인다. 그래서 신입(10.2)의 것을 더한다.
   - `interviewType`(쿼리): 질문 탭의 면접 종류. 주면 `questionState=CHECK` 거르기가 그 면접 종류의 것이다(10.2 와 같다).
-  - `interviewKinds`: 지원자에게 있는 면접 종류마다 `{ interviewType, name, total, ok, check, running, generated, byStatus, locked }`(거르기 전. 에이전트 순서). 10.2 와 같은 모양이다.
+  - `interviewKinds`: 지원자에게 있는 면접 종류마다 `{ interviewType, name, total, ok, check, running, generated, byStatus, locked, scheduled }`(거르기 전. 에이전트 순서). 10.2 와 같은 모양이다. `scheduled`(2026-12-16 더함)는 그 면접 종류에 맞춰진(MATCHED) 면접 일정이 있는 지원자 수다.
+  - `briefSummary`(2026-12-16 더함): `{ total, ready, running, failed, none }`. 10.2 와 같은 모양이고, 거르기 전 전체(숨기지 않는 지원자)의 수다. 유형이 없는 지원자는 사전 리포트를 만들지 않아 `none` 에 든다.
   - `items[]` 에 `briefState` · `schedules[]` · `scheduleState`(10.2 와 같은 모양): `briefState` 는 지원자마다 하나인 사전 리포트의 상태, `schedules[].date` 는 그 면접 종류에 맞춰진(`MATCHED`) 면접 일정의 날짜(없으면 null).
 
 - `applicantType=NONE`(2026-12-06 더함): 유형이 없는 지원자만. 그 밖의 값은 그 유형의 지원자만(앞과 같다).
@@ -1262,7 +1265,7 @@
 - `closed`: 마지막 면접일이 지났는가(다음 날부터). 일정이 없으면 `false`.
 - `questions[]` · `questionState` · `questionSummary` 는 10.2 와 같은 모양이다(2026-12-05 부터 경력도 `RETRY` 상태와 `attempts` · `maxAttempts` · `nextRetryAt` · `showingPrevious` 를 쓴다. `needsRegeneration` 은 늘 `false`, `regenerationCause` 는 늘 `null` 이다: 경력은 "다시 만들 것" 표시를 두지 않고 다시 추출이 끝나면 바로 다시 만든다).
   - `status` 에 `SKIPPED`(2026-12-05 더함): 그 면접 종류에 맞춰진(`matchStatus` = `MATCHED`) 면접 일정이 없어 질문을 만들지 않았다. `check` 는 `false` 다. 일정이 맞춰지면 다음 불러오기 때 만든다.
-  - `missingAttachments`(2026-12-05 부터 채운다): 그 질문에 쓴 사전 리포트가 쓰지 못한 첨부파일의 파일 이름(추출 실패 · 글자 적음 · 받기 실패). `changedAttachments`: 그 사전 리포트를 만든 뒤에 추출 결과가 바뀐 첨부파일의 파일 이름(다시 추출이 끝나면 바로 다시 만들므로 보통 비어 있다. 잠긴 면접 종류에는 남는다).
+  - `missingAttachments`(2026-12-05 부터 채운다): 그 질문에 쓴 사전 리포트가 쓰지 못한 첨부파일의 파일 이름(추출 실패 · 글자 적음 · 받기 실패). `changedAttachments`: 그 사전 리포트를 만든 뒤에 추출 결과가 바뀐 첨부파일의 파일 이름(다시 추출이 끝나면 바로 다시 만들므로 보통 비어 있다. 면접일이 된 면접 종류가 있어 다시 만들지 않은 지원자에게는 남는다).
 - `attachments`(그 지원자의 첨부파일 요약): `{ total, ok, low, failed, running, locked, issues, check, state, reason }`. `state`: `NONE`(첨부파일 없음) · `RUNNING` · `CHECK` · `OK`. 면접일이 지난 지원자는 `locked` 이고, 잘못 추출된 파일이 있어도 `check` 는 0이다(`issues` 에 그 수가 남는다).
 - `attachmentSummary`(전체): `{ total, byStatus{ OK, LOW, FAILED, RUNNING }, byMethod{ TEXT, OCR }, check, running, noFile, locked, lockedIssues, lastExtractAt }`. `check` · `running` · `noFile` · `locked` · `lockedIssues` 는 지원자 수다.
 - `checkCount`: 질문이나 첨부파일에 확인이 필요한 지원자 수. `needsCheck=Y` 로 그 지원자만 본다.
@@ -1285,7 +1288,7 @@
   - `attachmentId`(2026-12-05 더함): 첨부파일 ID(`EXA` + 날짜 8자리 + 번호 8자리).
   - `extractionStatus`(2026-12-05 더함): 저장된 상태 여섯 가지 그대로. `WAITING`(원본을 받기 전) · `DOWNLOAD_FAILED`(원본 받기 실패) · `RUNNING`(추출 중) · `OK` · `LOW` · `FAILED`(추출 실패). `status` 는 앞과 같은 네 가지다: 받기 전은 `RUNNING`, 받기 실패는 `FAILED` 로 보인다.
   - `kind`: `WORD` · `PPT` · `PDF` · `IMAGE` · `OTHER`(지원하지 않는 형식). `method`: `TEXT`(텍스트 추출) · `OCR`.
-  - `status`: `OK`(정상) · `LOW`(글자 적음) · `FAILED`(실패) · `RUNNING`(추출 중). `reason` 은 정상이 아닌 까닭의 글이다.
+  - `status`: `OK`(정상) · `LOW`(글자 적음) · `FAILED`(실패) · `RUNNING`(추출 중). `reason` 은 정상이 아닌 까닭의 글이다. 다시 추출이 실패해 앞의 글을 그대로 두었으면 `OK` 여도 그 까닭이 온다(2026-12-16 더함. 아래 "다시 추출").
   - `text`: 뽑은 글(실패 · 추출 중이면 빈 글). `chars`: 빈칸을 뺀 글자 수. `round`: 화면에서 다시 추출한 횟수.
   - `issue`: 글자 적음 · 실패인가. `check`: 확인이 필요한가(`issue` 이고 `locked` 가 아니다).
 
@@ -1338,7 +1341,10 @@
 - **사전 리포트와 질문 만들기**(2026-12-05 바뀜. 새 DB 구상 `experienced-db.md` 2절 9번. 신입과 같은 방식으로 자기 표에 상태와 다시 시도를 둔다. AI 작업 `BRIEFING` 을 거치지 않는다):
   - **사전 리포트**는 지원자마다 하나다. 유형이 정해진 지원자의 첨부파일이 모두 끝난 상태(추출 완료 · 글자 적음 · 추출 실패 · 받기 실패)가 되면 만든다. 그때의 첨부파일을 남긴다(쓴 파일과 추출 회차, 못 쓴 파일과 그 까닭).
   - **질문**은 면접 일정이 맞춰진(`MATCHED`) 면접 종류에만 만든다. 사전 리포트가 끝난 뒤에(성공 · 실패) 만든다. 일정이 나중에 맞춰지면 그 불러오기 때 만든다. 맞춰진 일정이 없는 면접 종류는 `SKIPPED` 다.
-  - **다시 추출이 끝나면** 사전 리포트와 기본 질문을 스스로 다시 만든다(새 줄이 지금 쓰는 줄이 되고 앞의 줄은 지난 줄로 남는다). 면접일이 오늘이거나 지났거나 면접을 시작한 면접 종류의 질문은 그대로 둔다. 면접위원이 다시 만든 질문도 그대로 둔다.
+  - **다시 추출이 끝나면** 사전 리포트와 기본 질문을 스스로 다시 만든다(새 줄이 지금 쓰는 줄이 되고 앞의 줄은 지난 줄로 남는다). 면접위원이 다시 만든 질문은 그대로 둔다. 2026-12-16 바뀜:
+    - 쓰는 파일이나 **추출한 글이 앞과 달라졌을 때만** 다시 만든다. 글이 같으면 사전 리포트와 질문을 그대로 둔다.
+    - 질문이 잠긴 면접 종류가 **하나라도** 있으면(면접일이 오늘이거나 지났거나 면접을 시작했다) 사전 리포트와 질문을 모두 그대로 둔다(`BRIEF_LOCKED` 와 같은 규칙). 앞에는 잠긴 면접 종류의 질문만 그대로 두고 사전 리포트는 다시 만들었다.
+    - 사전 리포트나 질문을 만드는 중에 추출이 끝나면, 만들기가 끝난 뒤에 다시 견주어 다시 만든다. 앞에는 건너뛰어 옛 질문이 남았다.
   - 오류가 나면 `maxAttempts`(기본 3)번까지 5분 뒤에 다시 시도한다(`RETRY`). 만드는 중인 채 30분을 넘긴 줄은 오류로 친다. 설정은 `app.experienced.generation.*` 다.
   - 스스로 만드는 것은 `app.experienced.generate-on-sync`(기본 true)로 끈다. 정해진 때에 한꺼번에 만드는 자동 생성은 없다(`lastBatchAt` · `nextBatchAt` 은 `null`).
   - 면접 방(17장)은 이 기본 질문 묶음을 바로 읽는다(2026-12-06. 앞에는 옛 면접의 질문으로 옮겨 적었다).
@@ -1356,6 +1362,8 @@
 - 지금 질문을 만들 수 있는 면접 종류는 코드가 `JOB` · `PERSONALITY` 인 것뿐이다. 그 밖의 코드는 `FAILED`("맞는 면접 종류가 없습니다")로 보이고, 그 코드의 일정은 면접을 만들지 않는다.
 - **첨부파일**(2026-12-05. 새 DB 구상 `experienced-db.md` 2절 5번): 불러올 때 새로 받은 지원자의 목록만 받기 전(`WAITING`)으로 넣는다. 원본 파일은 불러오기가 끝난 뒤 하나씩 받아 파일 저장소에 두고(DB 에 넣지 않는다) 글자를 뽑는다. 받지 못하면 `DOWNLOAD_FAILED`. 이미 있는 지원자의 파일은 다시 받지 않는다.
 - **다시 추출**: 받아 둔 원본으로 다시 뽑는다. 원본이 없으면(받기 실패) 파일부터 다시 받는다. `round`(다시 추출한 횟수)가 1 늘고 `reextractedBy` 에 누른 사람의 이름이 나온다(사번을 저장하고 이름은 사내 사람 정보(`USERS`)에서 찾는다. 없으면 `-`).
+  - 앞에 뽑은 글이 있는데 다시 추출이 실패하거나, 정상이던 파일이 글자 적음으로 나오면 **앞의 글과 상태를 그대로 두고** `reason` 에 까닭을 적는다(2026-12-16 더함). `round` · `reextractedBy` · `extractedAt` 은 이번 시도의 것이다.
+  - 오래 남은 추출을 실패로 돌리는 30분(`app.experienced.extract-stuck-minutes`)은 접수한 때가 아니라 추출을 **실제로 시작한 때**부터 센다(2026-12-16 바뀜). 순서를 기다리는 파일은 실패로 돌리지 않는다.
 - 첨부파일 추출: 추출은 요청 스레드 밖에서 돈다(`app.experienced.extract-async`). 뽑힌 글자가 `app.experienced.low-chars`(기본 50)보다 적으면 `LOW` 다.
 
 | 상태 | code | 언제 |
