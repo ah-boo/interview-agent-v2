@@ -882,7 +882,7 @@
 
 - `POST /follow-ups/{id}/use` 에 본문(선택)을 **더했다**: `{ "method": "CLICK" | "SPOKEN" }`(2026-12-05). `CLICK` 은 면접위원이 눌러서(숫자 키 포함), `SPOKEN` 은 말로 물어 저절로(`followup.matched` 를 받은 프런트가 올릴 때) 채택한 것이다.
 - 본문이나 `method` 가 없으면 `CLICK` 으로 본다(앞의 프런트가 그대로 돈다). 다른 값이면 `400 VALIDATION_FAILED`.
-- 응답은 그대로다(Question). 백엔드는 경력 면접이면 채택 기록(`experienced_follow_up_adoption.adoption_method`)에 그 값을 남긴다. 같은 사람이 같은 후보를 다시 채택하면 처음의 값을 그대로 둔다.
+- 응답은 그대로다(Question). 백엔드는 경력 면접이면 채택 기록(`ITV_EXP_FLW_ADPT.ADPT_MTHD`)에 그 값을 남긴다. 같은 사람이 같은 후보를 다시 채택하면 처음의 값을 그대로 둔다.
 
 ## 10. 관리자 신입 (제안. 새 목업 v2 기준, 세 레포 합의 전)
 
@@ -890,7 +890,7 @@
 모두 `ADMIN` 만 쓴다(면접위원은 403 `FORBIDDEN`). 백엔드 패키지는 `newgrad` 다.
 
 - **채용 시즌(10.4. 2026-12-05)**: 지원자 · 면접 일정 · 질문은 채용 시즌 하나에 속한다. 10.1의 경로는 모두 앞에 `/seasons/{seasonId}` 를 붙여 부른다(`/new-grad/seasons/{seasonId}/applicant-files` 등). 시즌 없이 `/new-grad/…` 로 부르면 기본 시즌(10.4)으로 처리한다(옮기는 동안만 둔다).
-- 지원자 정보는 엑셀 파일 8종으로 올린다(기본사항, 학력사항, 입력과목, 어학및자격사항, 수상경력, 대내외활동, 경력사항, 에세이). 모두 (채용 시즌, 접수번호)로 이어진다. 지원자 목록 = 기본사항의 줄. 저장은 새 DB 구상의 표 9개에 줄 단위로 한다(신입 지원자 `new_grad_applicant` + 정보마다 한 표. 2026-12-05).
+- 지원자 정보는 엑셀 파일 8종으로 올린다(기본사항, 학력사항, 입력과목, 어학및자격사항, 수상경력, 대내외활동, 경력사항, 에세이). 모두 (채용 시즌, 접수번호)로 이어진다. 지원자 목록 = 기본사항의 줄. 저장은 새 DB 구상의 표 9개에 줄 단위로 한다(신입 지원자 `ITV_NEW_APLCNT_MST` + 정보마다 한 표. 2026-12-05).
 - 면접 일정은 엑셀 파일 2종으로 올린다(지원자 일정, 면접위원). 두 파일은 평가위원조로 이어지고, 조는 저장하지 않고 두 파일의 줄에서 계산한다.
 - 엑셀의 첫 행이 열 이름이다. 열 이름 ↔ 값의 키는 `newgrad-columns.yml` 에 있다(지원자 8종은 고객 DB 구조의 칸 이름 또는 한국어 이름, 일정 2종은 일정 엑셀의 열 이름). 표에 없는 열은 읽지 않는다.
 - **블라인드**: 생년월일, 국적, 학교지역, 면접위원 파일의 생년월일은 읽지 않고 저장하지 않는다. 사전 리포트의 `excluded` 에 이름만 남는다.
@@ -1018,7 +1018,7 @@
 - `interviews[].target` · `maxFollowUps`: 만들기를 접수할 때의 에이전트 설정(만든 적이 없으면 지금 설정). `round`: 화면에서 다시 만든 횟수.
 - `questions[]`: 기존 질문(2.6)에서 브리핑이 만든 것. `typeName` = 질문의 `category`, `priority` = 순서(`order` 와 같다), `followUps` = 예상 꼬리 질문의 글, `basis` 는 항상 `[]`(기존 질문에 "참고한 지원자 정보" 값이 없다). `defaultPersona` 는 항상 null 이다.
 - 면접 종류의 `kindOff` 는 쓰다가 끈 것일 때만 `true` 로 온다(아니면 필드가 없다).
-- **면접 종류별 리포트: 요약과 확인할 점(2026-12-14 더함)**: 사전 리포트의 공통 부분(`brief`. 지원자마다 하나) 다음에, 면접 종류마다 "면접 종류별 리포트"를 만든다(표 `new_grad_interview_kind_report`. 2026-12-15 부터 요약과 확인할 점은 그 줄의 JSON 칸 `summary_items` · `check_points` 에 둔다). 질문 유형마다 요약 한 칸과 확인할 점 하나가 짝이다. 질문의 `checkPoint` 는 묶음을 만들 때 쓴 리포트에서 질문 유형이 같은 것이다(응답 모양은 그대로).
+- **면접 종류별 리포트: 요약과 확인할 점(2026-12-14 더함)**: 사전 리포트의 공통 부분(`brief`. 지원자마다 하나) 다음에, 면접 종류마다 "면접 종류별 리포트"를 만든다(표 `ITV_NEW_TYPE_RPT`. 2026-12-15 부터 요약과 확인할 점은 그 줄의 JSON 칸 `SUMM_ITM` · `CHK_PNT` 에 둔다). 질문 유형마다 요약 한 칸과 확인할 점 하나가 짝이다. 질문의 `checkPoint` 는 묶음을 만들 때 쓴 리포트에서 질문 유형이 같은 것이다(응답 모양은 그대로).
   - `interviews[].kindSummary`: `{ status, generatedAt, reason, items[{ questionTypeName, summary, sources[], checkPoint }] }`. `status` 는 `briefInfo.status` 와 같은 값(`NONE` · `RUNNING` · `RETRY` · `SUCCEEDED` · `FAILED`, 가장 최근에 만들려던 것), `items` 는 지금 쓰는 것(없으면 `[]`. 질문 유형의 순서), `reason` 은 실패 · 다시 시도의 까닭. `career`(2026-12-15 더함): 그 면접 종류에서 볼 학력 · 경력 요약 `{ headline, text }`(4.1 의 `kindSummary.career`). 지금 쓰는 리포트에 없으면(이 날 전에 만든 것 포함) null 이고, 화면은 그때 `brief` 의 학력 · 경력을 보인다. `summary` 는 지원자 정보에 적힌 사실, `checkPoint` 는 면접에서 물어 확인할 것 `{ title, detail }`(만들지 못한 칸은 `null`)이다.
   - `questions[].checkPoint`: 그 질문의 바탕 확인할 점 `{ title, detail }`. 대체 질문 · 확인할 점 없이 만든 질문은 `null` 이다. 고른 질문만 다시 만들면 옮겨 온 질문은 앞의 확인할 점을 그대로 가리킨다.
   - `questions[].firstScore` · `answerTypes` · `guide`(2026-12-15 더함): Agent 응답(4.1)의 같은 칸을 저장한 것. 첫 질문 지수(0 ~ 100 또는 `null`), 예상 답변 유형 · 평가 가이드(글 배열, 없으면 `[]`). 확인할 점에서 만든 준비된 질문에만 있다(대체 질문 · 칸을 더하기 전에 만든 질문은 `null` · `[]`). 고른 질문만 다시 만들면 옮겨 온 질문은 앞의 값을 그대로 가진다. 관리자의 질문 상세(신입 질문 탭)가 쓴다. 면접위원 경로(12.1)의 질문 줄도 같은 모양이라 이 칸이 함께 오지만 면접위원 화면은 아직 보이지 않는다.
@@ -1292,7 +1292,7 @@
   - `briefInfo`(2026-12-05 바뀜. 새 DB 구상 `experienced-db.md` 3.13 · 3.14절): 사전 리포트의 상태(`status` · `generatedAt` · `attempts` · `maxAttempts` · `nextRetryAt` · `showingPrevious` · `reason`)를 10.2 와 같은 뜻으로 준다. `needsRegeneration` 은 늘 `false`, `regenerationCause` 는 늘 `null` 이다. `missingAttachments`(더함): 지금 쓰는 사전 리포트가 쓰지 못한 첨부파일의 파일 이름. `changedAttachments`: 지금 쓰는 사전 리포트를 만든 뒤에 추출 결과가 바뀐 첨부파일의 파일 이름, `stale` 은 그것이 하나라도 있는가.
   - `interviews[].questions[]` 의 `id` 는 글자다(`EQI` + 날짜 8자리 + 번호 8자리. 2026-12-05. 앞에는 그 면접의 질문 번호(숫자)였다). `lastAttemptedAt` 은 마지막으로 시도한 때다.
   - `interviews[].round` 는 사람이 "다시 만들기"로 만든 횟수다(다시 추출로 다시 만든 것은 세지 않는다). `regeneratedBy` 는 누른 사람의 이름(사번을 저장하고 이름은 사내 사람 정보(`USERS`)에서 찾는다).
-  - **면접 종류별 리포트: 요약과 확인할 점(2026-12-15 더함. 신입 10.2 와 같다)**: 공통 사전 리포트 다음에 면접 종류마다 면접 종류별 리포트를 만들고(표 `experienced_interview_kind_report`. 요약 · 확인할 점은 JSON 칸 `summary_items` · `check_points`. 2026-12-15), 질문은 그 확인할 점 하나에서 하나씩 만든다. `interviews[].kindSummary` · `questions[].checkPoint` 와 `briefInfo.status`(공통 부분과 면접 종류별 리포트를 묶은 값) · `briefChanged`(면접 종류별 리포트도 본다)는 10.2 와 같은 뜻이다.
+  - **면접 종류별 리포트: 요약과 확인할 점(2026-12-15 더함. 신입 10.2 와 같다)**: 공통 사전 리포트 다음에 면접 종류마다 면접 종류별 리포트를 만들고(표 `ITV_EXP_TYPE_RPT`. 요약 · 확인할 점은 JSON 칸 `SUMM_ITM` · `CHK_PNT`. 2026-12-15), 질문은 그 확인할 점 하나에서 하나씩 만든다. `interviews[].kindSummary` · `questions[].checkPoint` 와 `briefInfo.status`(공통 부분과 면접 종류별 리포트를 묶은 값) · `briefChanged`(면접 종류별 리포트도 본다)는 10.2 와 같은 뜻이다.
     - 경력만의 것: 면접 종류별 리포트는 그 면접 종류의 기본 질문을 만들 때 함께 만든다(없을 때, 또는 공통 사전 리포트를 새로 만드는 중일 때. 다시 추출로 사전 리포트를 다시 만들면 잠기지 않은 면접 종류의 것도 다시 만든다). 질문만 다시 만들 때는 지금 것을 그대로 쓴다. 만든 까닭은 질문 묶음과 같은 값(`FIRST` · `ATTACHMENT_CHANGED` · `MANUAL`)이다.
     - 이 날 전에 만든 질문은 `checkPoint` 가 `null` 이고, 면접 종류별 리포트가 없으면 `kindSummary.status` 는 `NONE` 이다(다시 만들면 채워진다).
   - `questions[].firstScore` · `answerTypes` · `guide`(2026-12-15 더함. 신입 10.2 와 같다): 첫 질문 지수(0 ~ 100 또는 `null`), 예상 답변 유형 · 평가 가이드(글 배열, 없으면 `[]`). 확인할 점에서 만든 준비된 질문에만 있다(대체 질문 · 꼬리 질문 · 칸을 더하기 전에 만든 질문은 `null` · `[]`). 고른 질문만 다시 만들면 옮겨 온 질문은 앞의 값을 그대로 가진다.
@@ -1431,7 +1431,7 @@
     - `note`: 질문이 없을 때의 까닭(만들기 전 · 만드는 중 · 실패). 있으면 빈 글.
     - `defaultPersona`: 2026-12-15 부터 늘 `null` 이다(기본 질문을 페르소나 없이 만든다. 10.3 "페르소나 묶음"). 그전에는 사용 중인 첫 페르소나였다.
 - **면접위원의 신입 질문 다시 만들기 · 처음 질문으로는 없앴다(2026-12-15)**: `POST …/questions/regenerate` · `POST …/questions/reset` 경로가 없다(404). 질문은 관리자 화면(10장)에서만 다시 만든다. 경력(12.2)은 그대로다.
-- **물었음 표시(2026-12-05 더함. 새 DB 구상 `new-grad-generation-db.md` 3.4절의 `new_grad_question_asked_mark`)**: 면접위원마다 따로다(같은 조의 다른 면접위원 · 관리자에게 보이지 않는다). 앞에는 화면이 브라우저에만 두었다.
+- **물었음 표시(2026-12-05 더함. 새 DB 구상 `new-grad-generation-db.md` 3.4절의 `ITV_NEW_QST_ASK`)**: 면접위원마다 따로다(같은 조의 다른 면접위원 · 관리자에게 보이지 않는다). 앞에는 화면이 브라우저에만 두었다.
   - **표시는 늘 기본 질문에 붙는다(2026-12-15)**: 페르소나 질문의 id 를 보내도 짝인 기본 질문(`defaultQuestionId`)에 붙는다. 그래서 칩을 바꿔도 같은 표시가 보인다(화면은 페르소나 질문의 `defaultQuestionId` 로 표시를 찾는다).
   - 응답(읽기 · 바꾸기 모두): `{ items: { "접수번호": ["질문 id", "질문 id#꼬리 순번", …] } }`. 지금 쓰는 기본 질문에 한 표시만 온다(질문 id 는 기본 질문의 id). 예상 꼬리 질문은 `질문 id#순번`(순번은 그 질문의 `followUps[]` 에서 0부터). 표시가 없는 지원자는 빠진다.
   - 바꾸기 요청: `{ interviewType, questionId, followUp, asked }`. `followUp` 은 예상 꼬리 질문이면 0부터의 순번, 질문이면 `null`(또는 없음). `asked` 는 켜면 `true`, 끄면 `false`. `interviewType` 은 보내지 않으면 그 조의 면접 종류로 본다(다르면 400 `INTERVIEW_TYPE_INVALID`).
