@@ -1224,7 +1224,7 @@
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
 | GET | `/experienced/applicant-sync` | 가져온 정보마다 건수, 마지막으로 불러온 기록과 그 결과(새로 받은 지원자) |
-| POST | `/experienced/applicant-sync` | 지금 불러온다(새 지원자만 받는다). 응답은 위와 같은 모양. 불러오는 중이면 409 `IMPORT_RUNNING` |
+| POST | `/experienced/applicant-sync` | 지금 불러온다(새 지원자만 받는다). 응답은 위와 같은 모양. 불러오는 중이면 409 `IMPORT_RUNNING`. 서버도 매일 저녁 7시 30분에 같은 일을 스스로 한다(2026-12-17. 그 기록의 `lastSync.by` 는 "시스템"). 새 경로 · 칸은 없다 |
 | GET | `/experienced/applicants?q=&applicantType=&applyDeptName=&briefState=&questionState=&needsCheck=&interviewType=&page=&size=` | 지원자 목록, 질문 생성 결과, 첨부파일 요약(`interviewType`: 질문 탭의 면접 종류. 2026-12-15) |
 | GET | `/experienced/applicants/{applicantId}?personaId=` | 지원자 한 명: 사전 리포트, 면접 종류마다 질문, 첨부파일마다 추출 결과(`personaId`: 그 페르소나의 질문으로. 2026-12-15) |
 | POST | `/experienced/applicants/{applicantId}/questions/regenerate` | 그 지원자의 질문 다시 만들기(지금 쓰는 사전 리포트가 없으면 사전 리포트도). body `{ interviewType? }` |
