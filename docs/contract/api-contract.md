@@ -936,7 +936,7 @@
 - **면접 일정은 채용 시즌 · 면접 종류마다 따로다(2026-12-05. 새 DB 구상 `new-grad-schedule-db.md`)**: 면접 종류는 인성 면접(`PERSONALITY`) · 직무 면접(`JOB`)이고, 파일 안의 열이 아니라 파일을 넣은 칸(`interviewType`)이 정한다. 같은 조 코드라도 인성 A1 과 직무 A1 은 다른 조다. 일정 경로의 `interviewType` 을 주지 않으면 `PERSONALITY` 로 본다(조회의 `ALL` 은 두 면접 종류를 함께). 모르는 값이면 400 `INTERVIEW_TYPE_INVALID`. 앞 판의 `PUT /new-grad/schedule/groups/{groupCode}`(면접 종류 없음)는 인성 면접의 조로 처리하고, 프런트가 새 경로로 바뀌면 없앤다.
 
 지원자 목록 `GET /new-grad/applicants` → `{ items, page, size, total, questionSummary, briefSummary, applyDivisions, jobCategories, majorFields, interviewKinds }`.
-`interviewType`(2026-12-14 더함. 질문 탭의 면접 종류 탭): 주면 `questionState=CHECK` 는 **그 면접 종류**가 확인이 필요한 지원자만 남긴다(그 면접 종류가 없는 지원자는 빠진다). `questionSummary` 와 줄(`items[].questions[]`, 모든 면접 종류)은 주지 않을 때와 같다.
+`interviewType`(2026-12-14 더함. 질문 탭의 면접 종류 탭): 주면 `questionState=CHECK` 는 **그 면접 종류**가 확인이 필요한 지원자만 남긴다(그 면접 종류가 없는 지원자는 빠진다). `questionState=OK` 는 그 면접 종류의 질문 상태가 `OK` 인 지원자만 남긴다(2026-12-16). `questionSummary` 와 줄(`items[].questions[]`, 모든 면접 종류)은 주지 않을 때와 같다.
 `interviewKinds`(2026-12-14 더함): 그 시즌 지원자에게 있는 면접 종류마다 `{ interviewType, name, total, ok, check, running, generated, byStatus, locked, scheduled }`(거르기 전. 에이전트 순서). 질문 탭의 면접 종류 탭 · 요약 카드와 지원자 탭의 요약에 쓴다.
   - `scheduled`(2026-12-16 더함): 그 면접 종류의 면접 일정이 있는 지원자 수(줄의 `schedules[].date` 가 있는 지원자).
 `briefSummary`(2026-12-16 더함. 지원자 탭의 요약 "사전 리포트 생성 상태"): `{ total, ready, running, failed, none, filling }`. `filling`(신입만): 미생성 · 실패를 차례로 만들고 있는가(10.3 의 "사전 리포트가 없는 지원자 모두 만들기"). 거르기 전 시즌 전체의 지원자 수이고, 지원자마다의 상태는 줄의 `briefState` 와 같은 규칙이다(`ready` = `READY`).
@@ -972,7 +972,7 @@
 - `needsRegeneration` · `regenerationCause`: 지금 쓰는 질문을 만든 뒤에 지원자 정보가 바뀌었다(지원자 파일을 다시 올려 그 지원자의 줄이 달라졌다). 까닭은 `APPLICANT_INFO_CHANGED`. 질문은 그대로 보이고, 저녁 자동 생성이 다시 만든다. 아니면 `false` · null.
 - `locked`: 면접일이 지났다(다시 만들 수 없다). **면접일 당일에는 잠기지 않는다**(2026-12-16 사용자 결정: 당일에 급하게 다시 만들 수 있어야 한다. 앞에는 당일부터 잠겼다). 일정이 없는 지원자는 잠기지 않는다. 면접일이 오늘인데 질문이 하나도 없으면(`NONE`, 또는 질문이 0개인 `FAILED`) `reason` 에 오늘이 면접일임을 적는다. `kindOff`: 쓰다가 끈 면접 종류(다시 만들 수 없다).
 - `check`: 확인이 필요하다 = `SHORT` · `FALLBACK` · `FAILED` · `NONE` 이고 잠기지 않았고 `kindOff` 가 아니다.
-- `questionState`: `RUNNING`(만드는 중이거나 다시 시도를 기다리는 것이 있다) · `CHECK`(확인이 필요한 것이 있다) · `OK`. 쿼리 `questionState=CHECK` 는 확인이 필요한 지원자만 남긴다.
+- `questionState`: `RUNNING`(만드는 중이거나 다시 시도를 기다리는 것이 있다) · `CHECK`(확인이 필요한 것이 있다) · `OK`. 쿼리 `questionState=CHECK` 는 확인이 필요한 지원자만, `questionState=OK`(2026-12-16 더함. 신입. 질문 탭의 "질문 상태" 고르기)는 정상인 지원자만 남긴다.
 - `questionSummary`(거르기 전 전체): `{ total, ok, check, running, generated, byStatus: { OK, SHORT, FALLBACK, FAILED, NONE, RUNNING, RETRY, SKIPPED }, locked, lastBatchAt, nextBatchAt }`. `running` 은 `questionState` 가 `RUNNING` 인 지원자 수다.
   - `generated`(2026-12-14 더함): 질문을 다 만든 적이 있는(지금 쓰는 질문이 있는) 지원자 × 면접 종류 수.
   `lastBatchAt` · `nextBatchAt` 는 항상 null 이고 화면이 쓰지 않는다(저녁 자동 생성의 때는 14장의 `GET /admin/night-batch` 가 준다. 2026-11-30). `byStatus.SKIPPED` 는 신입에서는 항상 0 이고, 경력에서는 맞춰진 면접 일정이 없어 질문을 만들지 않은 면접 종류의 수다(11.3. 2026-12-05).
