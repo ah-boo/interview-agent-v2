@@ -1225,7 +1225,7 @@
 | --- | --- | --- |
 | GET | `/experienced/applicant-sync` | 가져온 정보마다 건수, 마지막으로 불러온 기록과 그 결과(새로 받은 지원자) |
 | POST | `/experienced/applicant-sync` | 지금 불러온다(새 지원자만 받는다). 응답은 위와 같은 모양. 불러오는 중이면 409 `IMPORT_RUNNING` |
-| GET | `/experienced/applicants?q=&applicantType=&questionState=&needsCheck=&interviewType=&page=&size=` | 지원자 목록, 질문 생성 결과, 첨부파일 요약(`interviewType`: 질문 탭의 면접 종류. 2026-12-15) |
+| GET | `/experienced/applicants?q=&applicantType=&applyDeptName=&briefState=&questionState=&needsCheck=&interviewType=&page=&size=` | 지원자 목록, 질문 생성 결과, 첨부파일 요약(`interviewType`: 질문 탭의 면접 종류. 2026-12-15) |
 | GET | `/experienced/applicants/{applicantId}?personaId=` | 지원자 한 명: 사전 리포트, 면접 종류마다 질문, 첨부파일마다 추출 결과(`personaId`: 그 페르소나의 질문으로. 2026-12-15) |
 | POST | `/experienced/applicants/{applicantId}/questions/regenerate` | 그 지원자의 질문 다시 만들기(지금 쓰는 사전 리포트가 없으면 사전 리포트도). body `{ interviewType? }` |
 | POST | `/experienced/applicants/{applicantId}/pre-interview-report/regenerate` | 그 지원자의 사전 리포트만 다시 만들기(질문은 그대로. 2026-12-09 더함). body 없음 |
@@ -1267,12 +1267,14 @@
 
 - **화면을 신입과 같은 구성으로(2026-12-15 사용자 결정)**: 지원자 탭 · 질문 탭을 나누고, 지원자 탭의 목록에 지원자 상태(사전 리포트 · 질문 · 면접 일정)를 보인다. 그래서 신입(10.2)의 것을 더한다.
   - `interviewType`(쿼리): 질문 탭의 면접 종류. 주면 `questionState=CHECK` 거르기가 그 면접 종류의 것이다(10.2 와 같다).
+  - 고르기(2026-12-16 더함. 신입 10.2 와 같다): `applyDeptName`(지원부서 이름. 같은 값만), `briefState`(`READY` · `RUNNING` · `FAILED` · `NONE`, `NOT_READY` 는 `READY` 가 아닌 모두), `questionState=OK`(정상인 지원자만. `interviewType` 을 주면 그 면접 종류의 질문 상태가 `OK` 인 지원자만). 응답의 `applyDepts`(글의 목록)는 거르기 전 전체의 지원부서 이름이다(화면의 고를 값).
   - `interviewKinds`: 지원자에게 있는 면접 종류마다 `{ interviewType, name, total, ok, check, running, generated, byStatus, locked, scheduled }`(거르기 전. 에이전트 순서). 10.2 와 같은 모양이다. `scheduled`(2026-12-16 더함)는 그 면접 종류에 맞춰진(MATCHED) 면접 일정이 있는 지원자 수다.
   - `briefSummary`(2026-12-16 더함): `{ total, ready, running, failed, none }`. 10.2 와 같은 모양이고, 거르기 전 전체(숨기지 않는 지원자)의 수다. 유형이 없는 지원자는 사전 리포트를 만들지 않아 `none` 에 든다.
   - `items[]` 에 `briefState` · `schedules[]` · `scheduleState`(10.2 와 같은 모양): `briefState` 는 지원자마다 하나인 사전 리포트의 상태, `schedules[].date` 는 그 면접 종류에 맞춰진(`MATCHED`) 면접 일정의 날짜(없으면 null).
 
 - `applicantType=NONE`(2026-12-06 더함): 유형이 없는 지원자만. 그 밖의 값은 그 유형의 지원자만(앞과 같다).
-- `items[]`: `{ closed, lastInterviewDate, applicantId, name, applicantType(서버가 정한 유형 코드. 유형이 없으면 빈 글), applyDeptCode, applyDeptName, finalEducation{ level, majorName, integratedPhd } | null, mainCareer{ companyName, jobDuty, employed } | null, counts{ education, work, research, certificate, activity, attachment }, attachments, questions[], questionState }`
+- `items[]`: `{ closed, lastInterviewDate, applicantId, name, isNew, applicantType(서버가 정한 유형 코드. 유형이 없으면 빈 글), applyDeptCode, applyDeptName, finalEducation{ level, majorName, integratedPhd } | null, mainCareer{ companyName, jobDuty, employed } | null, counts{ education, work, research, certificate, activity, attachment }, attachments, questions[], questionState }`
+  - `isNew`(2026-12-16 더함. 목록에만): 그 지원자를 처음 받은 날(지원자 줄을 만든 날)과 그다음 날까지 `true`. 화면이 이름 옆에 NEW 로 보인다. 다시 가져와도 처음 받은 날은 바뀌지 않는다. **목록의 순서(2026-12-16 바뀜)**: 처음 받은 때가 최신인 지원자가 먼저, 같으면 지원자ID 순서(앞에는 지원자ID 순서).
 - `closed`: 마지막 면접일이 지났는가(다음 날부터). 일정이 없으면 `false`.
 - `questions[]` · `questionState` · `questionSummary` 는 10.2 와 같은 모양이다(2026-12-05 부터 경력도 `RETRY` 상태와 `attempts` · `maxAttempts` · `nextRetryAt` · `showingPrevious` 를 쓴다. `needsRegeneration` 은 늘 `false`, `regenerationCause` 는 늘 `null` 이다: 경력은 "다시 만들 것" 표시를 두지 않고 다시 추출이 끝나면 바로 다시 만든다).
   - `status` 에 `SKIPPED`(2026-12-05 더함): 그 면접 종류에 맞춰진(`matchStatus` = `MATCHED`) 면접 일정이 없어 질문을 만들지 않았다. `check` 는 `false` 다. 일정이 맞춰지면 다음 불러오기 때 만든다.
