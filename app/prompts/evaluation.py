@@ -9,7 +9,7 @@ from langchain_core.messages import BaseMessage
 from app.prompts.common import FAIRNESS, JSON_ONLY, build_messages, feedback_block, small_talk_rule, tag, transcript_block
 
 TASK = "evaluation"
-VERSION = "v2"  # v2: 인성 면접이 아니면 사담은 근거로 쓰지 않는다
+VERSION = "v3"  # v3(2026-12-17): 사담 규칙에서 면접 이름을 뺐다. v2: PERSONALITY 가 아니면 사담은 근거로 쓰지 않는다
 
 _INSTRUCTIONS = f"""
 너는 면접 평가를 돕는다. 결과는 면접관이 참고만 하는 자료이며 합격·불합격을 정하지 않는다.
