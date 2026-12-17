@@ -14,8 +14,8 @@ COMPETENCY_TASK = "report.detailed.competencies"
 CAREER_TASK = "report.detailed.career"
 NEXT_TASK = "report.detailed.next"
 CHECKS_TASK = "report.detailed.checks"
-CHECKS_VERSION = "v1"
-VERSION = "v2"  # v2: 인성 면접이 아니면 사담은 보고서에 옮기지 않는다
+CHECKS_VERSION = "v2"
+VERSION = "v3"  # v3(2026-12-17): 사담 규칙에서 면접 이름을 뺐다. v2: PERSONALITY 가 아니면 사담은 보고서에 옮기지 않는다
 
 _COMMON = f"""
 너는 면접 보고서를 쓴다. 읽는 사람은 채용 담당자와 다음 차수 면접관이다.

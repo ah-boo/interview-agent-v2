@@ -348,15 +348,17 @@ def _qa_pairs(lines: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
 def _overview(tags: dict[str, str], detailed: bool) -> str:
     lines = _lines(tags.get("transcript", ""))
     answers = [ln for ln in lines if ln["speaker"] == "CANDIDATE"]
-    job = tags.get("job_title", "") or "해당 직무"
-    sentences = [f"{job} 면접 대화 {len(lines)}건(지원자 발화 {len(answers)}건)을 바탕으로 한 보고서입니다.",
+    job = tags.get("job_title", "").strip() or "해당 직무"
+    # 경력은 job_title 로 면접 종류 이름(기술면접 · HR면접)이 온다. "면접"을 한 번 더 붙이지 않는다
+    interview = job if job.endswith("면접") else f"{job} 면접"
+    sentences = [f"{interview} 대화 {len(lines)}건(지원자 발화 {len(answers)}건)을 바탕으로 한 보고서입니다.",
                  "지원자는 질문에 자신의 경험을 들어 답했습니다.",
                  "아래 문답과 근거 발화 번호를 함께 확인해 주세요."]
     if detailed:
         sentences += ["역량별 분석과 이력 검증은 별도 항목에 정리했습니다.", "평가는 면접관의 판단을 돕는 참고 자료입니다.",
                       "근거가 부족한 항목은 다음 차수 확인점으로 넘겼습니다."]
     return _json({
-        "headline": f"{job} 면접 요약 (전사 기준: {tags.get('basis', 'LIVE')})",
+        "headline": f"{interview} 요약 (전사 기준: {tags.get('basis', 'LIVE')})",
         "overallComment": " ".join(sentences),
         "strengths": [f"경험을 구체적으로 설명함: \"{_short(a['text'], 40)}\"" for a in answers[:2]] or ["확인된 강점 없음"],
         "concerns": ["답이 짧았던 질문은 추가 확인이 필요합니다."],

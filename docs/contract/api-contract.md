@@ -53,7 +53,7 @@
 | 이름 | 값 |
 | --- | --- |
 | `Track` | `NEW_GRAD`(신입), `EXPERIENCED`(경력) |
-| `InterviewType` | `JOB`(직무), `PERSONALITY`(인성). 신입도 경력도 면접은 이 두 가지다(2026-11-18 확인. `PT`와 `PORTFOLIO`는 없앴다) |
+| `InterviewType` | `JOB`(신입 직무 면접 · 경력 기술면접), `PERSONALITY`(신입 인성 면접 · 경력 HR면접). 신입도 경력도 면접은 이 두 가지다(2026-11-18 확인. `PT`와 `PORTFOLIO`는 없앴다) |
 | `InterviewMode` | `OFFLINE`(대면), `ONLINE`(화상) |
 | `InterviewStatus` | `WAITING`(일정 전), `SCHEDULED`, `IN_PROGRESS`, `EVALUATING`, `DONE`, `CANCELED` |
 | `RoomStatus` | `CREATED`, `LIVE`, `ENDED` |
@@ -483,7 +483,7 @@
 아직 세 레포가 합의하지 않은 제안이다. 화면의 모의 서버(`interview-frontend` 의 `src/mocks/server.js`)와 같은 모양으로 백엔드(`agentconfig` 패키지)에 먼저 만들었다. 합의하면서 바뀔 수 있다.
 
 - **에이전트 = 면접 종류 하나.** 구분(`track`) → 유형(`applicantType`) → 면접 종류 여러 개. 면접 종류마다 질문 유형, 질문 생성 설정, 꼬리 질문 추천, 리포트 작성 설정을 가진다.
-- 유형은 정해진 일곱 가지다: 신입 `OPEN` 공채 · `INTERN` 인턴 · `SCHOLARSHIP` 장학생, 경력 `PHD` 신입박사 · `CAREER` 기업경력 · `CAREER_PHD` 기업경력+박사 · `CAREER_MASTER` 기업경력+석사. 유형마다 면접 종류 둘(`PERSONALITY` 인성 면접, `JOB` 직무 면접)로 시작한다. 질문 유형은 빈 채로 시작한다.
+- 유형은 정해진 일곱 가지다: 신입 `OPEN` 공채 · `INTERN` 인턴 · `SCHOLARSHIP` 장학생, 경력 `PHD` 신입박사 · `CAREER` 기업경력 · `CAREER_PHD` 기업경력+박사 · `CAREER_MASTER` 기업경력+석사. 유형마다 면접 종류 둘(`PERSONALITY`, `JOB`)로 시작한다. 처음 이름은 구분마다 다르다: 신입은 인성 면접 · 직무 면접, **경력은 HR면접 · 기술면접**(2026-12-17 고객 요청. 코드는 같다. 이름은 관리자가 고칠 수 있으므로 화면은 서버가 준 이름을 쓴다). 질문 유형은 빈 채로 시작한다.
 - 경로의 기준은 `/api/v1`. **모두 ADMIN 만** 쓴다(아니면 `403 FORBIDDEN`). 없는 에이전트는 `404 AGENT_NOT_FOUND`.
 - 이 절의 입력 오류 코드는 `VALIDATION` 이다(다른 절의 `VALIDATION_FAILED` 와 다르다. 합의할 때 하나로 맞춘다).
 - 글 칸은 앞뒤 공백을 떼고 저장한다. 비어 있는 글은 응답에서 `""` 이다.
@@ -522,7 +522,7 @@
 
 ```json
 // Agent
-{ "id": "AGT2026120500000009", "track": "EXPERIENCED", "applicantType": "CAREER", "interviewType": "PERSONALITY", "name": "인성 면접", "order": 1,
+{ "id": "AGT2026120500000009", "track": "EXPERIENCED", "applicantType": "CAREER", "interviewType": "PERSONALITY", "name": "HR면접", "order": 1,
   "liveEnabled": true, "enabled": true,
   "questionTypes": [ { "id": "QTP2026120500000041", "name": "지원 동기와 기대", "enabled": true } ],
   "maxQuestions": 5, "maxFollowUps": 2, "followUpCount": 2, "reportItemCount": 3,
@@ -642,7 +642,7 @@
 
 ```json
 // POST /internal/v1/follow-ups/test 요청
-{ "answer": "샘플 답변", "prompt": "지침", "count": 2, "ban": "", "track": "EXPERIENCED", "interviewTypeName": "직무 면접" }
+{ "answer": "샘플 답변", "prompt": "지침", "count": 2, "ban": "", "track": "EXPERIENCED", "interviewTypeName": "기술면접" }
 // 응답
 { "items": ["꼬리 질문 글"] }
 ```
@@ -1561,7 +1561,7 @@ Agent `/health` 응답에 더한 값(4장):
 { "answer": "캡스톤에서는 제가 펌웨어를 맡았습니다. ...",
   "prompt": "답변에서 구체적이지 않은 부분을 찾아 사실과 본인의 역할을 확인하는 질문을 만든다.",
   "count": 2, "ban": "전 직장의 영업 비밀에 해당하는 내용은 묻지 않는다.",
-  "track": "EXPERIENCED", "interviewTypeName": "직무 면접" }
+  "track": "EXPERIENCED", "interviewTypeName": "기술면접" }
 // 응답 200
 { "items": [ "꼬리 질문 문장", "꼬리 질문 문장" ] }
 ```

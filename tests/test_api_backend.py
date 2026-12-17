@@ -127,7 +127,7 @@ FOLLOW_UP_TEST = {
     "answer": "캡스톤에서는 제가 펌웨어를 맡았습니다. 센서 데이터를 수집하는 모듈을 STM32 보드에 올리고 통신 프로토콜을 설계했습니다.",
     "prompt": "답변에서 구체적이지 않은 부분을 찾아 사실과 본인의 역할을 확인하는 질문을 만든다.",
     "count": 2, "ban": "전 직장의 영업 비밀에 해당하는 내용은 묻지 않는다.", "track": "EXPERIENCED",
-    "interviewTypeName": "직무 면접"}
+    "interviewTypeName": "기술면접"}
 
 
 def test_follow_ups_test_contract_shape(client, container):

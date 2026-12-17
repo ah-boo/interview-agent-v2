@@ -16,7 +16,7 @@ from app.prompts.briefing import _setting_parts, _type_parts
 from app.prompts.common import FAIRNESS, JSON_ONLY, PROFILE_RULE, build_messages, feedback_block, tag
 
 KIND_SUMMARY_TASK = "briefing.kind_summary"
-KIND_SUMMARY_VERSION = "v3"  # v3(2026-12-16): 대상 조건의 항목을 같은 이름으로 찾는다(PROFILE_RULE). v2(2026-12-15): career(면접 종류별 학력 · 경력 요약)
+KIND_SUMMARY_VERSION = "v4"  # v4(2026-12-17): career의 면접 종류를 이름이 아니라 코드로 가리킨다(경력은 기술면접 · HR면접). v3(2026-12-16): 대상 조건의 항목을 같은 이름으로 찾는다(PROFILE_RULE). v2(2026-12-15): career(면접 종류별 학력 · 경력 요약)
 CHECK_POINTS_TASK = "briefing.check_points"
 CHECK_POINTS_VERSION = "v2"  # v2(2026-12-16): PROFILE_RULE
 CHECK_QUESTIONS_TASK = "briefing.check_questions"
@@ -31,7 +31,7 @@ _KIND_SUMMARY = f"""
 - sources에는 근거가 된 지원자 자료의 항목 이름을 「지원자 정보.항목」 모양으로 적는다(예: 대내외활동.활동내용).
 - questionTypeName에는 유형의 name을 글자 그대로 적는다. 순서는 <question_types>의 순서.
 - <summary>는 이 지원자의 공통 요약이다. 참고만 한다.
-- career에는 지원자 자료의 학력 · 경력 · 활동 가운데 이 면접(<interview_type>)에서 볼 것을 **적혀 있는 사실**만으로 요약한다. 직무 면접이면 전공 · 학업 · 연구 · 경력(인턴)의 업무를, 인성 면접이면 활동 · 경험의 내용과 역할을 앞에 둔다. headline은 한 줄(40자 안팎), text는 1 ~ 2문장. 쓸 것이 없으면 career를 null로 둔다.
+- career에는 지원자 자료의 학력 · 경력 · 활동 가운데 이 면접(<interview_type>)에서 볼 것을 **적혀 있는 사실**만으로 요약한다. JOB이면 전공 · 학업 · 연구 · 경력(인턴)의 업무를, PERSONALITY이면 활동 · 경험의 내용과 역할을 앞에 둔다. headline은 한 줄(40자 안팎), text는 1 ~ 2문장. 쓸 것이 없으면 career를 null로 둔다.
 - {FAIRNESS}
 {JSON_ONLY}
 형식: {{"career": {{"headline": "", "text": ""}}, "items": [{{"questionTypeName": "", "summary": "", "sources": [""]}}]}}
