@@ -1319,7 +1319,7 @@
 - `interviewId` 는 **경력 면접 키(`EIV…`)** 다(2026-12-06. 앞에는 옛 면접의 숫자 id 였다). 면접 방(17장) · 질문 API 가 이 키를 쓴다. `status` 는 그 면접의 방에서 온다: 방이 없거나 시작 전이면 `SCHEDULED`, 진행 중이면 `IN_PROGRESS`, 끝났으면 `DONE`.
 - `status`: `SCHEDULED`(시작 전) · `IN_PROGRESS`(면접 방에서 시작함) · `DONE`(면접 방에서 끝냄). 아무도 시작하지 않은 면접은 면접 시간이 지나도 `SCHEDULED` 다.
 - `kindMissing`: 그 지원자의 유형에 면접 종류 코드와 맞는 면접 종류가 없다(또는 사용 여부가 N이고 그 면접 종류로 만든 질문도 없다. 2026-12-15 전에는 "한 번도 쓰지 않은 면접 종류"였다).
-- `matchStatus`(2026-12-05 더함. 새 DB 구상 `experienced-db.md` 3.11절): 불러올 때 지원자의 유형 + 면접 종류 코드로 면접 종류(에이전트)를 맞춘 결과. `MATCHED`(맞춤) · `DUPLICATE`(같은 지원자의 같은 면접 종류에 맞춘 일정이 이미 있다. 빠른 일정 하나만 맞춘다. 겹친 일정은 줄만 보이고 면접은 만들지 않는다) · `UNKNOWN_KIND`(그 유형에 없는 면접 종류) · `NO_TYPE`(지원자의 유형을 정하지 못함) · `NO_APPLICANT`(우리 쪽에 없는 지원자). `interviewTypeName` · `kindMissing` 은 일정에 맞춰 저장한 면접 종류로 정한다(2026-12-07. 면접 방 · 질문이 쓰는 것과 같다). 맞추지 못한 일정은 앞과 같이 읽을 때 유형 + 면접 종류 코드로 찾는다.
+- `matchStatus`(2026-12-05 더함. 새 DB 구상 `experienced-db.md` 3.11절): 불러올 때 지원자의 유형 + 면접 종류 코드로 면접 종류(에이전트)를 맞춘 결과. `MATCHED`(맞춤) · `DUPLICATE`(같은 지원자의 같은 면접 종류에 맞춘 일정이 이미 있다. 빠른 일정 하나만 맞춘다. 겹친 일정은 줄만 보이고 면접은 만들지 않는다. **다시 등록된 면접(2026-12-18 사용자 결정)**: 같은 지원자 · 같은 면접 종류 코드로 다른 면접ID 의 일정이 오면, 면접일이 지났지만 진행하지 않은(면접 방을 시작하지 않은) 일정은 뒤에 잡힌 일정으로 바꾸고(옛 일정은 지움 표시. 채용 쪽에 남아 다시 와도 받지 않는다), 진행한 면접이 있으면 새로 온 일정은 받지 않는다(저장하지 않는다). 그래서 `DUPLICATE` 는 둘 다 진행하지 않았고 면접일도 지나지 않은 일정이 겹쳤을 때만 남는다.) · `UNKNOWN_KIND`(그 유형에 없는 면접 종류) · `NO_TYPE`(지원자의 유형을 정하지 못함) · `NO_APPLICANT`(우리 쪽에 없는 지원자). `interviewTypeName` · `kindMissing` 은 일정에 맞춰 저장한 면접 종류로 정한다(2026-12-07. 면접 방 · 질문이 쓰는 것과 같다). 맞추지 못한 일정은 앞과 같이 읽을 때 유형 + 면접 종류 코드로 찾는다.
 - `interviewers[]` 의 `name` · `department` 는 저장하지 않고 사내 사람 정보(`USERS`)에서 찾는다(2026-12-05. 없으면 `name` 은 `"-"`, `department` 는 빈 글자). `endTime` 은 끝 시각이 없거나 시작보다 늦지 않으면 빈 글자다.
 - `days` 는 `q` 에 맞는 날만(`date` 로 거르기 전), 나머지 숫자는 전체의 것이다. `unscheduled` 는 일정이 없는 지원자다.
 
@@ -1466,7 +1466,7 @@
 - `{id}` 는 경력 면접 키(11장의 `interviewId`, `EIV…`)다. 면접 방 · 질문(17장)이 같은 키를 쓴다.
 - **면접 키 찾기(2026-12-18 사용자 결정)**: 경력 면접 화면의 주소는 면접 키 대신 **면접 종류 코드와 지원자 번호**로 만든다(글로벌인재채용이 두 값을 함께 써서, 주소를 따로 주고받지 않고 바로가기를 만든다). 면접 전 `/interviews/exp/{interviewType}/{applicantId}`, 면접 방은 끝에 `/room`, 면접 후는 끝에 `/review`. 화면은 이 API 로 면접 키를 찾은 뒤 위의 면접 하나를 읽는다. API 의 `{id}`(면접 하나 · 면접 방 · 질문)는 그대로 면접 키다.
   - `interviewType`: 채용 시스템이 준 면접 종류 코드 그대로(11장 일정 한 줄의 `interviewType`. 예 `JOB` · `PERSONALITY`). `applicantId`: 지원자 번호. 둘 다 꼭 준다(없으면 400 `VALIDATION_FAILED`).
-  - 지원자 한 명에게 같은 종류의 면접은 하나다. 겹쳐 들어온 일정은 하나만 짝이 맞고(`MATCHED`) 나머지는 `DUPLICATE` 로 남으므로(11.3), 짝이 맞은 일정을 먼저 고른다. 그래도 둘 이상이면 고르지 않고 409 `EXP_INTERVIEW_AMBIGUOUS`.
+  - 지원자 한 명에게 같은 종류의 면접은 하나다. 겹쳐 들어온 일정은 하나만 짝이 맞고(`MATCHED`) 나머지는 `DUPLICATE` 로 남으므로(11.3), 짝이 맞은 일정을 먼저 고른다(없으면 남은 일정을 본다). 그래도 둘 이상이면 고르지 않고 409 `EXP_INTERVIEW_AMBIGUOUS`. 그래서 겹친(`DUPLICATE`) 일정은 이 주소로 열 수 없고, 내 면접 목록(화면)은 그 줄을 "겹친 일정"으로 보이며 열지 않는다.
   - 그런 일정이 없으면(아직 가져오지 않았다) 404 `EXP_INTERVIEW_NOT_READY`. 있지만 내가 면접위원이 아니면 404 `MY_INTERVIEW_NOT_FOUND`.
 - 목록의 한 줄: 관리자 경력의 일정 한 줄(11.2) + `report`(끝난 면접의 리포트 작업 상태, 아니면 `null`).
 - 면접 하나: 일정 한 줄 + `{ agent, brief, kindSummary, myPersona, defaultPersona, regen, defaultRenewed, personas[], personaId, personaStale, durationMinutes, followUp{ pick, max }, regenLocked, startableToday, questions[], questionNote, report, myMail, transcript }`.
@@ -1501,7 +1501,7 @@
 | 404 | `GROUP_APPLICANT_NOT_FOUND` | 그 조의 지원자가 아니다 |
 | 404 | `MY_INTERVIEW_NOT_FOUND` | 내가 면접위원인 면접이 아니다 |
 | 404 | `EXP_INTERVIEW_NOT_READY` | 면접 키 찾기: 그 지원자 · 그 면접 종류의 면접 일정이 없다(아직 가져오지 않았다) |
-| 409 | `EXP_INTERVIEW_AMBIGUOUS` | 면접 키 찾기: 그 지원자 · 그 면접 종류의 짝이 맞은 면접 일정이 둘 이상이다 |
+| 409 | `EXP_INTERVIEW_AMBIGUOUS` | 면접 키 찾기: 그 지원자 · 그 면접 종류의 면접 일정을 하나로 정할 수 없다(짝이 맞은 일정이 둘 이상이거나, 짝이 맞은 일정 없이 둘 이상) |
 | 409 | `QUESTION_CHANGED` | (신입) 물었음 표시를 하려는 질문이 지금 쓰는 기본 질문(또는 그 짝인 페르소나 질문)이 아니다. (경력. 2026-12-06 더함) 다시 만들려고 고른 질문이 지금 내게 보이는 질문이 아니다 |
 | 409 | `REGEN_LOCKED` | (경력) 면접이 시작된 뒤에는 질문을 바꿀 수 없다 |
 | 409 | `REGEN_NO_AGENT` | (경력) 면접 종류가 없거나 꺼져 있다 |
