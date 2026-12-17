@@ -975,7 +975,7 @@
 - `questionState`: `RUNNING`(만드는 중이거나 다시 시도를 기다리는 것이 있다) · `CHECK`(확인이 필요한 것이 있다) · `OK`. 쿼리 `questionState=CHECK` 는 확인이 필요한 지원자만, `questionState=OK`(2026-12-16 더함. 신입. 질문 탭의 "질문 상태" 고르기)는 정상인 지원자만 남긴다.
 - `questionSummary`(거르기 전 전체): `{ total, ok, check, running, generated, byStatus: { OK, SHORT, FALLBACK, FAILED, NONE, RUNNING, RETRY, SKIPPED }, locked, lastBatchAt, nextBatchAt }`. `running` 은 `questionState` 가 `RUNNING` 인 지원자 수다.
   - `generated`(2026-12-14 더함): 질문을 다 만든 적이 있는(지금 쓰는 질문이 있는) 지원자 × 면접 종류 수.
-  `lastBatchAt` · `nextBatchAt` 는 항상 null 이고 화면이 쓰지 않는다(저녁 자동 생성의 때는 14장의 `GET /admin/night-batch` 가 준다. 2026-11-30). `byStatus.SKIPPED` 는 신입에서는 항상 0 이고, 경력에서는 맞춰진 면접 일정이 없어 질문을 만들지 않은 면접 종류의 수다(11.3. 2026-12-05).
+  `lastBatchAt` · `nextBatchAt` 는 항상 null 이고 화면이 쓰지 않는다(저녁 자동 생성의 때는 14장의 `GET /admin/night-batch` 가 준다. 2026-11-30). `byStatus.SKIPPED` 는 신입에서는 항상 0 이고, 경력에서는 쓰지 않는 면접 종류라 질문을 만들지 않은 수다(11.3. 2026-12-05).
 
 지원자 한 명 `GET /new-grad/applicants/{applicantNo}`(다시 만들기의 응답도 같은 모양) → `{ applicant, brief, briefInfo, interviews, questionState }`.
 
@@ -1211,7 +1211,7 @@
 
 - 경력은 엑셀을 올리지 않고 채용 시스템에서 **가져온다**. 가져오는 곳은 교체 지점(`ExperiencedSource`)이고, 지금 구현은 지어낸 견본(`app.experienced.source=fake`) 하나다. 고객 채용 시스템 연동은 아직 없다.
 - 가져오는 정보는 9종이다: 지원자 기본, 학력, 근무경력, 연구경력, 어학자격, 면담/지원활동, 지원동기, 첨부파일, 면접 일정. 모두 지원자 ID로 이어진다. 면접 일정은 받은 DB 구조에 없는 제안 값이다.
-- **새 지원자만 받는다**(2026-12-05. 새 DB 구상 `experienced-db.md` 2절): 불러올 때 받은 지원자 ID를 우리 쪽과 견주어, 없는 지원자만 넣는다. 이미 있는 지원자는 정보 · 첨부파일을 다시 받지 않는다. 받은 지원자마다 새로 받았는지(`NEW`) 건너뛰었는지(`EXISTS`) 남긴다. 면접 일정만 불러올 때마다 갱신한다.
+- **없는 지원자는 새로 받고, 수정된 지원자는 지우고 새로 만든다**(2026-12-17. 앞에는 새 지원자만 받았다): 채용 시스템의 뷰에서 기준일(수정일이 있으면 수정일, 없으면 등록일. 시각까지)이 읽는 범위(처음에는 최근 1년(`app.experienced.initial-window-days`), 그 뒤에는 최근 7일(`app.experienced.sync-window-days`. 마지막 성공이 그보다 오래됐으면 그때부터)) 안인 지원자를 모두 읽어 우리 쪽과 **내용을 비교한다**(기준일은 읽는 범위만 거른다. 수정됐는지는 내용으로 가른다). 우리 쪽에 없으면 새로 받고(`NEW`), 받은 내용이 하나라도 다르면 그 지원자의 첨부파일 · 사전 리포트 · 질문을 모두 지우고 새 지원자처럼 다시 만들며(`UPDATED`), 그 밖에는 건너뛴다(`EXISTS`). **지원자 정보 받기와 면접 일정 받기는 따로 돈다**: 한 번 누르면(또는 정해진 때에) 차례로 돌고, 기록과 성공 · 실패가 따로 남는다. 면접 일정은 받는 날이거나 그 뒤의 것만 읽어 비교한다(11.3).
 - **유형은 서버가 정한다**(2026-12-05): 채용 시스템의 경력유형은 받지 않고, 처음 받을 때 학력(졸업한 학위) · 근무경력으로 `PHD` · `CAREER` · `CAREER_PHD` · `CAREER_MASTER` 가운데 하나를 정한다. 맞는 유형이 없으면 유형이 없는 지원자다(11.3).
 - **블라인드**: 성별, 국적 칸(`app.experienced.blind-columns`)은 저장하지 않는다. 사전 리포트의 `excluded` 에 이름만 남는다. 병역(병역구분 · 병역기간)은 2026-12-15 블라인드에서 빼 저장만 한다(응답 · Agent 에는 주지 않는다).
 - 지원자는 기존 면접자로, 면접 일정은 기존 면접(2.5)과 면접위원 배정으로 맞춘다. 일정의 면접위원은 사번으로 사용자를 찾고, 없으면 `INTERVIEWER` 계정을 만든다. 면접 배정이 면접위원 권한(8장)의 근거가 된다.
@@ -1224,7 +1224,7 @@
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
 | GET | `/experienced/applicant-sync` | 가져온 정보마다 건수, 마지막으로 불러온 기록과 그 결과(새로 받은 지원자) |
-| POST | `/experienced/applicant-sync` | 지금 불러온다(새 지원자만 받는다). 응답은 위와 같은 모양. 불러오는 중이면 409 `IMPORT_RUNNING`. 서버도 매일 저녁 7시 30분에 같은 일을 스스로 한다(2026-12-17. 그 기록의 `lastSync.by` 는 "시스템"). 새 경로 · 칸은 없다 |
+| POST | `/experienced/applicant-sync` | 지금 불러온다(지원자 정보 받기 → 면접 일정 받기. 없는 지원자는 새로 받고 수정된 지원자는 정보를 바꾼다. 2026-12-17). 응답은 위와 같은 모양. 불러오는 중이면 409 `IMPORT_RUNNING`. 서버도 매일 저녁 7시 30분에 같은 일을 스스로 한다(2026-12-17. 그 기록의 `lastSync.by` 는 "시스템"). 둘 가운데 하나가 실패하면 그 오류로 답하고(502 `EXP_SOURCE_FAILED` 등) 다른 하나의 결과는 남는다 |
 | GET | `/experienced/applicants?q=&applicantType=&applyDeptName=&briefState=&questionState=&needsCheck=&interviewType=&page=&size=` | 지원자 목록, 질문 생성 결과, 첨부파일 요약(`interviewType`: 질문 탭의 면접 종류. 2026-12-15) |
 | GET | `/experienced/applicants/{applicantId}?personaId=` | 지원자 한 명: 사전 리포트, 면접 종류마다 질문, 첨부파일마다 추출 결과(`personaId`: 그 페르소나의 질문으로. 2026-12-15) |
 | POST | `/experienced/applicants/{applicantId}/questions/regenerate` | 그 지원자의 질문 다시 만들기(지금 쓰는 사전 리포트가 없으면 사전 리포트도). body `{ interviewType? }` |
@@ -1243,24 +1243,26 @@
 ```json
 { "items": [{ "table": "exp_applicant", "name": "지원자 기본", "rows": 24 }],
   "lastSync": { "importId": "EXI2026120500000002", "at": "2026-12-05T09:00:00+09:00", "by": "김서연",
-                "applicants": 24, "added": 2, "existing": 22, "skipped": 22, "untyped": 0, "attachments": 4, "interviews": 46, "scheduleAlerts": 0, "kept": 8 },
+                "applicants": 24, "added": 2, "updated": 1, "existing": 21, "skipped": 21, "untyped": 0, "attachments": 4, "interviews": 46, "scheduleAlerts": 0, "kept": 8 },
   "applicantCount": 24, "untypedCount": 1, "hiddenCount": 0,
   "results": [{ "applicantId": "EX-2026-0023", "name": "류소민", "result": "NEW", "applicantType": "CAREER" }],
+  "lastScheduleSync": { "importId": "EXI2026120500000003", "at": "2026-12-05T09:00:02+09:00", "by": "김서연", "interviews": 46, "scheduleAlerts": 0 },
   "lastFailure": null,
   "running": false }
 ```
 
 - `items[].table`: `exp_applicant` · `exp_education` · `exp_work_career` · `exp_research_career` · `exp_language_cert` · `exp_activity` · `exp_motivation`(지원동기. 2026-12-05 더함) · `exp_attachment` · `exp_interview`.
-- `lastSync` 는 성공한 가장 최근의 불러오기다. 불러온 적이 없으면 `null`.
+- `lastSync` 는 성공한 가장 최근의 **지원자 정보 받기**다(2026-12-17 부터 면접 일정 받기는 `lastScheduleSync`). 불러온 적이 없으면 `null`.
   - `importId`: 불러오기 기록의 ID(`EXI` + 날짜 8자리 + 번호 8자리). `by`: 불러오기를 누른 관리자의 이름(작업이 불러왔으면 `시스템`, 사내 사람 정보(`USERS`)에 없으면 `-`).
-  - `applicants`: 이번에 받은 지원자 수(2026-12-05 부터. 앞에는 가져온 뒤의 지원자 수였다. 우리 쪽 지원자 수는 `applicantCount`).
-  - `added`: 새로 받은 지원자 수. `existing`: 우리 쪽에 이미 있어 건너뛴 지원자 수. `skipped`(2026-12-06 더함): `existing` 과 같은 값의 새 이름(목업이 쓰는 이름. `existing` 은 프런트가 옮긴 뒤 지운다). `untyped`: 새로 받은 지원자 가운데 유형을 정할 수 없는 지원자 수. `attachments`: 새로 받은 지원자의 첨부파일 수. `interviews`: 받은 면접 일정 수.
-  - `scheduleAlerts`(2026-12-05 더함): 그 불러오기가 끝났을 때 맞춘 결과가 `MATCHED` 가 아닌 면접 일정 수(아래 `matchStatus`).
+  - `applicants`: 이번에 채용 시스템에서 읽은 지원자 수(기준일이 읽는 범위 안인 지원자)(2026-12-05 부터. 앞에는 가져온 뒤의 지원자 수였다. 우리 쪽 지원자 수는 `applicantCount`).
+  - `added`: 새로 받은 지원자 수. `updated`(2026-12-17 더함): 수정되어 정보를 바꾼 지원자 수. `existing`: 바뀐 것이 없어(또는 면접일이 지났거나 면접을 시작해) 건너뛴 지원자 수. `skipped`(2026-12-06 더함): `existing` 과 같은 값의 새 이름(목업이 쓰는 이름. `existing` 은 프런트가 옮긴 뒤 지운다). `untyped`: 새로 받거나 수정된 지원자 가운데 유형을 정할 수 없는 지원자 수. `attachments`: 새로 받은 지원자의 첨부파일 수와 수정된 지원자의 넣은 · 바뀐 · 지운 첨부파일 수. `interviews`: 받은 면접 일정 수(성공한 가장 최근의 면접 일정 받기의 값. `lastScheduleSync.interviews` 와 같다).
+  - `scheduleAlerts`(2026-12-05 더함): 성공한 가장 최근의 면접 일정 받기가 끝났을 때 맞춘 결과가 `MATCHED` 가 아닌 면접 일정 수(아래 `matchStatus`).
   - `kept`: 면접일이 지나 면접 일정을 그대로 두는 지원자 수(지금 기준으로 센다).
+- `lastScheduleSync`(2026-12-17 더함): 성공한 가장 최근의 **면접 일정 받기** `{ importId, at, by, interviews, scheduleAlerts }`. 받은 적이 없으면 `null`. `interviews` 는 받은 면접 일정 수(면접일이 받는 날이거나 그 뒤인 것).
 - `untypedCount`(2026-12-06 더함): 지금 목록에 보이는 지원자 가운데 유형이 없는 지원자 수(유형이 없으면 질문을 만들지 않는다. 화면이 알린다). `hiddenCount`(2026-12-06 더함): 아래 "30일 뒤 숨기기"로 목록에서 빠진 지원자 수. `applicantCount` · `items[].rows` 는 숨긴 지원자를 빼고 센다.
 - **30일 뒤 숨기기(2026-12-06. 목업과 같다)**: 유형이 있는 지원자 가운데 마지막 면접일 + 30일이 지난 지원자는 경력의 목록 · 면접 일정 · AI 리포트 · 면접위원 화면 어디에도 나오지 않는다(지원자 한 명 · 면접 하나를 주소로 열어도 404). 줄은 지우지 않고 읽을 때 뺀다. 날 수는 백엔드 설정 `app.experienced.hide-days`(기본 30). 유형이 없는 지원자는 숨기지 않는다(유형이 없음을 확인해야 해서). **마지막 면접일은 맞춰진 일정(`matchStatus` 가 `MATCHED`)만으로 센다(2026-12-07. 새 DB 구상 `experienced-db.md` 2절 4번)**: 겹친 일정(`DUPLICATE`) · 그 유형에 없는 면접 종류의 일정(`UNKNOWN_KIND`)은 세지 않는다. 그런 일정만 있는 지원자는 숨기지 않고, 마지막 면접일이 지났는지로 거는 잠금(`closed`, 첨부파일 · 질문의 `locked`)도 걸리지 않는다.
-- `results[]`: 그 불러오기에서 새로 받은 지원자(`NEW`)마다 한 줄, 지원자 ID 순. `applicantType` 은 그때 정한 유형 코드(유형이 없으면 `null`). 불러온 적이 없으면 빈 배열. **2026-12-07 부터 건너뛴 지원자(`EXISTS`)는 싣지 않는다**: 불러올 때마다 이미 있는 지원자 전부가 실려 응답이 지원자 수만큼 커졌다(화면은 새로 받은 지원자만 보인다). 건너뛴 수는 `lastSync.existing` · `skipped` 다. `result` 칸은 그대로 둔다(늘 `NEW`).
-- `lastFailure`: 가장 최근의 불러오기가 실패했으면 `{ importId, at, by, reason }`, 아니면 `null`. 실패한 불러오기는 아무것도 바꾸지 않는다(모두 되돌린다).
+- `results[]`: 성공한 가장 최근의 지원자 정보 받기에서 새로 받은 지원자(`NEW`)와 수정된 지원자(`UPDATED`. 2026-12-17 더함)마다 한 줄. 새로 받은 지원자 먼저, 그 안에서는 지원자 ID 순. `applicantType` 은 그때 정한 유형 코드(유형이 없으면 `null`). 불러온 적이 없으면 빈 배열. 건너뛴 지원자(`EXISTS`)는 싣지 않는다(수는 `lastSync.existing`).
+- `lastFailure`: 지원자 정보 받기 · 면접 일정 받기 가운데 가장 최근 것이 실패한 쪽이 있으면 `{ importId, kind, at, by, reason }`(둘 다 실패했으면 더 최근 것), 아니면 `null`. `kind`(2026-12-17 더함): `APPLICANT`(지원자 정보) · `SCHEDULE`(면접 일정). 실패한 받기는 아무것도 바꾸지 않는다(그 받기만 되돌린다). `running`: 둘 가운데 하나라도 불러오는 중이면 `true`.
 - `running`: 지금 불러오는 중인가.
 
 지원자 목록 `GET /experienced/applicants` → `{ items, page, size, total, questionSummary, briefSummary, attachmentSummary, checkCount, interviewKinds }`.
@@ -1277,7 +1279,7 @@
   - `isNew`(2026-12-16 더함. 목록에만): 그 지원자를 처음 받은 날(지원자 줄을 만든 날)과 그다음 날까지 `true`. 화면이 이름 옆에 NEW 로 보인다. 다시 가져와도 처음 받은 날은 바뀌지 않는다. **목록의 순서(2026-12-16 바뀜)**: 처음 받은 때가 최신인 지원자가 먼저, 같으면 지원자ID 순서(앞에는 지원자ID 순서).
 - `closed`: 마지막 면접일이 지났는가(다음 날부터). 일정이 없으면 `false`.
 - `questions[]` · `questionState` · `questionSummary` 는 10.2 와 같은 모양이다(2026-12-05 부터 경력도 `RETRY` 상태와 `attempts` · `maxAttempts` · `nextRetryAt` · `showingPrevious` 를 쓴다. `needsRegeneration` 은 늘 `false`, `regenerationCause` 는 늘 `null` 이다: 경력은 "다시 만들 것" 표시를 두지 않고 다시 추출이 끝나면 바로 다시 만든다).
-  - `status` 에 `SKIPPED`(2026-12-05 더함): 그 면접 종류에 맞춰진(`matchStatus` = `MATCHED`) 면접 일정이 없어 질문을 만들지 않았다. `check` 는 `false` 다. 일정이 맞춰지면 다음 불러오기 때 만든다.
+  - `status` 의 `SKIPPED`: 쓰지 않는(`enabled` = false) 면접 종류라 질문을 만들지 않았다. `check` 는 `false` 다. **2026-12-17 부터 면접 일정이 없어도 질문을 만든다**(앞에는 맞춰진 면접 일정이 없으면 `SKIPPED` 였다). `regenerationCause` 는 그대로 늘 `null` 이다(수정된 지원자는 표시 없이 바로 다시 만든다).
   - `missingAttachments`(2026-12-05 부터 채운다): 그 질문에 쓴 사전 리포트가 쓰지 못한 첨부파일의 파일 이름(추출 실패 · 글자 적음 · 받기 실패). `changedAttachments`: 그 사전 리포트를 만든 뒤에 추출 결과가 바뀐 첨부파일의 파일 이름(다시 추출이 끝나면 바로 다시 만들므로 보통 비어 있다. 면접일이 된 면접 종류가 있어 다시 만들지 않은 지원자에게는 남는다).
 - `attachments`(그 지원자의 첨부파일 요약): `{ total, ok, low, failed, running, locked, issues, check, state, reason }`. `state`: `NONE`(첨부파일 없음) · `RUNNING` · `CHECK` · `OK`. 면접일이 지난 지원자는 `locked` 이고, 잘못 추출된 파일이 있어도 `check` 는 0이다(`issues` 에 그 수가 남는다).
 - `attachmentSummary`(전체): `{ total, byStatus{ OK, LOW, FAILED, RUNNING }, byMethod{ TEXT, OCR }, check, running, noFile, locked, lockedIssues, lastExtractAt }`. `check` · `running` · `noFile` · `locked` · `lockedIssues` 는 지원자 수다.
@@ -1305,7 +1307,7 @@
   - `text`: 뽑은 글(실패 · 추출 중이면 빈 글). `chars`: 빈칸을 뺀 글자 수. `round`: 화면에서 다시 추출한 횟수.
   - `issue`: 글자 적음 · 실패인가. `check`: 확인이 필요한가(`issue` 이고 `locked` 가 아니다).
 
-면접 일정 `GET /experienced/schedule` → `{ items, days[{ date, count }], total, dayCount, byType[{ interviewType, interviewTypeName, count }], kindMissing, unscheduled[], applicantCount, lastSync, interviewerCount, matched, page, size }`.
+면접 일정 `GET /experienced/schedule` → `{ items, days[{ date, count }], total, dayCount, byType[{ interviewType, interviewTypeName, count }], kindMissing, unscheduled[], applicantCount, lastSync, lastScheduleSync(2026-12-17 더함. 11.2 의 가져오기와 같은 모양: 성공한 가장 최근의 면접 일정 받기), interviewerCount, matched, page, size }`.
 
 - **기간 · 페이지(2026-12-07 더함)**: 일정이 많으면 "전체"가 일정 전부(수천 건, 수 MB)를 한 번에 보냈다.
   - `from` · `to`(`YYYY-MM-DD`, 둘 다 선택): 그 날짜들 사이(두 날 포함)의 일정만. `date` 를 주면 `date` 가 먼저다(그날만). 날짜 꼴이 아니면 맞는 줄이 없다(`date` 와 같다).
@@ -1346,14 +1348,20 @@
 
 - **불러오기**(2026-12-05. 새 DB 구상 `experienced-db.md` 2절):
   - **한 번에 하나만 돈다.** 불러오는 중이면 409 `IMPORT_RUNNING`. 불러오던 서버가 멈춰 30분 넘게 "불러오는 중"으로 남은 기록은 실패로 돌리고 새로 시작한다.
-  - **새 지원자만 받는다.** 받은 지원자 ID를 우리 쪽 지원자(지운 것 포함)와 견주어, 없는 지원자만 지원자 정보 일곱 가지(지원자 기본 ~ 지원동기)와 첨부파일 목록에 넣는다. 이미 있는 지원자는 다시 받지 않으므로 채용 시스템에서 나중에 고친 내용은 들어오지 않는다. 이번에 오지 않은 지원자도 그대로 둔다(지우지 않는다).
-  - **유형 판정**: 박사 졸업 + 근무경력 → `CAREER_PHD`, 석사 졸업(박사 졸업 없음) + 근무경력 → `CAREER_MASTER`, 둘 다 없음 + 근무경력 → `CAREER`, 박사 졸업 + 근무경력 없음 → `PHD`, 그 밖은 유형 없음. 학위는 졸업여부가 "졸업"인 줄만 인정한다(수료 · 재학 · 중퇴는 아니다). 석박사통합은 박사로 본다. 근무경력은 줄이 하나라도 있으면 있음이다(연구경력은 아니다). 유형은 처음 받을 때 한 번 정한다.
+  - **지원자 정보 받기**(2026-12-17 바뀜. 앞에는 새 지원자만 받았다): 채용 시스템에서 기준일(수정일이 있으면 수정일, 없으면 등록일)이 읽는 범위 안인 지원자와 그 지원자의 정보 일곱 가지(지원자 기본 ~ 지원동기) · 첨부파일 목록을 읽어 우리 쪽 지원자(지운 것 포함)와 비교한다. 읽는 범위는 처음에는 최근 1년(`app.experienced.initial-window-days`), 그 뒤에는 최근 7일(`app.experienced.sync-window-days`. 마지막 성공이 그보다 오래됐으면 그때부터)다.
+    - 우리 쪽에 없으면 새로 받는다(`NEW`).
+    - 있고, **받은 내용(정보 일곱 가지와 첨부파일 목록)이 우리 DB 의 것과 하나라도 다르면** 수정된 지원자다(`UPDATED`). 기준일이 아니라 내용으로 가른다: 서버가 우리 DB 의 그 지원자 정보와 받은 정보를 순서대로 칸마다 비교한다(기준일 · 데이터기준일은 비교하지 않는다. 블라인드 칸은 저장하지 않아 비교에 없다). 수정된 지원자는 **첨부파일 · 사전 리포트 · 질문(페르소나 묶음 포함)을 모두 지우고** 정보 일곱 가지를 새 내용으로 바꾼 뒤, 새 지원자처럼 첨부파일을 모두 다시 받고 사전 리포트와 질문을 새로 만든다(만든 까닭 `FIRST`). 만드는 동안에는 앞의 사전 리포트 · 질문이 보이지 않는다.
+    - 그 밖에는 건너뛴다(`EXISTS`): 내용이 같다(기준일만 바뀌어도 건너뛴다). 또는 **면접일이 지났거나 면접 방을 시작한 면접이 하나라도 있는 지원자**다(보던 사전 리포트 · 질문이 바뀌지 않게 수정된 내용을 받지 않는다. `BRIEF_LOCKED` 와 같은 기준).
+    - 이번에 읽히지 않은 지원자는 그대로 둔다(지우지 않는다).
+  - **받은 값은 자르지 않는다**(2026-12-17): 채용 시스템의 값이 우리 칸보다 길면 저장하지 않고 409 `EXP_VALUE_TOO_LONG` 으로 멈춘다(그 불러오기는 실패로 남고, `lastFailure.reason` 에 어느 지원자 · 면접의 어느 칸이 몇 자인지 적힌다). 칸 크기를 맞춘 뒤 다시 가져온다.
+  - **유형 판정**: 박사 졸업 + 근무경력 → `CAREER_PHD`, 석사 졸업(박사 졸업 없음) + 근무경력 → `CAREER_MASTER`, 둘 다 없음 + 근무경력 → `CAREER`, 박사 졸업 + 근무경력 없음 → `PHD`, 그 밖은 유형 없음. 학위는 졸업여부가 "졸업"인 줄만 인정한다(수료 · 재학 · 중퇴는 아니다). 석박사통합은 박사로 본다. 근무경력은 줄이 하나라도 있으면 있음이다(연구경력은 아니다). 유형은 받을 때(새로 받을 때와 수정된 정보를 받을 때) 정한다.
   - 유형이 없는 지원자도 정보는 저장한다. 맞는 면접 종류가 없어 질문과 사전 리포트는 만들지 않는다.
-  - **면접 일정**은 불러올 때마다 갱신한다(2026-12-05 바뀜. 새 DB 구상 2절 6번). 면접ID로 견주어 바뀐 일정은 고치고, 새 일정은 넣고, 오지 않은 일정은 지운다(지움 표시). **면접일이 지났거나 면접 방을 시작한 일정은 바꾸지 않는다**(오지 않아도 지우지 않는다. 앞에는 지원자의 마지막 면접일이 지났는지로 보았다. 이제 일정마다 본다). 면접위원은 빠진 사람을 지우고 새 사람을 넣는다(남는 사람의 줄은 그대로 둔다. 2026-12-17). 필수 칸(면접ID · 지원자ID · 면접 종류 · 면접일 · 시작 시각)이 빈 줄과 면접ID가 겹친 줄은 받지 않는다.
-  - 불러오기 한 번은 한 트랜잭션이다. 실패하면 모두 되돌리고 기록만 실패로 남는다(`lastFailure`).
+  - **면접 일정 받기**(2026-12-17: 지원자 정보 받기와 따로 돈다. 지원자 정보 받기가 실패해도 돈다): **면접일이 받는 날이거나 그 뒤인 일정만 읽어** 우리 쪽과 견준다(지난 일정은 읽지 않는다. 처음 들여올 때는 `app.experienced.schedule-past-days` 로 앞당길 수 있다). 아직 우리 쪽에 없는 지원자의 일정은 `NO_APPLICANT` 로 두었다가 지원자가 들어온 뒤의 면접 일정 받기 때 잇는다. 면접ID로 견주어 바뀐 일정은 고치고, 새 일정은 넣고, 오지 않은 일정은 지운다(지움 표시). **면접일이 지났거나 면접 방을 시작한 일정은 바꾸지 않는다**(오지 않아도 지우지 않는다. 앞에는 지원자의 마지막 면접일이 지났는지로 보았다. 이제 일정마다 본다). 면접위원은 빠진 사람을 지우고 새 사람을 넣는다(남는 사람의 줄은 그대로 둔다. 2026-12-17). 필수 칸(면접ID · 지원자ID · 면접 종류 · 면접일 · 시작 시각)이 빈 줄과 면접ID가 겹친 줄은 받지 않는다.
+  - 지원자 정보 받기와 면접 일정 받기는 저마다 한 트랜잭션이다(2026-12-17). 실패하면 그 받기만 모두 되돌리고 기록만 실패로 남는다(`lastFailure`).
 - **사전 리포트와 질문 만들기**(2026-12-05 바뀜. 새 DB 구상 `experienced-db.md` 2절 9번. 신입과 같은 방식으로 자기 표에 상태와 다시 시도를 둔다. AI 작업 `BRIEFING` 을 거치지 않는다):
   - **사전 리포트**는 지원자마다 하나다. 유형이 정해진 지원자의 첨부파일이 모두 끝난 상태(추출 완료 · 글자 적음 · 추출 실패 · 받기 실패)가 되면 만든다. 그때의 첨부파일을 남긴다(쓴 파일과 추출 회차, 못 쓴 파일과 그 까닭).
-  - **질문**은 면접 일정이 맞춰진(`MATCHED`) 면접 종류에만 만든다. 사전 리포트가 끝난 뒤에(성공 · 실패) 만든다. 일정이 나중에 맞춰지면 그 불러오기 때 만든다. 맞춰진 일정이 없는 면접 종류는 `SKIPPED` 다.
+  - **질문**은 지원자의 유형에 있는, 쓰는 면접 종류마다 만든다(2026-12-17 바뀜: **면접 일정이 없어도 만든다.** 앞에는 일정이 맞춰진 면접 종류에만 만들었다). 사전 리포트가 끝난 뒤에(성공 · 실패) 만들고, 기본 질문이 끝나면 페르소나 묶음도 만든다.
+  - **수정된 지원자**(2026-12-17): 다시 불러와 정보가 바뀌면 사전 리포트와 기본 질문을 스스로 다시 만든다(새 줄이 지금 쓰는 줄이 되고 앞의 줄은 지난 줄로 남는다). 첨부파일이 함께 바뀌었으면 그 추출이 끝난 뒤에 만든다.
   - **다시 추출이 끝나면** 사전 리포트와 기본 질문을 스스로 다시 만든다(새 줄이 지금 쓰는 줄이 되고 앞의 줄은 지난 줄로 남는다). 면접위원이 다시 만든 질문은 그대로 둔다. 2026-12-16 바뀜:
     - 쓰는 파일이나 **추출한 글이 앞과 달라졌을 때만** 다시 만든다. 글이 같으면 사전 리포트와 질문을 그대로 둔다.
     - 질문이 잠긴 면접 종류가 **하나라도** 있으면(면접일이 지났거나 면접을 시작했다. 당일은 잠기지 않는다) 사전 리포트와 질문을 모두 그대로 둔다(`BRIEF_LOCKED` 와 같은 규칙). 앞에는 잠긴 면접 종류의 질문만 그대로 두고 사전 리포트는 다시 만들었다.
@@ -1387,7 +1395,7 @@
 | 404 | `EXP_REPORT_NOT_FOUND` | 끝난 면접이 아니다 |
 | 409 | `QUESTION_LOCKED` | 면접일이 지났거나 면접을 시작해 질문을 다시 만들 수 없다(면접일 당일이어도 면접을 시작하기 전에는 만들 수 있다. 2026-12-16 바뀜) |
 | 409 | `QUESTION_NO_AGENT` | 없거나 쓰지 않는 면접 종류다 |
-| 409 | `QUESTION_NO_SCHEDULE` | 그 면접 종류에 맞춰진 면접 일정이 없다(2026-12-05 더함) |
+| 409 | `QUESTION_NO_SCHEDULE` | (2026-12-17 없앰: 면접 일정이 없어도 질문을 만든다) |
 | 409 | `QUESTION_RUNNING` | 이미 만드는 중이거나 다시 시도를 기다리는 중이다 |
 | 409 | `QUESTION_NOTHING` | 다시 만들 질문이 없다 |
 | 409 | `QUESTION_CHANGED` | 고른 질문만 다시 만들려는데 고른 id 가 지금 질문이 아니다(2026-12-06 더함) |
@@ -1399,6 +1407,7 @@
 | 409 | `EXTRACT_NOTHING` | 다시 추출할 첨부파일이 없다 |
 | 409 | `IMPORT_RUNNING` | 지원자 정보를 불러오는 중이다(한 번에 하나만 돈다) |
 | 502 | `EXP_SOURCE_FAILED` | 가져오는 곳에서 받지 못했다 |
+| 409 | `EXP_VALUE_TOO_LONG` | 채용 시스템에서 받은 값이 우리 칸보다 길다. 자르지 않고 멈춘다(2026-12-17 더함) |
 
 ## 12. 면접위원 (제안. 새 목업 v2 기준, 세 레포 합의 전)
 
