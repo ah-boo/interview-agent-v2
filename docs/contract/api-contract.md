@@ -1466,7 +1466,7 @@
 - `{id}` 는 경력 면접 키(11장의 `interviewId`, `EIV…`)다. 면접 방 · 질문(17장)이 같은 키를 쓴다.
 - **면접 키 찾기(2026-12-18 사용자 결정)**: 경력 면접 화면의 주소는 면접 키 대신 **면접 종류 코드와 지원자 번호**로 만든다(글로벌인재채용이 두 값을 함께 써서, 주소를 따로 주고받지 않고 바로가기를 만든다). 면접 전 `/interviews/exp/{interviewType}/{applicantId}`, 면접 방은 끝에 `/room`, 면접 후는 끝에 `/review`. 화면은 이 API 로 면접 키를 찾은 뒤 위의 면접 하나를 읽는다. API 의 `{id}`(면접 하나 · 면접 방 · 질문)는 그대로 면접 키다.
   - `interviewType`: 채용 시스템이 준 면접 종류 코드 그대로(11장 일정 한 줄의 `interviewType`. 예 `JOB` · `PERSONALITY`). `applicantId`: 지원자 번호. 둘 다 꼭 준다(없으면 400 `VALIDATION_FAILED`).
-  - 지원자 한 명에게 같은 종류의 면접은 하나다. 지우지 않은 일정이 둘 이상이면 고르지 않고 409 `EXP_INTERVIEW_AMBIGUOUS`.
+  - 지원자 한 명에게 같은 종류의 면접은 하나다. 겹쳐 들어온 일정은 하나만 짝이 맞고(`MATCHED`) 나머지는 `DUPLICATE` 로 남으므로(11.3), 짝이 맞은 일정을 먼저 고른다. 그래도 둘 이상이면 고르지 않고 409 `EXP_INTERVIEW_AMBIGUOUS`.
   - 그런 일정이 없으면(아직 가져오지 않았다) 404 `EXP_INTERVIEW_NOT_READY`. 있지만 내가 면접위원이 아니면 404 `MY_INTERVIEW_NOT_FOUND`.
 - 목록의 한 줄: 관리자 경력의 일정 한 줄(11.2) + `report`(끝난 면접의 리포트 작업 상태, 아니면 `null`).
 - 면접 하나: 일정 한 줄 + `{ agent, brief, kindSummary, myPersona, defaultPersona, regen, defaultRenewed, personas[], personaId, personaStale, durationMinutes, followUp{ pick, max }, regenLocked, startableToday, questions[], questionNote, report, myMail, transcript }`.
@@ -1501,7 +1501,7 @@
 | 404 | `GROUP_APPLICANT_NOT_FOUND` | 그 조의 지원자가 아니다 |
 | 404 | `MY_INTERVIEW_NOT_FOUND` | 내가 면접위원인 면접이 아니다 |
 | 404 | `EXP_INTERVIEW_NOT_READY` | 면접 키 찾기: 그 지원자 · 그 면접 종류의 면접 일정이 없다(아직 가져오지 않았다) |
-| 409 | `EXP_INTERVIEW_AMBIGUOUS` | 면접 키 찾기: 그 지원자 · 그 면접 종류의 면접 일정이 둘 이상이다 |
+| 409 | `EXP_INTERVIEW_AMBIGUOUS` | 면접 키 찾기: 그 지원자 · 그 면접 종류의 짝이 맞은 면접 일정이 둘 이상이다 |
 | 409 | `QUESTION_CHANGED` | (신입) 물었음 표시를 하려는 질문이 지금 쓰는 기본 질문(또는 그 짝인 페르소나 질문)이 아니다. (경력. 2026-12-06 더함) 다시 만들려고 고른 질문이 지금 내게 보이는 질문이 아니다 |
 | 409 | `REGEN_LOCKED` | (경력) 면접이 시작된 뒤에는 질문을 바꿀 수 없다 |
 | 409 | `REGEN_NO_AGENT` | (경력) 면접 종류가 없거나 꺼져 있다 |
