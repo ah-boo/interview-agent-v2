@@ -1459,10 +1459,15 @@
 | --- | --- | --- |
 | GET | `/me/experienced/interviews` | 내가 면접위원인 면접(시각 순) `{ items[] }` |
 | GET | `/me/experienced/interviews/{id}?personaId=` | 면접 하나: 사전 리포트, 준비된 질문, 끝난 뒤에는 AI 리포트(`personaId`: 그 페르소나의 질문으로. 2026-12-15) |
+| GET | `/me/experienced/interview-key?interviewType=&applicantId=` | 면접 종류 코드와 지원자 번호로 그 면접의 키를 찾는다 `{ interviewId }` (2026-12-18. 화면 주소 `/interviews/exp/{면접 종류 코드}/{지원자 번호}`(끝에 `/room` · `/review`)가 쓴다) |
 
 - 없앴다(2026-12-16): `PUT /me/experienced/interviews/{id}/evaluation`(끝난 면접에 내 평가 적기)과 면접 하나의 `myEvaluation`, 오류 `EVAL_TOO_LONG` · `EVAL_NOT_DONE`. 면접위원의 면접 후 평가 입력을 없앴고 표 `experienced_interview_evaluation` 도 없앴다.
 
 - `{id}` 는 경력 면접 키(11장의 `interviewId`, `EIV…`)다. 면접 방 · 질문(17장)이 같은 키를 쓴다.
+- **면접 키 찾기(2026-12-18 사용자 결정)**: 경력 면접 화면의 주소는 면접 키 대신 **면접 종류 코드와 지원자 번호**로 만든다(글로벌인재채용이 두 값을 함께 써서, 주소를 따로 주고받지 않고 바로가기를 만든다). 면접 전 `/interviews/exp/{interviewType}/{applicantId}`, 면접 방은 끝에 `/room`, 면접 후는 끝에 `/review`. 화면은 이 API 로 면접 키를 찾은 뒤 위의 면접 하나를 읽는다. API 의 `{id}`(면접 하나 · 면접 방 · 질문)는 그대로 면접 키다.
+  - `interviewType`: 채용 시스템이 준 면접 종류 코드 그대로(11장 일정 한 줄의 `interviewType`. 예 `JOB` · `PERSONALITY`). `applicantId`: 지원자 번호. 둘 다 꼭 준다(없으면 400 `VALIDATION_FAILED`).
+  - 지원자 한 명에게 같은 종류의 면접은 하나다. 지우지 않은 일정이 둘 이상이면 고르지 않고 409 `EXP_INTERVIEW_AMBIGUOUS`.
+  - 그런 일정이 없으면(아직 가져오지 않았다) 404 `EXP_INTERVIEW_NOT_READY`. 있지만 내가 면접위원이 아니면 404 `MY_INTERVIEW_NOT_FOUND`.
 - 목록의 한 줄: 관리자 경력의 일정 한 줄(11.2) + `report`(끝난 면접의 리포트 작업 상태, 아니면 `null`).
 - 면접 하나: 일정 한 줄 + `{ agent, brief, kindSummary, myPersona, defaultPersona, regen, defaultRenewed, personas[], personaId, personaStale, durationMinutes, followUp{ pick, max }, regenLocked, startableToday, questions[], questionNote, report, myMail, transcript }`.
   - `transcript`(2026-12-16 더함. 끝난 면접에만, 아니면 `null`): 대화 전체 `[Utterance]`(17장의 모양). 그 면접 방의 지금 쓰는 전사(보정 전사가 있으면 그것)를 `seq` 순으로 준다. 방이 없으면 빈 목록. 면접 후 화면이 보여 준다.
@@ -1495,6 +1500,8 @@
 | 404 | `GROUP_NOT_FOUND` | 내가 들어가는 조가 아니다 |
 | 404 | `GROUP_APPLICANT_NOT_FOUND` | 그 조의 지원자가 아니다 |
 | 404 | `MY_INTERVIEW_NOT_FOUND` | 내가 면접위원인 면접이 아니다 |
+| 404 | `EXP_INTERVIEW_NOT_READY` | 면접 키 찾기: 그 지원자 · 그 면접 종류의 면접 일정이 없다(아직 가져오지 않았다) |
+| 409 | `EXP_INTERVIEW_AMBIGUOUS` | 면접 키 찾기: 그 지원자 · 그 면접 종류의 면접 일정이 둘 이상이다 |
 | 409 | `QUESTION_CHANGED` | (신입) 물었음 표시를 하려는 질문이 지금 쓰는 기본 질문(또는 그 짝인 페르소나 질문)이 아니다. (경력. 2026-12-06 더함) 다시 만들려고 고른 질문이 지금 내게 보이는 질문이 아니다 |
 | 409 | `REGEN_LOCKED` | (경력) 면접이 시작된 뒤에는 질문을 바꿀 수 없다 |
 | 409 | `REGEN_NO_AGENT` | (경력) 면접 종류가 없거나 꺼져 있다 |
