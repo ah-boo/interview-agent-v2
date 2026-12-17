@@ -1414,6 +1414,7 @@
 | GET | `/me/new-grad/seasons/{seasonId}/groups/{type}/{code}/applicants/{applicantNo}?personaId=` | 그 조의 지원자 한 명의 사전 리포트와 그 조의 면접 종류의 질문(`personaId`: 그 페르소나의 질문으로. 2026-12-15) |
 | GET | `/me/new-grad/seasons/{seasonId}/groups/{type}/{code}/asked` | 그 조에서 내가 해 둔 "물었음" 표시(2026-12-05 더함) |
 | PUT | `/me/new-grad/seasons/{seasonId}/groups/{type}/{code}/applicants/{applicantNo}/asked` | 표시 하나를 켜고 끈다(2026-12-05 더함) → 그 조의 내 표시 |
+| POST | `/me/new-grad/seasons/{seasonId}/groups/{type}/{code}/enter` | 조 면접 화면에 들어왔음을 알린다(2026-12-17 더함) → 204. 면접일이면 내 참석을 기록한다 |
 
 - **조는 시즌 · 면접 종류 · 조 코드로 가린다(2026-12-05)**: `{type}` 은 면접 종류 코드(`PERSONALITY` · `JOB`)다. 같은 조 코드라도 인성 A1 과 직무 A1 은 다른 조이고, 시즌이 다르면 다른 조다.
   - 면접위원은 **마감하지 않은(면접 준비 · 면접 진행) 시즌의 조만** 본다(2026-12-15. 그전에는 진행 중만). 마감 · 지운 시즌이면 404 `SEASON_NOT_OPEN`. 목록에도 마감하지 않은 시즌의 조만 온다.
@@ -1438,6 +1439,10 @@
   - 꼬리 질문을 켜면 위 질문도 함께 켜고, 질문을 끄면 그 꼬리 질문의 표시도 함께 끈다.
   - 지금 쓰는 기본 질문(또는 그 짝인 페르소나 질문)이 아니거나(그 사이 관리자가 다시 만들었다) 없는 꼬리 순번이면 409 `QUESTION_CHANGED`. 화면은 지원자와 표시를 새로 읽는다.
   - 면접일과 상관없이 표시는 읽고 바꿀 수 있다(2026-12-15 사용자 결정: 면접 당일에만 받는 규칙은 두지 않는다).
+- **참석 기록(2026-12-17 더함)**: 면접위원이 **면접일에** 면접 방에 들어오면 서버가 그 사람의 참석을 DB 에 남긴다(신입 `ITV_NEW_INTVR_SCHD.ATND_YN`, 경력 `ITV_EXP_INTV_SCHD_INTVR.ATND_YN`). 응답과 화면에는 아직 내지 않는다.
+  - 신입: 조 면접 화면이 열릴 때 한 번 `POST …/enter` 를 부른다(요청 본문 없음). 조 준비 화면은 부르지 않는다. 경력: `POST /interviews/{EIV}/room`(17.1)이 같은 일을 한다.
+  - 면접일이 아니면 기록하지 않고 똑같이 204 로 답한다. 이미 참석이면 그대로 둔다. **불참이라는 값은 없다**: 비어 있으면 아직 들어오지 않은 것이다.
+  - 내가 들어가는 조가 아니면 404 `GROUP_NOT_FOUND`, 마감한 시즌이면 404 `SEASON_NOT_OPEN`. 화면은 이 호출이 실패해도 알리지 않고 그대로 쓴다.
 
 ### 12.2 경력: 내 면접
 
@@ -1654,7 +1659,7 @@ Agent `/health` 응답에 더한 값(4장):
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
-| POST | `/interviews/{EIV}/room` | 방 만들기(이미 있으면 그 방) → Room |
+| POST | `/interviews/{EIV}/room` | 방 만들기(이미 있으면 그 방) → Room. 면접일에 끝나지 않은 방이면 부른 면접위원의 참석을 기록한다(2026-12-17. 12.1 참석 기록) |
 | GET | `/rooms/{ERM}` | Room |
 | POST | `/rooms/{ERM}/start` | `CREATED → LIVE`(면접일에만. 9.2) → Room |
 | POST | `/rooms/{ERM}/end` | `LIVE → ENDED` → Room. AI 리포트 작업을 넣는다(17.4) |
