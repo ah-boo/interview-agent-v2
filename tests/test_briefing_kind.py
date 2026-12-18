@@ -184,5 +184,11 @@ async def test_check_points_and_questions_see_jd_only_when_given(blind):
         assert "</jd>" not in prompts["briefing.kind_summary"]
         assert ("</jd>" in prompts["briefing.check_points"]) is expected
         assert ("</jd>" in prompts["briefing.check_questions"]) is expected
+        # JD 가 없으면 자료 태그뿐 아니라 규칙도 붙지 않는다(지금까지의 프롬프트와 같다)
+        assert ("추가 규칙(직무 기술서)" in prompts["briefing.check_points"]) is expected
+        assert ("추가 규칙(직무 기술서)" in prompts["briefing.check_questions"]) is expected
+        assert "직무 기술서" not in prompts["briefing.kind_summary"]
         if expected:
             assert "회로 설계" in prompts["briefing.check_questions"]
+        else:
+            assert "직무 기술서" not in prompts["briefing.check_points"] + prompts["briefing.check_questions"]
