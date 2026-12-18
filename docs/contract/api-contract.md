@@ -75,6 +75,8 @@
 
 ### 2.1 인증
 
+- **직원 ID(2026-12-18)**: 필드 이름 `employeeNo`(주소의 `{employeeNo}` 포함)는 그대로 두지만 값은 **녹스아이디**다. 사내 시스템이 계정을 녹스아이디로 넘겨, 서버는 사내 `USERS.KNOX_ID` 로 사람을 찾는다(재직자만). 화면 글자는 "Knox ID" 다. 지원자 번호(`applicantNo` · `applicantId`)는 그대로다.
+
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
 | POST | `/auth/dev-login` | **local 프로파일 전용.** `{ "employeeNo": "E1001" }` → 토큰 |
@@ -1123,7 +1125,8 @@
 | 400 | `NOT_EXCEL` | 파일 이름이 `.xlsx` · `.xls` 가 아니다 |
 | 400 | `VALIDATION` | `table` · `kind` 가 틀렸다 / 다시 만들기의 `interviewType` 이 그 지원자의 면접 종류가 아니다 / 조에 같은 사람이 두 번 / 내려받을 면접 종류가 없다 |
 | 400 | `FILE_UNREADABLE` · `FILE_EMPTY` · `FILE_TOO_LARGE` | 파일을 열 수 없다(DRM · 암호 포함) / 읽을 줄이 없다 / `app.new-grad.max-rows` 를 넘었다 |
-| 400 | `HEADER_MISSING` | 꼭 있어야 하는 열(접수번호, 평가위원조, 사번)이 없다. `details.missingHeaders` |
+| 400 | `HEADER_MISSING` | 꼭 있어야 하는 열(접수번호, 평가위원조, 녹스아이디)이 없다. `details.missingHeaders`. 면접위원 파일의 사번 열은 읽지 않는다(2026-12-18) |
+| 400 | `KNOX_ID_MISSING` | 면접위원 파일에 평가위원조는 있는데 녹스아이디가 빈 줄이 있다(건너뛰지 않고 받지 않는다. 글에 줄 번호. 2026-12-18 더함) |
 | 400 | `INTERVIEW_DATE_INVALID` | 지원자 일정 파일의 면접일자를 날짜로 읽을 수 없다(파일을 받지 않는다. 글에 줄 번호와 값) |
 | 400 | `INTERVIEW_TYPE_INVALID` | 일정 경로의 `interviewType` 이 `PERSONALITY` · `JOB`(조회는 `ALL` 도)이 아니다 |
 | 400 | `SCHEDULE_GROUP_DATE_MIXED` · `TIME_SLOT_INVALID` | 지원자 일정 파일의 한 조에 다른 면접일이 섞였다 / 시간 칸이 오전 · 오후가 아니다(파일을 받지 않는다) |
@@ -1408,6 +1411,7 @@
 | 409 | `IMPORT_RUNNING` | 지원자 정보를 불러오는 중이다(한 번에 하나만 돈다) |
 | 502 | `EXP_SOURCE_FAILED` | 가져오는 곳에서 받지 못했다 |
 | 409 | `EXP_VALUE_TOO_LONG` | 채용 시스템에서 받은 값이 우리 칸보다 길다. 자르지 않고 멈춘다(2026-12-17 더함) |
+| 409 | `EXP_VALUE_MISSING` | 채용 시스템의 면접위원에 녹스아이디(`knox_id`)가 비었다. 빼지 않고 멈춘다(글에 면접 키. 2026-12-18 더함) |
 
 ## 12. 면접위원 (제안. 새 목업 v2 기준, 세 레포 합의 전)
 
