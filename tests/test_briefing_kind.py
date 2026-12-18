@@ -169,3 +169,41 @@ async def test_check_points_follow_rank_groups_and_fill_only(blind):
                                   ensure_ascii=False)])
     out = (await build_briefing_graph(llm, blind).ainvoke({"request": req}))["response"]
     assert [p.question_type_name for p in out.check_points] == [names[2], names[1], names[0]]
+
+
+async def test_check_points_and_questions_see_jd_only_when_given(blind):
+    """직무 기술서(jdText)가 오면 확인할 점 · 질문 프롬프트에 <jd> 가 들어가고, 면접 종류별 요약에는 넣지 않는다(2026-12-18)."""
+    points = {"checkPoints": [{"questionTypeName": t["name"], "title": f"{t['name']} 확인", "detail": "d"} for t in _TYPES]}
+    questions = {"questions": [{"order": i, "text": f"질문 {i}에서 무엇을 하셨나요?", "intent": "i"} for i in range(1, 4)]}
+    for jd, expected in (("[직무] 시험 직무\n[담당업무]\n회로 설계", True), ("", False)):
+        llm = ScriptedLLM([json.dumps({"items": []}), json.dumps(points), json.dumps(questions)])
+        req = _request(["KIND_SUMMARY", "CHECK_POINTS", "QUESTIONS"], count=3)
+        req.jd_text = jd
+        await build_briefing_graph(llm, blind).ainvoke({"request": req})
+        prompts = {_tasks(llm)[i]: "".join(str(m.content) for m in msgs) for i, msgs in enumerate(llm.chat.seen)}
+        assert "</jd>" not in prompts["briefing.kind_summary"]
+        assert ("</jd>" in prompts["briefing.check_points"]) is expected
+        assert ("</jd>" in prompts["briefing.check_questions"]) is expected
+        # JD 가 없으면 자료 태그뿐 아니라 규칙도 붙지 않는다(지금까지의 프롬프트와 같다)
+        assert ("추가 규칙(직무 기술서)" in prompts["briefing.check_points"]) is expected
+        assert ("추가 규칙(직무 기술서)" in prompts["briefing.check_questions"]) is expected
+        assert "직무 기술서" not in prompts["briefing.kind_summary"]
+        if expected:
+            assert "회로 설계" in prompts["briefing.check_questions"]
+        else:
+            assert "직무 기술서" not in prompts["briefing.check_points"] + prompts["briefing.check_questions"]
+
+
+def test_job_interview_uses_jd_actively_and_others_only_when_related():
+    """기술면접(JOB)의 확인할 점은 JD 를 적극적으로 쓰고(절반 정도), 그 밖의 면접은 유형의 purpose 와 관계있을 때만 쓴다(2026-12-18)."""
+    from app.prompts.briefing_kind import build_check_points
+
+    def system(interview_type: str, jd: str) -> str:
+        msgs = build_check_points(track="EXPERIENCED", interview_type=interview_type, job_title="", profile={}, kind_summary=[],
+                                  question_setting=None, jd_text=jd)
+        return "".join(str(m.content) for m in msgs)
+
+    job, hr = system("JOB", "[직무] 시험"), system("PERSONALITY", "[직무] 시험")
+    assert "적극적으로 쓴다" in job and "절반 정도" in job and "관계있을 때만" not in job
+    assert "관계있을 때만" in hr and "적극적으로 쓴다" not in hr
+    assert "직무 기술서" not in system("JOB", "")

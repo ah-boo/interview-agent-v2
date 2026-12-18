@@ -116,7 +116,7 @@ async def kind_summary(llm: LLMProvider, blind: BlindFilter, req: BriefingReques
 
 def _common(req: BriefingRequest) -> dict[str, Any]:
     return {"track": req.track, "interview_type": req.interview_type, "job_title": req.job_title,
-            "applicant_type": req.applicant_type_label}
+            "applicant_type": req.applicant_type_label, "jd_text": req.jd_text}
 
 
 async def check_points(llm: LLMProvider, blind: BlindFilter, req: BriefingRequest, kind: KindSummary | None,
