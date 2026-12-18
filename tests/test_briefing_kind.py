@@ -169,3 +169,20 @@ async def test_check_points_follow_rank_groups_and_fill_only(blind):
                                   ensure_ascii=False)])
     out = (await build_briefing_graph(llm, blind).ainvoke({"request": req}))["response"]
     assert [p.question_type_name for p in out.check_points] == [names[2], names[1], names[0]]
+
+
+async def test_check_points_and_questions_see_jd_only_when_given(blind):
+    """직무 기술서(jdText)가 오면 확인할 점 · 질문 프롬프트에 <jd> 가 들어가고, 면접 종류별 요약에는 넣지 않는다(2026-12-18)."""
+    points = {"checkPoints": [{"questionTypeName": t["name"], "title": f"{t['name']} 확인", "detail": "d"} for t in _TYPES]}
+    questions = {"questions": [{"order": i, "text": f"질문 {i}에서 무엇을 하셨나요?", "intent": "i"} for i in range(1, 4)]}
+    for jd, expected in (("[직무] 시험 직무\n[담당업무]\n회로 설계", True), ("", False)):
+        llm = ScriptedLLM([json.dumps({"items": []}), json.dumps(points), json.dumps(questions)])
+        req = _request(["KIND_SUMMARY", "CHECK_POINTS", "QUESTIONS"], count=3)
+        req.jd_text = jd
+        await build_briefing_graph(llm, blind).ainvoke({"request": req})
+        prompts = {_tasks(llm)[i]: "".join(str(m.content) for m in msgs) for i, msgs in enumerate(llm.chat.seen)}
+        assert "</jd>" not in prompts["briefing.kind_summary"]
+        assert ("</jd>" in prompts["briefing.check_points"]) is expected
+        assert ("</jd>" in prompts["briefing.check_questions"]) is expected
+        if expected:
+            assert "회로 설계" in prompts["briefing.check_questions"]
