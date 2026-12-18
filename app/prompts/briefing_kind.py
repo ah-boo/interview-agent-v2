@@ -68,7 +68,14 @@ _CHECK_QUESTIONS = f"""
 """
 
 
-# 직무 기술서가 왔을 때만 지시문 끝에 붙인다(2026-12-18). 유형의 purpose 와 관계있을 때만 쓰게 해 HR면접 유형이 기술 쪽으로 끌려가지 않게 한다
+# 직무 기술서가 왔을 때만 지시문 끝에 붙인다(2026-12-18). 기술면접(JOB)은 JD 를 적극적으로 쓰고,
+# 그 밖의 면접(HR면접 등)은 유형의 purpose 와 관계있을 때만 써 기술 쪽으로 끌려가지 않게 한다
+_CHECK_POINTS_JD_JOB = """
+추가 규칙(직무 기술서): <jd>는 지원한 직무의 직무 기술서(담당업무 · 필요역량 · 우대역량)다. 이 면접은 직무 역량을 보는 기술면접이니 JD 를 적극적으로 쓴다.
+확인할 점의 절반 정도(적어도 하나)는 JD 의 담당업무 · 필요역량과 이어지게 쓴다: 그 유형의 purpose 안에서, JD 가 요구하는데 지원자 자료로는 알 수 없는 것(경험의 깊이 · 직접 한 범위 · 해 본 경험)을 고른다.
+JD 의 요구를 지원자가 이미 갖췄다고 짐작해 쓰지 않는다. 유형의 순서 규칙은 그대로 따른다.
+"""
+
 _CHECK_POINTS_JD = """
 추가 규칙(직무 기술서): <jd>는 지원한 직무의 직무 기술서(담당업무 · 필요역량 · 우대역량)다. 지원자 자료와 비교한다.
 JD 의 내용이 그 유형의 purpose(확인하려는 것)와 관계있을 때만 쓴다. 그때 그 유형의 확인할 점을 고르면서, JD 가 요구하는데 자료로는 알 수 없는 것(경험의 깊이 · 직접 한 범위 · 해 본 경험)을 우선해서 고른다.
@@ -79,6 +86,11 @@ _CHECK_QUESTIONS_JD = """
 추가 규칙(직무 기술서): <jd>는 지원한 직무의 직무 기술서다. 확인할 점이 JD 의 업무 · 역량과 이어질 때 그 업무에 맞춰 구체적으로 묻는다.
 지원자가 JD 의 일을 해 봤다고 전제하지 않는다. 자료에 있는 경험에서 출발해 JD 의 업무와 얼마나 맞닿는지 드러나게 묻는다(한 가지만, 예/아니오로 끝나지 않게).
 """
+
+
+def _jd_rule(interview_type: str, job_rule: str, other_rule: str) -> str:
+    """기술면접(JOB)이면 JD 를 적극적으로 쓰는 규칙, 그 밖은 관계있을 때만 쓰는 규칙."""
+    return job_rule if (interview_type or "").strip().upper() == "JOB" else other_rule
 
 
 def _jd(jd_text: str, rule: str) -> tuple[str, list[str]]:
@@ -103,7 +115,7 @@ def build_check_points(*, track: str, interview_type: str, job_title: str, profi
                        violations: list[str] | None = None, applicant_type: str = "", jd_text: str = "") -> list[BaseMessage]:
     rules, setting = _setting_parts(question_setting)
     type_rule, type_tags = _type_parts(applicant_type)
-    jd_rule, jd_tags = _jd(jd_text, _CHECK_POINTS_JD)
+    jd_rule, jd_tags = _jd(jd_text, _jd_rule(interview_type, _CHECK_POINTS_JD_JOB, _CHECK_POINTS_JD))
     return build_messages(
         CHECK_POINTS_TASK, CHECK_POINTS_VERSION, _CHECK_POINTS + type_rule + jd_rule,
         tag("track", track), tag("interview_type", interview_type), *type_tags, tag("job_title", job_title),

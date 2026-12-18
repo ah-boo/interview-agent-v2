@@ -192,3 +192,18 @@ async def test_check_points_and_questions_see_jd_only_when_given(blind):
             assert "회로 설계" in prompts["briefing.check_questions"]
         else:
             assert "직무 기술서" not in prompts["briefing.check_points"] + prompts["briefing.check_questions"]
+
+
+def test_job_interview_uses_jd_actively_and_others_only_when_related():
+    """기술면접(JOB)의 확인할 점은 JD 를 적극적으로 쓰고(절반 정도), 그 밖의 면접은 유형의 purpose 와 관계있을 때만 쓴다(2026-12-18)."""
+    from app.prompts.briefing_kind import build_check_points
+
+    def system(interview_type: str, jd: str) -> str:
+        msgs = build_check_points(track="EXPERIENCED", interview_type=interview_type, job_title="", profile={}, kind_summary=[],
+                                  question_setting=None, jd_text=jd)
+        return "".join(str(m.content) for m in msgs)
+
+    job, hr = system("JOB", "[직무] 시험"), system("PERSONALITY", "[직무] 시험")
+    assert "적극적으로 쓴다" in job and "절반 정도" in job and "관계있을 때만" not in job
+    assert "관계있을 때만" in hr and "적극적으로 쓴다" not in hr
+    assert "직무 기술서" not in system("JOB", "")
