@@ -670,7 +670,7 @@
 
 - 경로의 기준은 `/api/v1`. 날짜는 `YYYY-MM-DD`, "오늘"은 서버의 업무 시간대(`app.time-zone`, 기본 Asia/Seoul)의 날짜다.
 - 역할은 둘이다: `ADMIN`(관리자), `INTERVIEWER`(면접위원). 화면에는 하나로 보인다(관리자 권한이 있으면 `ADMIN`).
-- (2026-12-06) 권한의 원본은 권한 표 `permission_assignment`(새 DB 구상 `system-db.md` 2절 · 3.2절)다. 관리자는 개인 관리자 줄(받은 곳 `MANUAL`) 또는 그 사람의 부서 관리자 줄, 면접위원 권한은 받은 곳(신입 일정 · 경력 일정)마다 줄 하나다. 처음 관리자는 백엔드 설정 `app.permission.initial-admins`(녹스아이디)로 서버가 뜰 때 넣는다.
+- (2026-12-06) 권한의 원본은 권한 표 `ITV_PERM_ASGN`(옛 이름 `permission_assignment`. 새 DB 구상 `system-db.md` 2절 · 3.2절)다. 관리자는 개인 관리자 줄(받은 곳 `MANUAL`) 또는 그 사람의 부서 관리자 줄, 면접위원 권한은 받은 곳(신입 일정 · 경력 일정)마다 줄 하나다. 처음 관리자는 백엔드 설정 `app.permission.initial-admins`(녹스아이디)로 서버가 뜰 때 넣는다.
 
 ### 8.1 경로
 
@@ -791,9 +791,10 @@
 
 **부서에 관리자 권한 주기 (2026-12-06 더함. 새 DB 구상 `system-db.md` 2절 · 3.2절, 목업과 같다)**
 
-- 부서에 준 권한은 표 `permission_assignment` 에 부서 코드로 한 줄(받은 곳 `MANUAL`, 기한 없음) 남는다. 그 부서에 든 사람은 모두 관리자다(개인으로 받은 줄과 합친다). 역할은 다음에 토큰을 받을 때부터 바뀐다.
-- 부서는 사내 `DEPARTMENT`, 사람의 부서는 사내 `USERS` 의 부서코드에서 읽는다(백엔드 `user.PersonDirectory`). 지금은 지어낸 견본 부서(`app.hr.mode=fake`, 백엔드 리소스 `people/sample-departments.tsv`. 예 `D3001` HW설계팀)다.
-- `memberCount` 는 사내 사람 정보에서 그 부서에 든 사람 수다.
+- 부서에 준 권한은 표 `ITV_PERM_ASGN` 에 부서 코드로 한 줄(받은 곳 `MANUAL`, 기한 없음) 남는다. 그 부서에 든 사람은 모두 관리자다(개인으로 받은 줄과 합친다). 역할은 다음에 토큰을 받을 때부터 바뀐다(이미 받은 access 토큰에는 만료 전까지 옛 역할이 남는다).
+- 사람의 부서 코드가 권한을 받은 부서 코드와 **정확히 같을 때만** 그 부서 사람으로 본다. 상위 부서에 줘도 하위 부서 사람은 들지 않는다(화면 안내와 같다). 부서 코드는 사내 `DEPARTMENT` 에 있는 값만 받고(없으면 404 `DEPARTMENT_NOT_FOUND`. 앞뒤 공백만 떼고 대소문자는 가린다), 길이는 120자까지다(사내 정의. 2026-12-19).
+- 부서는 사내 `DEPARTMENT`, 사람의 부서는 사내 `USERS` 의 부서코드에서 읽는다(백엔드 `user.PersonDirectory`). 기본(`app.hr.mode=db`. 2026-12-18)은 같은 DB 계정의 `USERS` · `DEPARTMENT` 표를 읽고, 로컬 · 테스트에서는 그 표에 지어낸 견본 부서(백엔드 리소스 `people/sample-departments.tsv`. 예 `D3001` HW설계팀)가 들어 있다.
+- `memberCount` 는 사내 사람 정보에서 그 부서에 든 사람 수다(부서 코드가 같은 재직 · 휴직자. 하위 부서 사람은 세지 않는다).
 - 사람을 관리자로 추가할 때 그 사람의 부서가 이미 관리자 부서이면 409 `ALREADY_ADMIN`.
 
 | 상태 | code | 메시지 |
