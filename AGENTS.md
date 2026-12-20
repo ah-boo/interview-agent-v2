@@ -9,7 +9,7 @@
 | --- | --- | --- |
 | `interview-frontend` (Vue) | 화면 | WebSocket `/ws/v1/rooms/{roomId}`로 직접 붙는다(API 명세 3장) |
 | `interview-backend` (Spring, Oracle) | 기록의 주인, 권한, 작업(AiJob) 관리 | 우리를 REST로 부르고(4장), 우리가 저장을 부탁한다(5장) |
-| `interview-agent` (여기) | AI와 음성: 요약·질문·전사·화자 판정·꼬리질문·평가·보고서 | |
+| `interview-agent` (여기) | AI와 음성: 요약·질문·전사·화자 판정·꼬리질문·보고서(평가는 2026-12-06 부터 백엔드가 부르지 않는다. 경로와 그래프는 남아 있다) | |
 
 스택: Python 3.12, FastAPI, LangChain / LangGraph, pydantic v2, httpx, redis, numpy, pytest.
 모델: 사내 LLM(OpenAI 형식 API 가정), 사내 DS API Hub의 Whisper large-v3. 기본 설정은 fake 구현이다.
@@ -25,7 +25,7 @@
 - 프롬프트에 입력을 그대로 이어 붙이지 않는다. `app/prompts/common.py`의 `tag()`로 감싼다.
 - 무거운 의존성(torch, transformers, 로컬 모델 런타임)을 넣지 않는다. 새 패키지는 사내 pip 미러에 반입해야 하므로 PR 설명에 이유를 쓰고 `requirements.txt`, `pyproject.toml`, `requirements.lock.txt`를 함께 고친다.
 - 한 파일이 400줄을 넘으면 나눈다.
-- 비밀값(API 키, 입장권 비밀키)을 코드·YAML·문서에 쓰지 않는다. 환경변수 이름만 쓴다.
+- 실제 비밀값(API 키, 입장권 비밀키)을 코드·YAML·문서에 쓰지 않고 환경변수로만 받는다(코드와 문서에 있는 것은 공개된 개발용 기본값뿐이다).
 
 ## 3. 폴더 규칙
 
@@ -56,7 +56,7 @@
 ## 4. 기능 추가 순서
 
 1. API 명세에 있는 일인가? 없으면 6장 절차부터.
-2. 타입(`app/schemas/`) → 3. 프롬프트(`app/prompts/`) → 4. 그래프(`app/graphs/`, 블라인드 검사 포함) → 5. fake 응답(새 작업은 `app/providers/fake_responses_more.py`. `fake_responses.py`는 400줄에 닿아 더 늘리지 않는다) → 6. `GraphRunner`와 API(또는 방 파이프라인)에 연결 → 7. 테스트 → 8. 문서.
+2. 타입(`app/schemas/`) → 3. 프롬프트(`app/prompts/`) → 4. 그래프(`app/graphs/`, 블라인드 검사 포함) → 5. fake 응답(새 작업은 `app/providers/fake_responses_more.py`. `fake_responses.py`는 400줄을 넘어(408줄) 더 늘리지 않는다) → 6. `GraphRunner`와 API(또는 방 파이프라인)에 연결 → 7. 테스트 → 8. 문서.
 3. 자주 하는 작업은 skill에 절차가 있다(`.opencode/skills/<이름>/SKILL.md`).
 
 | skill | 언제 |
@@ -94,19 +94,19 @@
 4. 필드를 더하는 것은 기능 플래그 없이 가능하다(받는 쪽이 모르는 필드는 무시한다: `CamelModel`의 `extra="ignore"`. `null`로 온 칸은 오지 않은 것으로 보고 기본값을 쓴다. 꼭 있어야 하는 칸이 `null`이면 형식 오류다. `app/schemas/common.py`, 2026-12-06). 이름을 바꾸거나 지우는 것은 받는 쪽이 먼저 둘 다 받게 한 뒤에 한다.
 5. API 명세에 없는데 이 레포가 정해서 쓰는 것은 `docs/open-questions.md`에 적고 API 명세에 더해 달라고 제안한다. (`blind/check` 응답 모양과 `/internal/v1/stats`는 그렇게 API 명세 4장에 들어갔다.)
 
-## 7. 브랜치 규칙 (3명이 동시에 작업, `dev` + `main`)
+## 7. 브랜치 규칙 (`main` 하나)
 
-- 길게 사는 브랜치는 둘이다. `dev`는 작업을 모으는 곳이고, `main`은 매주 화요일에 올리는 확인된 지점이다.
-- 작업 브랜치는 `dev`에서 따서 하루 이틀 안에 PR로 `dev`에 합친다(스쿼시 병합: 작업 하나가 커밋 하나로 남는다). 오래 사는 작업 브랜치를 두지 않는다.
-- `main`에는 직접 커밋하지 않는다. 화요일에 병합 담당이 세 서비스를 함께 띄워 확인한 뒤 `dev`를 `main`으로 올리고(일반 병합) 태그를 붙인다(예: `2026-w47`). 세 레포는 같은 날 같은 태그로 올린다.
-- `dev`는 항상 빌드되고 테스트가 통과해야 한다. 깨졌으면 새 작업보다 복구가 먼저다.
-- 작업 브랜치 이름은 `feat/<짧은-설명>`, `fix/<짧은-설명>`.
+- 길게 사는 브랜치는 `main` 하나다. `dev` 브랜치와 주마다 붙이는 태그는 쓰지 않는다(2026-12-18 실제에 맞춰 고침).
+- 작업 브랜치는 `main`에서 따서 PR로 `main`에 합친다(일반 병합). 오래 사는 작업 브랜치를 두지 않는다.
+- `main`에는 직접 커밋하지 않는다.
+- `main`은 항상 테스트(`pytest`)가 통과해야 한다. 깨졌으면 새 작업보다 복구가 먼저다.
+- 작업 브랜치 이름은 정해진 꼴이 없다. 무엇을 하는지 알 수 있게 짓고 한글도 쓴다.
 - PR은 작게 올린다(리뷰하는 사람이 15분 안에 읽을 크기, 한 가지 목적). 보통 한 기능 폴더 + 테스트 + 문서다. 여러 폴더를 건드리는 리팩터링은 따로 PR로 먼저 올린다.
 - 덜 끝난 기능은 설정 플래그 뒤에 두고 합친다. 예: 새 화자 판정기는 구현을 넣되 `SPEAKER_CHAIN` 기본값에는 넣지 않는다. 새 provider는 `providers.yaml` 기본값을 바꾸지 않는다. 새 AudioStore는 `AUDIO_STORE` 기본값을 바꾸지 않는다.
 - 작업 중에 범위 밖의 아이디어나 개선점이 나오면 그 자리에서 만들지 않고 세 레포 공통 문서의 `09-backlog.md`(할 목록)에 적는다. 적는 법은 그 문서 맨 위에 있다.
 - 충돌이 잦은 파일: `app/container.py`, `app/providers/registry.py`(impl 표), `app/providers/fake_responses.py` · `fake_responses_more.py`, `app/settings/sections.py`, `README.md`의 환경변수 표. 이 파일들은 줄을 **더하기만** 하고 기존 줄의 순서·정렬을 바꾸지 않는다.
 - 통과의 기준은 `pytest`다. PR에 그 결과를 붙인다.
-- 커밋 메시지(= PR 제목)는 `<영역>: <무엇을 왜>` 한 줄, 한국어. 예: `speaker: 되묻기 구간 규칙 추가`. 영역은 기능 폴더나 패키지 이름이다. API 명세를 바꾸면 앞에 `[API 변경]`을 붙인다. `dev`에는 스쿼시로 합치므로 PR 제목이 그대로 커밋 한 줄이 된다.
+- 커밋 메시지는 `<영역>: <무엇을 왜>` 한 줄, 한국어. 예: `speaker: 되묻기 구간 규칙 추가`. 영역은 기능 폴더나 패키지 이름이다. API 명세를 바꾸면 앞에 `[API 변경]`을 붙인다. PR의 커밋은 일반 병합으로 그대로 남는다.
 - 리뷰는 1명, 영역이 다른 사람이 본다. API 명세를 바꾸는 PR은 세 명 모두 확인한다.
 
 ## 8. 테스트 규칙
@@ -123,7 +123,7 @@
 - 화자 판정의 규칙 판정은 API 명세의 `SpeakerMethod.RULE`로 나간다(`SPEAKER_RULE_WIRE_METHOD`로 바꿀 수 있다).
 - 경력 화상 면접(Knox Teams)은 음성을 받는 방법이 정해지지 않아 브라우저가 음성을 보낸다고 가정했다. 트랙이 나뉘어 오게 되면 `app/speaker/chain.py`의 `ChannelJudge`와 오디오 수신부를 잇는다.
 - 면접 종류는 `JOB`, `PERSONALITY` 두 가지다(`app/schemas/common.py`의 `InterviewType`).
-- 신입(`NEW_GRAD`) 면접은 백엔드 기본 설정(`app.live.new-grad-enabled=false`)에서 실시간 기능을 쓰지 않는다. 그런 면접은 방 정보 조회·WebSocket·`finalize` 호출이 오지 않고 사전 리포트 요청(`POST /internal/v1/briefings`)만 온다. 경력(`EXPERIENCED`)은 실시간 기능을 쓴다.
+- 신입(`NEW_GRAD`) 면접은 면접 방이 없어 실시간 기능을 쓰지 않는다(API 명세 7장. 실시간 기능을 쓰는지는 에이전트의 `liveEnabled` 가 정하고 신입은 켤 수 없다. 옛 백엔드 설정 `app.live.*` 는 없다). 그런 면접은 방 정보 조회·WebSocket·`finalize` 호출이 오지 않고 사전 리포트 요청(`POST /internal/v1/briefings`)만 온다. 경력(`EXPERIENCED`)은 실시간 기능을 쓴다.
 - **API 명세의 선택 항목을 모두 반영했다(2026-12-06)**: 사전 리포트 요청의 `applicantType` · `applicantTypeName`(요약 · 질문의 참고 정보), 방 정보의 `persona`(면접 중 꼬리질문의 묻는 방식), `/health`의 `llmStatus`·`sttStatus`. `persona`와 `predictedFollowUps` → `questions[].followUps`는 2026-11-30에 만들었다. 응답의 `summary.checkItems`는 명세에서 없앴다(읽는 곳이 없다). 모두 가짜 모델로만 확인했다. Agent는 모르는 항목을 무시한다(`CamelModel`의 `extra="ignore"`). 기록은 `docs/open-questions.md` 6장에 있다.
 - 고른 예상 꼬리질문만 다시 만드는 경로가 있다(2026-12-09. `POST /internal/v1/briefings/follow-ups`, API 명세 4.1.1, 그래프 `app/graphs/follow_ups_again.py`). 백엔드가 관리자의 지원자 팝업과 면접위원의 사전 준비에서 부른다. 모델이 실패하면 502가 아니라 빈 배열을 돌려주고, 백엔드는 앞의 꼬리질문을 그대로 둔다. 가짜 모델로만 확인했다.
 - 만든 질문의 말투만 페르소나에 맞게 바꾸는 경로가 있다(2026-12-15. `POST /internal/v1/briefings/restyle`, API 명세 4.1.2, 그래프 `app/graphs/restyle.py`, 모델 `llm.fast`). 백엔드가 신입 기본 질문 묶음이 끝나면 사용 중인 페르소나마다 부른다. 수 · 순서를 맞추지 못하면 502 `RESTYLE_FAILED`.

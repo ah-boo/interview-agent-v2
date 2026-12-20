@@ -35,7 +35,7 @@ JSON_ONLY = "출력은 설명 없이 JSON 하나만 쓴다. 코드 블록 표시
 def small_talk_rule(interview_type: str, exclude: str) -> str:
     """평가·보고서에서 사담을 재료에서 뺄지를 면접 종류로 정한다(지시문 끝에 붙이는 한 줄).
 
-    인성과 태도를 보는 면접(PERSONALITY. 신입 인성 면접 · 경력 HR면접)은 사담에서 드러나는 태도·소통도 보는 자리라 빼지 않는다. 그 밖의 면접은 뺀다.
+    인성과 태도를 보는 면접(PERSONALITY. 신입 임원면접 · 경력 HR면접)은 사담에서 드러나는 태도·소통도 보는 자리라 빼지 않는다. 그 밖의 면접은 뺀다.
     꼬리질문은 면접 종류와 상관없이 사담에는 만들지 않는다(live.py).
     """
     if interview_type == "PERSONALITY":
