@@ -7,7 +7,7 @@ description: DSInterview(면접 지원 서비스) 프로젝트에서 하려는 �
 
 이 프로젝트의 작업 절차(skill)는 레포마다 `.opencode/skills/<이름>/SKILL.md` 에 있다. 하려는 일에 맞는 것을 고른다.
 
-이 파일은 세 레포에 같은 내용으로 들어 있다. 원본은 공통 문서의 `18-claude-skills.md` 다(표가 다르면 그 문서가 맞다). 외부 PC 의 Claude Code 에서 쓰던 같은 이름의 스킬을 사내(OpenCode)용으로 옮긴 것이다(2026-11-29).
+이 파일은 세 레포에 같은 내용으로 들어 있다. 원본은 공통 문서의 `13-claude-skills.md` 다(표가 다르면 그 문서가 맞다). 외부 PC 의 Claude Code 에서 쓰던 같은 이름의 스킬을 사내(OpenCode)용으로 옮긴 것이다(2026-11-29).
 
 ## 1. 순서
 
@@ -56,4 +56,4 @@ description: DSInterview(면접 지원 서비스) 프로젝트에서 하려는 �
 
 ## 3. 목록이 바뀌면
 
-skill 을 더하거나 이름을 바꾸면 공통 문서의 `18-claude-skills.md` 를 먼저 고치고, 세 레포의 이 파일도 같이 고친다.
+skill 을 더하거나 이름을 바꾸면 공통 문서의 `13-claude-skills.md` 를 먼저 고치고, 세 레포의 이 파일도 같이 고친다.
