@@ -27,13 +27,13 @@
 | DS API Hub Whisper는 OpenAI 형식 multipart(`/v1/audio/transcriptions`)이고 청크마다 WAV 한 개를 동기로 받는다 | options. 다르면 `app/providers/whisper_http.py`의 `_build_request`, `_extract_text`, `_transcribe` |
 | Whisper는 화자를 나눠 주지 않는다 | 준다면 `app/speaker/chain.py`의 `ChannelJudge`에 잇는다(`SpeakerContext.channel_speaker`) |
 | Whisper는 문장 부호를 붙여 준다(질문 매칭의 문장 분리가 부호에 기댄다) | 안 붙으면 `app/matching/tfidf.py`의 `split_sentences`를 어미 기준으로 바꾸거나, 다듬은 글로 매칭한다 |
-| 경력 화상 면접(Knox Teams)은 브라우저가 PCM을 보낸다(신입은 백엔드 기본 설정에서 실시간 기능을 쓰지 않아 음성을 보내지 않는다. 6장) | 트랙이 나뉘어 오면 `app/live/ws.py`(수신), `ChannelJudge`. Teams가 서버로 직접 보내면 수신부가 새로 필요하다 |
+| 경력 화상 면접(Knox Teams)은 브라우저가 PCM을 보낸다(신입은 면접 방이 없어 음성을 보내지 않는다. 6장) | 트랙이 나뉘어 오면 `app/live/ws.py`(수신), `ChannelJudge`. Teams가 서버로 직접 보내면 수신부가 새로 필요하다 |
 | 방마다 마이크 단말은 하나, 모노 한 채널이다 | 마이크 2개·2채널이면 API 명세 3.1(프레임 형식)과 `app/audio/` |
 | 입장권은 HS256, 클레임 `sub`·`name`·`roomId`·`audio`·`exp` | `app/live/ticket.py` |
 | 방 상태가 `LIVE`일 때만 오디오를 받는다. `CREATED`면 2초마다 백엔드 context를 다시 읽어 확인한다 | `app/live/session.py`의 `accepting_audio` |
 | `finalize` 뒤 방의 단말을 닫힘 코드 1000으로 닫는다 | `app/live/manager.py`의 `_finalize_local` |
-| `finalize` 응답은 남은 음성 처리(최대 20초)와 백엔드 저장 내보내기(그 뒤 최대 5초)가 끝난 뒤 돌려준다. 백엔드가 응답을 받고 바로 LIVE 기준 평가를 시작하기 때문이다 | `LIVE_FINALIZE_FLUSH_TIMEOUT_S` |
-| 보정 전사의 seq는 1부터 다시 매긴다(실시간 전사의 seq와 다를 수 있다). 백엔드는 전사를 통째로 바꾸고 AI 평가를 보정 전사로 다시 한다(API 명세 5장) | `app/live/post_stt.py`의 `build_refined_transcript` |
+| `finalize` 응답은 남은 음성 처리(최대 20초)와 백엔드 저장 내보내기(그 뒤 최대 5초)가 끝난 뒤 돌려준다. 백엔드가 응답을 받고 바로 LIVE 기준 리포트를 만들기 시작하기 때문이다 | `LIVE_FINALIZE_FLUSH_TIMEOUT_S` |
+| 보정 전사의 seq는 1부터 다시 매긴다(실시간 전사의 seq와 다를 수 있다). 백엔드는 전사를 통째로 바꾸고 `REFINED` 리포트를 다시 만든다(API 명세 5장) | `app/live/post_stt.py`의 `build_refined_transcript` |
 | 사후 STT가 실패하면 음성을 30분 동안 메모리에 붙잡고 다시 시도한 뒤 지운다(`MEMORY_ONLY`, 디스크에 쓰지 않음). "녹음을 저장하지 않는다"는 원칙에서 이 시간이 허용되는지 현업·보안 확인이 필요하다 | `LIVE_POST_STT_HOLD_MINUTES`(0이면 즉시 지움), `app/live/post_stt.py`의 `run_post_stt` |
 | 꼬리질문은 지원자 말이 끝나고 1.5초 조용하면 만든다. 그 전에 다음 말이 시작되면 만들지 않는다. 이어진 지원자 말이 20자보다 짧으면(맞장구 등) 만들지 않는다 | `LIVE_FOLLOWUP_DEBOUNCE_S`, `LIVE_FOLLOWUP_MIN_CHARS`, `app/live/followups.py` |
 | 꼬리질문 id는 `f-<기준 seq>-<번호>` | `app/live/followups.py` |
@@ -97,6 +97,6 @@
 
 함께 알아 둘 것:
 
-- 실시간 기능을 쓰지 않는 면접(신입은 백엔드 설정 `app.live.new-grad-enabled=false`가 기본)은 방 정보 조회·WebSocket·`finalize` 호출이 오지 않고 사전 리포트 요청만 온다. 백엔드는 그런 면접의 사전 리포트 요청에 `predictedFollowUps: 3`을 보낸다(API 명세 4.1).
+- 실시간 기능을 쓰지 않는 면접(에이전트의 `liveEnabled` 가 꺼진 면접. 신입은 면접 방이 없다)은 방 정보 조회·WebSocket·`finalize` 호출이 오지 않고 사전 리포트 요청만 온다. 백엔드는 모든 면접의 사전 리포트 요청에 그 에이전트의 "예상 꼬리 질문 수"(`maxFollowUps`, 0~4)를 `predictedFollowUps` 로 보낸다(2026-12-09. API 명세 4.1).
 - fake 백엔드의 데모 방(`app/demo/data.py`)은 `track`이 `NEW_GRAD`다. Agent는 트랙으로 실시간 기능을 막지 않으므로 단독 실행 데모는 그대로 돈다.
 - 연속으로 실패한 모델을 잠시 부르지 않는 차단기는 있다(`app/providers/base.py`, [providers.md](providers.md)). 주 모델이 실패하거나 느릴 때 대신 쓸 모델로 넘어가는 것도 있다(`app/providers/failover.py`. 값을 `.env`에 넣어야 돈다).

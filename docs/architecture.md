@@ -16,7 +16,7 @@
                                     (memory | redis)   └─ BackendOutbox ──REST──▶ 백엔드 (전사·꼬리질문·보정 전사 저장)
 ```
 
-- REST(브리핑·예상 꼬리질문 다시 만들기·평가·보고서·꼬리 질문 테스트·블라인드 검사)는 상태가 없다. 입력을 받아 결과를 돌려준다.
+- REST(브리핑·예상 꼬리질문 다시 만들기·평가(백엔드는 2026-12-06 부터 부르지 않는다)·보고서·꼬리 질문 테스트·블라인드 검사)는 상태가 없다. 입력을 받아 결과를 돌려준다.
 - 상태가 있는 것은 실시간 방뿐이다. 여러 인스턴스가 같아야 하는 값(seq, 마이크 잠금, 방 주인)은 `RoomStateStore`에, 방의 대화 문맥과 음성은 방 주인 인스턴스의 메모리에 있다.
 - 객체는 `app/container.py`에서 한 번 조립한다.
 
@@ -41,11 +41,13 @@
 `POST /internal/v1/briefings` → `GraphRunner.briefing` → 그래프(`app/graphs/briefing.py`):
 
 ```
-blind_filter ─▶ summarize ─▶ jd_questions ─▶ resume_questions ─▶ blind_check ─┬─▶ finalize
-   (프로필에서 금지 키 삭제,                                       (출력에 금지 항목?) │
-    금지 문장 가림)  ▲                                                               │
-                     └──────────── 있으면 요약부터 1회 다시 생성 ◀───────────────────┘
+blind_filter ─▶ summarize ─▶ kind_summary ─▶ jd_questions ─▶ resume_questions ─▶ check_questions ─▶ blind_check ─┬─▶ finalize
+   (프로필에서 금지 키 삭제,  ▲                                                          (출력에 금지 항목?) │
+    금지 문장 가림)          │                                                                              │
+                            └──────────────── 있으면 요약부터 1회 다시 생성 ◀───────────────────────────────┘
 ```
+
+`kind_summary`는 면접 종류별 요약을, `check_questions`는 확인할 점과 그 질문을 만든다(`app/graphs/briefing_kind.py`. 요청이 그 산출물을 달라고 했을 때만 모델을 부른다).
 
 `finalize`는 재생성 뒤에도 남은 금지 항목을 지운다(요약은 문장을 가리고, 질문은 통째로 뺀다). 응답의 `excluded`는 입력에서 걸러진 주제 코드다.
 
@@ -111,9 +113,9 @@ feed(PCM) ─▶ AudioStore.append            (방 전체 음성을 모은다: �
 4. 사후 STT(`app/live/post_stt.py`): 방 전체 음성을 다시 청크로 자르고(최대 28초) → `stt.post`로 전사 → 다듬기 → 화자 판정 → `PUT /internal/v1/rooms/{roomId}/refined-transcript`. 실시간 전사에서 사람이 고친 화자(MANUAL)는 시간이 겹치는 발화에 물려준다. seq는 1부터 다시 매긴다.
 5. 끝나면 `AudioStore.release`: `MEMORY_ONLY`면 음성을 지운다. 실패하면 `POST_STT_FAILED` 이벤트를 백엔드에 보내고, 음성을 `LIVE_POST_STT_HOLD_MINUTES`(기본 30분) 동안 붙잡은 채 다시 시도한다. 그래도 안 되면 음성을 지운다(`docs/audio-pipeline.md`).
 
-백엔드는 `finalize` 응답을 받은 뒤 실시간 전사 기준(LIVE)으로 평가·보고서를 만들고, `refined-transcript`를 받으면 보정본(REFINED) 보고서를 만든다.
+백엔드는 `finalize` 응답을 받은 뒤 실시간 전사 기준(LIVE)으로 보고서를 만들고(평가는 2026-12-06 부터 부르지 않는다), `refined-transcript`를 받으면 보정본(REFINED) 보고서를 만든다.
 
-실시간 기능을 쓰지 않는 면접(신입은 백엔드 기본 설정)은 4장과 5장의 호출(방 정보 조회, WebSocket, `finalize`)이 오지 않고 3장의 사전 리포트 요청만 온다.
+실시간 기능을 쓰지 않는 면접(에이전트의 `liveEnabled` 가 꺼진 면접. 신입은 면접 방이 없다)은 4장과 5장의 호출(방 정보 조회, WebSocket, `finalize`)이 오지 않고 3장의 사전 리포트 요청만 온다.
 
 ## 6. 서버가 여러 대일 때
 

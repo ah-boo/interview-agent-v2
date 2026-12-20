@@ -14,6 +14,9 @@
 | `briefing.more_questions` | v5 | 〃 | `llm.quality` | `track`, `interview_type`, (`applicant_type`), `job_title`, `jd`, `profile`, `existing_questions`, `count`, (`question_types`, `banned_questions`, `persona`) | JSON: questions. 만든 질문이 요청한 수보다 모자랄 때만 한 번 부른다(`app/graphs/briefing.py`의 마무리) |
 | `briefing.follow_ups` | v1 | 〃 | `llm.quality` | `track`, `interview_type`, `job_title`, `profile`, `questions`, `count`, (`persona`) | JSON: items[order, followUps]. 요청에 `predictedFollowUps`가 1 이상일 때만, 질문이 다 정해진 뒤 한 번 부른다(마무리) |
 | `briefing.follow_ups_again` | v1 | 〃 | `llm.quality` | `track`, `interview_type`, `job_title`, `profile`, `questions`(order, text, intent, keep, count), (`persona`) | JSON: items[order, followUps]. 관리자가 지원자 팝업에서 예상 꼬리질문만 골라 다시 만들 때(`POST /internal/v1/briefings/follow-ups`, `app/graphs/follow_ups_again.py`. 2026-12-09). 가짜 응답은 `app/providers/fake_responses_more.py` |
+| `briefing.kind_summary` | v4 | `app/prompts/briefing_kind.py` | `llm.quality` | 지시문과 태그는 그 파일의 `build_kind_summary` 를 본다 | 면접 종류별 요약. 그래프 단계 `kind_summary`(`app/graphs/briefing_kind.py`) |
+| `briefing.check_points` | v2 | 〃 | `llm.quality` | 〃(`build_check_points`) | 확인할 점. 그래프 단계 `check_questions` 가 먼저 부른다 |
+| `briefing.check_questions` | v2 | 〃 | `llm.quality` | 〃(`build_check_questions`) | 확인할 점마다의 질문. 그래프 단계 `check_questions` |
 | `briefing.restyle` | v1 | 〃 | `llm.fast` | `track`, `interview_type`, `questions`(order, text, followUps), `persona` | JSON: items[order, text, followUps]. 신입 페르소나 묶음(2026-12-15. API 명세 4.1.2): 만든 질문의 말투만 바꾼다. 지원자 정보는 넣지 않는다. 수가 맞지 않으면 실패, 금지 항목이 든 글은 원래 글로 |
 | `refine` | v1 | `app/prompts/live.py` | `llm.fast` | `glossary`, `utterance` | 다듬은 문장(글) |
 | `speaker.judge` | v1 | 〃 | `llm.fast` | `recent`, `utterance` | JSON: speaker, confidence |
@@ -40,13 +43,13 @@
 
 2026-12-16 부터 `profile` 은 대상 조건의 「지원자 정보.항목」과 같은 이름으로 온다(API 명세 4.1). 대상 조건을 판단하는 프롬프트(질문 v7 · v6 · v5, `briefing.kind_summary` v4, `briefing.check_points` v2)에 그 이름으로 값을 찾으라는 규칙(`common.PROFILE_RULE`)을 넣었다: 없는 항목은 지원자가 적지 않은 것, 「시스템 계산」은 다시 계산하지 않는 값, 「첨부파일」은 아직 오지 않는 것이다.
 
-질문을 만드는 세 프롬프트(`briefing.jd_questions` · `resume_questions` v5, `more_questions` v4)는 질문 유형의 대상 조건을 글 한 덩이로 받는다(2026-12-05): `target`이 `RULE`이면 `rule`에 해당하는 지원자에게만 그 유형의 질문을 만들고, 판단하기 어려우면 `unsure`(`SKIP` 만들지 않음 · `ASK` 만듦)를 따른다. `ALL`이면 모든 지원자에게 만든다.
+질문을 만드는 세 프롬프트(`briefing.jd_questions` · `resume_questions` · `more_questions`. 이때의 판은 v5 · v5 · v4, 지금은 v7 · v6 · v5)는 질문 유형의 대상 조건을 글 한 덩이로 받는다(2026-12-05): `target`이 `RULE`이면 `rule`에 해당하는 지원자에게만 그 유형의 질문을 만들고, 판단하기 어려우면 `unsure`(`SKIP` 만들지 않음 · `ASK` 만듦)를 따른다. `ALL`이면 모든 지원자에게 만든다.
 
 실시간 `followup`(v4)도 방 정보에 `followUp`(관리자가 저장한 지침·한 번에 추천하는 수·금지 질문)이 있으면 같은 값을 `guideline`, `ban`, `count` 태그로 받는다. 이 태그를 다루는 지시문(`_ADMIN_RULES`)과 태그를 만드는 함수(`admin_parts`)를 `followup.test`와 함께 써서, 테스트 결과와 면접 중 결과가 같은 지침을 따른다. 방 정보에 `followUp`이 없으면 세 태그와 그 지시문이 빠지고 지시문은 v2 때와 같다("2~3개 만든다"). 예외는 이 두 프롬프트의 `guideline`, `ban`에만 둔다. `count`는 그래프가 1~3으로 맞춘 값이 들어가고, 모델이 더 많이 내도 그래프가 그 수까지만 남긴다(`app/graphs/followup.py`).
 
 2026-12-06 에 선택 입력 둘을 더했다. 둘 다 값이 왔을 때만 지시문 끝에 규칙을 붙이고 태그를 싣는다(오지 않으면 지시문과 자료가 앞 판과 글자까지 같다).
 
-- `applicant_type`(요약 v2, 질문 v5 · v5 · v4): 지원자의 유형 이름(없으면 코드). 눈높이를 정하는 참고 정보로만 쓰고, 유형에서 경력 · 학위를 짐작하지 않게 한다(`_TYPE_RULE`). 유형마다 다른 규칙은 프롬프트에 두지 않는다.
+- `applicant_type`(요약 v2, 질문 처음 넣은 판은 v5 · v5 · v4, 지금은 v7 · v6 · v5): 지원자의 유형 이름(없으면 코드). 눈높이를 정하는 참고 정보로만 쓰고, 유형에서 경력 · 학위를 짐작하지 않게 한다(`_TYPE_RULE`). 유형마다 다른 규칙은 프롬프트에 두지 않는다.
 - `persona`(실시간 `followup` v4): 방 정보의 페르소나. `followUpGuide` · `interviewStyle`대로 묻되 한 문장을 지키고 `guard`를 넘지 않는다(`_PERSONA_RULE`). 관리자 설정이 함께 오면 `guideline` · `ban`이 앞선다는 줄을 덧붙인다. 태그는 사전 리포트와 같은 함수(`common.persona_parts`)로 만든다.
 
 ## 2. 규칙 (`app/prompts/common.py`)
@@ -82,4 +85,4 @@
 | `followup` | 답에 없는 내용을 전제로 묻지 않는가. 이미 한 질문을 되풀이하지 않는가 |
 | `briefing.*` | 자료에 없는 사실을 만들지 않는가. 금지 항목 재생성이 얼마나 자주 도는가 |
 | `evaluation` | 근거 seq가 실제로 그 내용을 담고 있는가. 근거 없는 항목에 null을 내는가 |
-| `report.*` | DETAILED 4단계(확인할 점이 있으면 5단계)의 총 시간. 신입 실시간 기능을 열었을 때(백엔드 `app.live.new-grad-enabled=true`. 기본은 꺼져 있어 신입은 보고서를 만들지 않는다)는 BRIEF가 백엔드의 제한 시간(신입 120초) 안에 끝나는가 |
+| `report.*` | DETAILED 4단계(확인할 점이 있으면 5단계)의 총 시간. 신입은 면접 방이 없어 보고서를 만들지 않는다(옛 백엔드 설정 `app.live.new-grad-enabled` 는 없다). BRIEF 요청이 온다면 BRIEF가 백엔드의 제한 시간(신입 120초) 안에 끝나는가 |
