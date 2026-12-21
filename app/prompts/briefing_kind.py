@@ -4,6 +4,7 @@
 - 확인할 점: 질문 유형마다 하나. 면접에서 물어 확인할 것(빈 곳 · 의문)을 제목과 설명으로 쓴다.
 - 질문: 확인할 점 하나에서 질문 하나.
 - 직무 기술서(jd_text. 경력이 지원자에 맞는 JD 를 싣는다, 2026-12-18)가 오면 확인할 점 · 질문에 <jd> 와 그 규칙을 붙인다. 비면 둘 다 붙이지 않아 지금까지의 프롬프트와 같다.
+- 앞 면접의 결과(previous_interviews. 경력 HR면접에 끝난 기술면접의 AI 리포트를 싣는다, 2026-12-21)가 오면 확인할 점 · 질문에 <previous_interviews> 와 그 규칙을 붙인다. 비면 붙이지 않는다.
 질문 유형 · 금지 질문 · 페르소나 · 지원자 유형 규칙은 briefing.py 의 것을 그대로 쓴다.
 """
 
@@ -19,9 +20,9 @@ from app.prompts.common import FAIRNESS, JSON_ONLY, PROFILE_RULE, build_messages
 KIND_SUMMARY_TASK = "briefing.kind_summary"
 KIND_SUMMARY_VERSION = "v4"  # v4(2026-12-17): career의 면접 종류를 이름이 아니라 코드로 가리킨다(경력은 기술면접 · HR면접). v3(2026-12-16): 대상 조건의 항목을 같은 이름으로 찾는다(PROFILE_RULE). v2(2026-12-15): career(면접 종류별 학력 · 경력 요약)
 CHECK_POINTS_TASK = "briefing.check_points"
-CHECK_POINTS_VERSION = "v3"  # v3(2026-12-18): 직무 기술서(<jd>)가 있으면 비교한다. v2(2026-12-16): PROFILE_RULE
+CHECK_POINTS_VERSION = "v4"  # v4(2026-12-21): 앞 면접의 결과(<previous_interviews>)가 있으면 확인하지 못한 것을 우선한다(HR면접을 기술면접 뒤에 만든다). v3(2026-12-18): 직무 기술서(<jd>)가 있으면 비교한다. v2(2026-12-16): PROFILE_RULE
 CHECK_QUESTIONS_TASK = "briefing.check_questions"
-CHECK_QUESTIONS_VERSION = "v3"  # v3(2026-12-18): 직무 기술서(<jd>)를 참고한다. v2(2026-12-15): firstScore · answerTypes · guide
+CHECK_QUESTIONS_VERSION = "v4"  # v4(2026-12-21): 앞 면접의 결과(<previous_interviews>)와 이어지는 확인할 점은 이어서 묻는다. v3(2026-12-18): 직무 기술서(<jd>)를 참고한다. v2(2026-12-15): firstScore · answerTypes · guide
 
 _KIND_SUMMARY = f"""
 너는 면접관을 돕는 채용 보조자다. <question_types>는 이 면접(<interview_type>)에서 확인할 질문 유형이다. 유형마다 지원자 자료(<profile>)에서 그 유형과 관계있는 사실을 요약한다.
@@ -87,6 +88,23 @@ _CHECK_QUESTIONS_JD = """
 지원자가 JD 의 일을 해 봤다고 전제하지 않는다. 자료에 있는 경험에서 출발해 JD 의 업무와 얼마나 맞닿는지 드러나게 묻는다(한 가지만, 예/아니오로 끝나지 않게).
 """
 
+# 앞 면접의 결과가 왔을 때만 지시문 끝에 붙인다(2026-12-21. API 명세 4.1 의 previousInterviews).
+# 앞 면접의 리포트는 AI 가 정리한 참고 자료라, 평가를 사실처럼 옮기지 않고 "무엇을 더 물을지"에만 쓰게 한다
+_CHECK_POINTS_PREVIOUS = """
+추가 규칙(앞 면접): <previous_interviews>는 이 지원자가 앞서 본 면접의 AI 리포트에서 옮긴 참고 자료다. checkResults 의 status 는 CONFIRMED(확인됨) · PARTIAL(일부만 확인됨) · NOT_CONFIRMED(확인하지 못함)이다.
+앞 면접이 확인하지 못한 것(checkResults 의 NOT_CONFIRMED · PARTIAL, nextRoundChecks, concerns) 가운데 그 유형의 purpose(확인하려는 것)와 관계있는 것을 우선해서 확인할 점으로 고른다. 관계있는 것이 없는 유형은 지원자 자료에서 고른다.
+앞 면접에서 이미 확인된 것(CONFIRMED)을 다시 묻는 확인할 점은 쓰지 않는다.
+앞 면접의 평가를 사실로 단정해 쓰지 않는다("기술면접에서 부족했던" 같은 표현을 쓰지 않는다). title · detail 에는 이 면접에서 무엇을 물어 확인할지만 쓴다.
+질문 유형 · 순서 · 금지 질문 규칙은 그대로 따른다. 앞 면접의 글에 직무와 무관한 개인 사항이 있어도 옮기지 않는다.
+"""
+
+_CHECK_QUESTIONS_PREVIOUS = """
+추가 규칙(앞 면접): <previous_interviews>는 이 지원자가 앞서 본 면접의 AI 리포트에서 옮긴 참고 자료다. 확인할 점이 앞 면접의 내용과 이어질 때 그 내용을 이어서 묻는다(한 가지만, 예/아니오로 끝나지 않게).
+앞 면접에서 이미 확인된 것(checkResults 의 status 가 CONFIRMED)을 다시 묻지 않는다.
+앞 면접의 평가를 사실로 단정해 쓰지 않는다("기술면접에서 부족했던" 같은 표현을 쓰지 않는다). 지원자가 앞 면접에서 한 말을 짐작해 전제하지 않는다.
+질문 유형 · 금지 질문 규칙은 그대로 따른다. 앞 면접의 글에 직무와 무관한 개인 사항이 있어도 옮기지 않는다.
+"""
+
 
 def _jd_rule(interview_type: str, job_rule: str, other_rule: str) -> str:
     """기술면접(JOB)이면 JD 를 적극적으로 쓰는 규칙, 그 밖은 관계있을 때만 쓰는 규칙."""
@@ -96,6 +114,11 @@ def _jd_rule(interview_type: str, job_rule: str, other_rule: str) -> str:
 def _jd(jd_text: str, rule: str) -> tuple[str, list[str]]:
     """직무 기술서가 있을 때만 (지시문에 붙일 규칙, <jd> 태그). 비면 ("", []) 이라 지금까지의 프롬프트와 같다."""
     return (rule, [tag("jd", jd_text)]) if jd_text and jd_text.strip() else ("", [])
+
+
+def _previous(previous: list[dict[str, Any]] | None, rule: str) -> tuple[str, list[str]]:
+    """앞 면접의 결과가 있을 때만 (지시문에 붙일 규칙, <previous_interviews> 태그). 비면 ("", [])."""
+    return (rule, [tag("previous_interviews", previous)]) if previous else ("", [])
 
 
 def build_kind_summary(*, track: str, interview_type: str, job_title: str, profile: dict[str, Any], summary: dict[str, Any],
@@ -112,14 +135,16 @@ def build_kind_summary(*, track: str, interview_type: str, job_title: str, profi
 
 def build_check_points(*, track: str, interview_type: str, job_title: str, profile: dict[str, Any],
                        kind_summary: list[dict[str, Any]], question_setting: dict[str, Any] | None,
-                       violations: list[str] | None = None, applicant_type: str = "", jd_text: str = "") -> list[BaseMessage]:
+                       violations: list[str] | None = None, applicant_type: str = "", jd_text: str = "",
+                       previous_interviews: list[dict[str, Any]] | None = None) -> list[BaseMessage]:
     rules, setting = _setting_parts(question_setting)
     type_rule, type_tags = _type_parts(applicant_type)
     jd_rule, jd_tags = _jd(jd_text, _jd_rule(interview_type, _CHECK_POINTS_JD_JOB, _CHECK_POINTS_JD))
+    prev_rule, prev_tags = _previous(previous_interviews, _CHECK_POINTS_PREVIOUS)
     return build_messages(
-        CHECK_POINTS_TASK, CHECK_POINTS_VERSION, _CHECK_POINTS + type_rule + jd_rule,
+        CHECK_POINTS_TASK, CHECK_POINTS_VERSION, _CHECK_POINTS + type_rule + jd_rule + prev_rule,
         tag("track", track), tag("interview_type", interview_type), *type_tags, tag("job_title", job_title),
-        *jd_tags, tag("profile", profile), *([tag("kind_summary", kind_summary)] if kind_summary else []), *setting,
+        *jd_tags, *prev_tags, tag("profile", profile), *([tag("kind_summary", kind_summary)] if kind_summary else []), *setting,
         feedback_block(violations or []),
     )
 
@@ -127,13 +152,15 @@ def build_check_points(*, track: str, interview_type: str, job_title: str, profi
 def build_check_questions(*, track: str, interview_type: str, job_title: str, profile: dict[str, Any],
                           check_points: list[dict[str, Any]], question_setting: dict[str, Any] | None,
                           persona: dict[str, Any] | None = None, violations: list[str] | None = None,
-                          applicant_type: str = "", jd_text: str = "") -> list[BaseMessage]:
+                          applicant_type: str = "", jd_text: str = "",
+                          previous_interviews: list[dict[str, Any]] | None = None) -> list[BaseMessage]:
     """check_points 는 [{order, questionTypeName, title, detail}]. 페르소나가 왔으면 질문의 표현에 반영한다."""
     rules, setting = _setting_parts(question_setting, persona)
     type_rule, type_tags = _type_parts(applicant_type)
     jd_rule, jd_tags = _jd(jd_text, _CHECK_QUESTIONS_JD)
+    prev_rule, prev_tags = _previous(previous_interviews, _CHECK_QUESTIONS_PREVIOUS)
     return build_messages(
-        CHECK_QUESTIONS_TASK, CHECK_QUESTIONS_VERSION, _CHECK_QUESTIONS + type_rule + rules + jd_rule,
+        CHECK_QUESTIONS_TASK, CHECK_QUESTIONS_VERSION, _CHECK_QUESTIONS + type_rule + rules + jd_rule + prev_rule,
         tag("track", track), tag("interview_type", interview_type), *type_tags, tag("job_title", job_title),
-        *jd_tags, tag("profile", profile), tag("check_points", check_points), *setting, feedback_block(violations or []),
+        *jd_tags, *prev_tags, tag("profile", profile), tag("check_points", check_points), *setting, feedback_block(violations or []),
     )

@@ -15,8 +15,8 @@
 | `briefing.follow_ups` | v1 | 〃 | `llm.quality` | `track`, `interview_type`, `job_title`, `profile`, `questions`, `count`, (`persona`) | JSON: items[order, followUps]. 요청에 `predictedFollowUps`가 1 이상일 때만, 질문이 다 정해진 뒤 한 번 부른다(마무리) |
 | `briefing.follow_ups_again` | v1 | 〃 | `llm.quality` | `track`, `interview_type`, `job_title`, `profile`, `questions`(order, text, intent, keep, count), (`persona`) | JSON: items[order, followUps]. 관리자가 지원자 팝업에서 예상 꼬리질문만 골라 다시 만들 때(`POST /internal/v1/briefings/follow-ups`, `app/graphs/follow_ups_again.py`. 2026-12-09). 가짜 응답은 `app/providers/fake_responses_more.py` |
 | `briefing.kind_summary` | v4 | `app/prompts/briefing_kind.py` | `llm.quality` | 지시문과 태그는 그 파일의 `build_kind_summary` 를 본다 | 면접 종류별 요약. 그래프 단계 `kind_summary`(`app/graphs/briefing_kind.py`) |
-| `briefing.check_points` | v2 | 〃 | `llm.quality` | 〃(`build_check_points`) | 확인할 점. 그래프 단계 `check_questions` 가 먼저 부른다 |
-| `briefing.check_questions` | v2 | 〃 | `llm.quality` | 〃(`build_check_questions`) | 확인할 점마다의 질문. 그래프 단계 `check_questions` |
+| `briefing.check_points` | v4 | 〃 | `llm.quality` | 〃(`build_check_points`) | 확인할 점. 그래프 단계 `check_questions` 가 먼저 부른다 |
+| `briefing.check_questions` | v4 | 〃 | `llm.quality` | 〃(`build_check_questions`) | 확인할 점마다의 질문. 그래프 단계 `check_questions` |
 | `briefing.restyle` | v1 | 〃 | `llm.fast` | `track`, `interview_type`, `questions`(order, text, followUps), `persona` | JSON: items[order, text, followUps]. 신입 페르소나 묶음(2026-12-15. API 명세 4.1.2): 만든 질문의 말투만 바꾼다. 지원자 정보는 넣지 않는다. 수가 맞지 않으면 실패, 금지 항목이 든 글은 원래 글로 |
 | `refine` | v1 | `app/prompts/live.py` | `llm.fast` | `glossary`, `utterance` | 다듬은 문장(글) |
 | `speaker.judge` | v1 | 〃 | `llm.fast` | `recent`, `utterance` | JSON: speaker, confidence |
@@ -40,6 +40,8 @@
 
 
 2026-12-18 부터 확인할 점과 그 질문(`briefing.check_points` v3, `briefing.check_questions` v3, `app/prompts/briefing_kind.py`)도 요청의 `jdText` 가 있으면 `<jd>` 와 "추가 규칙(직무 기술서)"를 붙인다. 확인할 점은 기술면접(`JOB`)이면 절반 정도(적어도 하나)를 JD 의 담당업무 · 필요역량과 이어지게 쓰고, 그 밖의 면접은 JD 가 그 유형의 purpose 와 관계있을 때만 쓴다. 어느 쪽이든 JD 가 요구하는데 자료로 알 수 없는 것을 고르고, 질문은 자료의 경험에서 출발해 JD 의 업무와 맞닿는 정도를 묻되 해 본 적이 있다고 전제하지 않는다. `jdText` 가 비면 태그와 규칙을 모두 붙이지 않아 지금까지의 프롬프트와 같다(백엔드는 경력에만 싣는다). 면접 종류별 요약(`briefing.kind_summary`)에는 넣지 않는다.
+
+2026-12-21 부터 확인할 점과 그 질문(`briefing.check_points` v4, `briefing.check_questions` v4)은 요청의 `previousInterviews`(API 명세 4.1. 경력 HR면접에 백엔드가 끝난 기술면접의 AI 리포트를 싣는다)가 있으면 `<previous_interviews>` 와 "추가 규칙(앞 면접)"을 붙인다. 확인할 점은 앞 면접이 확인하지 못한 것(`checkResults` 의 `NOT_CONFIRMED` · `PARTIAL`, `nextRoundChecks`, `concerns`) 가운데 그 유형의 purpose 와 관계있는 것을 우선하고, 이미 확인된 것(`CONFIRMED`)은 다시 묻지 않는다. 질문은 확인할 점이 앞 면접과 이어질 때 이어서 묻는다. 앞 면접의 평가를 사실로 단정하지 않고("기술면접에서 부족했던" 같은 표현 금지), 질문 유형 · 순서 · 금지 질문 규칙은 그대로다. 그래프(`app/graphs/briefing_kind.py` 의 `_previous`)가 금지 항목이 든 줄을 빼고 싣고(글은 줄마다 300자, 목록은 5줄, `checkResults` 는 10줄까지), 남은 것이 없으면 붙이지 않는다. `previousInterviews` 가 없으면 태그와 규칙을 모두 붙이지 않아 지시문이 앞 판과 같다. 면접 종류별 요약에는 넣지 않는다. 가짜 모델은 이 태그를 보지 않는다(실제 모델로 확인하지 못했다).
 
 2026-12-16 부터 `profile` 은 대상 조건의 「지원자 정보.항목」과 같은 이름으로 온다(API 명세 4.1). 대상 조건을 판단하는 프롬프트(질문 v7 · v6 · v5, `briefing.kind_summary` v4, `briefing.check_points` v2)에 그 이름으로 값을 찾으라는 규칙(`common.PROFILE_RULE`)을 넣었다: 없는 항목은 지원자가 적지 않은 것, 「시스템 계산」은 다시 계산하지 않는 값, 「첨부파일」은 아직 오지 않는 것이다.
 

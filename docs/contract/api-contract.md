@@ -283,6 +283,7 @@
   "parts": ["QUESTIONS"],
   "summary": { "headline": "...", "keyPoints": [], "strengths": [], "checkPoints": [], "timeline": [] },
   "checkPoints": [ { "questionTypeName": "협업과 갈등 조정", "title": "...", "detail": "..." } ],
+  "previousInterviews": [ { "interviewType": "JOB", "interviewTypeName": "기술면접", "headline": "...", "overallComment": "...", "strengths": [], "concerns": [], "nextRoundChecks": [], "checkResults": [] } ],
   "questionSetting": { "ban": "공통 금지 질문", "types": [
     { "name": "지원 동기와 기대", "description": "...", "criteria": "질문 생성 기준", "purpose": "확인하려는 것",
       "rank": 1, "group": "묶음 이름", "onlyFill": false,
@@ -325,6 +326,10 @@
   - 만든 질문이 `questionCount`(jd + resume)보다 모자라면(자료가 적은 지원자, 서로 겹치거나 금지 항목에 걸려 빠진 질문) Agent가 모자란 만큼 채운다(2026-11-30 더함). ① 모자란 수만큼 한 번 더 만든다: 이미 만든 질문과 겹치지 않게, 질문 유형이 있으면 앞(우선순위가 높은) 유형부터. 이 질문은 `fallback: false` 다. ② 위의 "질문이 하나도 없는 유형의 `fallback`"을 넣는다. ③ 그래도 모자라면 관리자가 적어 둔 글을 우선순위 순으로 넣는다: 먼저 유형마다의 `fallback`, 다음에 `examples` 의 줄을 한 줄씩(첫 줄을 모든 유형에서, 그다음 둘째 줄). 이 질문은 `fallback: true` 다. 질문 유형이 없으면 ①만 한다. 다 해도 모자라면 모자란 채로 준다(백엔드는 그 면접을 "질문 수 부족"으로 보여 준다).
   - Agent에 반영했다(2026-11-29). 실제 모델로 확인한 것은 아니다.
 - **Agent에 `persona`와 `predictedFollowUps`를 반영했다(2026-11-30. 실제 모델로 확인한 것은 아니다).** `persona`는 질문을 만드는 프롬프트에 싣는다(요약에는 싣지 않는다). `predictedFollowUps`가 1 이상이면 질문이 다 정해진 뒤 한 번의 호출로 질문마다 그 수만큼 `followUps`를 만든다(`persona.followUpGuide`를 반영한다. 대체 질문에도 붙인다). 금지 항목이 있거나 원래 질문과 겹치는 것은 빼므로 그 수보다 적을 수 있고, 만들지 못하면 `followUps`는 빈 배열이다(질문은 그대로 준다). `predictedFollowUps`가 없거나 0이면 `followUps`는 빈 배열이다.
+- **앞 면접의 결과 `previousInterviews`(선택. 2026-12-21 더함. 사용자 결정 "기술 먼저 만들고 HR 은 기술면접 뒤에")**: 경력(`track: EXPERIENCED`)의 인성 면접(`interviewType: PERSONALITY`. HR면접)의 ②(`parts` 에 `CHECK_POINTS`)와 ③(`parts: ["QUESTIONS"]`)에만, 그 지원자의 끝난 기술면접(`JOB`)의 AI 리포트(4.3 `ReportContent`)가 있을 때 싣는다. 없으면 보내지 않고, 그때는 지금까지와 같다.
+  - 모양: `"previousInterviews": [ { "interviewType": "JOB", "interviewTypeName": "기술면접", "headline": "...", "overallComment": "...", "strengths": ["..."], "concerns": ["..."], "nextRoundChecks": ["..."], "checkResults": [ { "title": "...", "status": "PARTIAL", "finding": "..." } ] } ]`. 값은 그 면접의 AI 리포트에서 옮긴다(글은 줄마다 300자, 목록은 5줄, `checkResults` 는 10줄까지). 받아 적은 대화 · 지원자 이름 · 면접위원 이름은 싣지 않는다.
+  - Agent 는 ② 확인할 점에서 앞 면접이 **확인하지 못한 것**(`checkResults` 의 `NOT_CONFIRMED` · `PARTIAL`, `nextRoundChecks`, `concerns`) 가운데 그 질문 유형의 `purpose` 와 관계있는 것을 우선해서 고르고, 이미 확인된 것(`CONFIRMED`)을 다시 묻는 확인할 점은 쓰지 않는다. ③ 질문은 확인할 점이 앞 면접과 이어질 때 그 내용을 이어서 묻는다. 앞 면접의 평가를 사실로 단정해 쓰지 않고("기술면접에서 부족했던" 같은 표현 금지), 질문 유형 · 순서 · 금지 질문 규칙은 그대로다. 면접 종류별 요약(`KIND_SUMMARY`)에는 쓰지 않는다(지원자 자료의 사실만). 금지 항목이 든 줄은 Agent 가 빼고 쓴다.
+  - 실제 모델로 확인한 것은 아니다.
 - **Agent에 `applicantType` · `applicantTypeName` 을 반영했다(2026-12-06. 실제 모델로 확인한 것은 아니다).** 요약과 질문을 만드는 프롬프트에 유형을 참고 정보로 싣는다(예상 꼬리질문에는 싣지 않는다). 응답의 `summary.checkItems` 는 없앴다(2026-12-06): 그 모양을 정한 2.6절을 없앴고 백엔드 · 화면 어디에서도 읽지 않는다. 확인할 점은 `summary.checkPoints` 다.
 
 ### 4.1.1 `POST /internal/v1/briefings/follow-ups` (2026-12-09 더함)
@@ -465,7 +470,7 @@
 ### 면접 전
 
 1. 신입: 관리자가 채용 시즌에 지원자 파일 · 면접 일정 파일을 올린다(10장). 경력: 채용 시스템에서 지원자 정보와 면접 일정을 불러온다(11장).
-2. 백엔드가 지원자마다 사전 리포트, 지원자 × 면접 종류마다 기본 질문 묶음을 만든다(Agent `/briefings`. 실패하면 스스로 다시 시도). 면접위원은 내 화면(12장)에서 질문을 나만 다시 만들 수 있다.
+2. 백엔드가 지원자마다 사전 리포트, 지원자 × 면접 종류마다 기본 질문 묶음을 만든다(Agent `/briefings`. 실패하면 스스로 다시 시도). 경력의 HR면접 것은 기술면접이 끝난 뒤에 그 AI 리포트를 실어 만든다(2026-12-21. 11.3). 면접위원은 내 화면(12장)에서 질문을 나만 다시 만들 수 있다.
 
 ### 면접 중
 
@@ -1390,6 +1395,12 @@
     - 질문이 잠긴 면접 종류가 **하나라도** 있으면(면접일이 지났거나 면접을 시작했다. 당일은 잠기지 않는다) 사전 리포트와 질문을 모두 그대로 둔다(`BRIEF_LOCKED` 와 같은 규칙). 앞에는 잠긴 면접 종류의 질문만 그대로 두고 사전 리포트는 다시 만들었다.
     - 사전 리포트나 질문을 만드는 중에 추출이 끝나면, 만들기가 끝난 뒤에 다시 견주어 다시 만든다. 앞에는 건너뛰어 옛 질문이 남았다.
   - 오류가 나면 `maxAttempts`(기본 3)번까지 5분 뒤에 다시 시도한다(`RETRY`). 만드는 중인 채 30분을 넘긴 줄은 오류로 친다. 설정은 `app.experienced.generation.*` 다.
+  - **HR면접은 기술면접 뒤에 만든다(2026-12-21 더함. 사용자 결정)**: 인성 면접(`PERSONALITY`)의 면접 종류별 리포트 · 질문은 그 지원자의 기술면접(`JOB`)이 끝나기를 기다렸다가, 기술면접의 AI 리포트를 Agent 요청에 실어(4.1 `previousInterviews`) 만든다. 사전 리포트의 공통 부분과 기술면접의 것은 지금까지와 같이 바로 만든다. 신입은 그대로다.
+    - 기다리는 때: 그 지원자에게 짝이 맞은(`MATCHED`) 기술면접 일정이 있고, 그 면접이 끝나지 않았고, 예정한 끝 시각이 지나지 않았고, HR면접 일정이 없거나 기술면접보다 뒤일 때. 기술면접이 끝난 뒤 그 AI 리포트 작업이 끝날 때까지(성공 또는 끝내 실패)도 이어서 기다린다. 그 밖에는(기술면접 일정이 없다 · HR면접이 먼저다 · 기술면접을 하지 않고 끝 시각이 지났다) 기다리지 않고 지금까지와 같이 만든다.
+    - 만드는 때: 기술면접의 AI 리포트 작업이 끝났을 때(성공하면 실어서, 끝내 실패하면 없이). 그때 HR면접 것이 이미 있어도 잠기지 않았으면 면접 종류별 리포트와 질문을 다시 만든다(까닭 `PREVIOUS_INTERVIEW`). 잠겼으면(면접일 다음 날부터 · 면접을 시작했다) 그대로 둔다. 기다리는 동안 예정한 끝 시각이 지난 것은 다음 불러오기 때 만든다.
+    - 사람이 누르는 "다시 만들기"(지원자 하나 · 한꺼번에)는 기다리지 않고 바로 만든다. 끝난 기술면접의 AI 리포트가 있으면 싣는다.
+    - 화면에 주는 값: 지원자 상세의 `interviews[]`(11.2)와 면접위원의 면접 하나(12.2)에 `waitingFor`(기다리는 면접 종류의 코드. 지금은 `"JOB"` 또는 `null`. 기다리는 동안 그 면접 종류의 `status` 는 `NONE` 이다)와 `previousInterview`(인성 면접에만. 그 지원자의 끝난 기술면접 AI 리포트의 요약 `{ interviewType, interviewTypeName, endedAt, headline, strengths[], concerns[], nextRoundChecks[] }`. 리포트가 없으면 `null`. 지금의 값이다: 질문을 만들 때 실은 값을 따로 저장하지 않는다). 지원자 목록 줄의 면접 종류별 질문 상태(`items[].questions[]`)에도 `waitingFor` 를 싣는다. 기다리는 것은 "확인 필요"가 아니다: `check` · 확인 필요 수 · `regenTargets` · 한꺼번에 만들기의 확인(`regenerate-check`)에 넣지 않는다.
+    - `app.experienced.hr-after-job`(기본 true)로 끈다. 끄면 지금까지와 같이 한꺼번에 만든다.
   - 스스로 만드는 것은 `app.experienced.generate-on-sync`(기본 true)로 끈다. 정해진 때에 한꺼번에 만드는 자동 생성은 없다(`lastBatchAt` · `nextBatchAt` 은 `null`).
   - 면접 방(17장)은 이 기본 질문 묶음을 바로 읽는다(2026-12-06. 앞에는 옛 면접의 질문으로 옮겨 적었다).
   - **첨부파일에서 뽑은 글은 아직 Agent 로 보내지 않는다**(글 안의 이름 · 블라인드 항목을 가리는 일이 정해지지 않았다). 어느 파일을 쓸 수 있었는지만 남긴다.
