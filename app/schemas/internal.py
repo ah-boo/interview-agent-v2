@@ -17,6 +17,7 @@ from app.schemas.common import (
     Speaker,
     Track,
 )
+from app.schemas.previous import PreviousInterview
 from app.schemas.report import CheckResult
 
 
@@ -138,6 +139,7 @@ class BriefingRequest(CamelModel):
     kind_summary: KindSummary | None = None
     # 신입 질문을 저장된 확인할 점에서 만들 때 백엔드가 싣는다(parts = ["QUESTIONS"]). 앞에서부터 확인할 점 하나에 질문 하나
     check_points: list[CheckPoint] | None = None
+    previous_interviews: list[PreviousInterview] = Field(default_factory=list)  # 앞 면접의 결과(4.1. 2026-12-21). 없으면 빈 목록
 
     @property
     def applicant_type_label(self) -> str:

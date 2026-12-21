@@ -114,9 +114,34 @@ async def kind_summary(llm: LLMProvider, blind: BlindFilter, req: BriefingReques
     return KindSummary(career=career, items=items)
 
 
-def _common(req: BriefingRequest) -> dict[str, Any]:
+def _clean(blind: BlindFilter, rows: list[str], limit: int) -> list[str]:
+    """앞 면접의 글 목록: 빈 줄 · 금지 항목이 든 줄을 빼고 limit 줄 · 한 줄 300자까지."""
+    out = [" ".join(str(r or "").split())[:300] for r in rows]
+    return [t for t in out if t and not blind.check_obj([t])][:limit]
+
+
+def _previous(blind: BlindFilter, req: BriefingRequest) -> list[dict[str, Any]]:
+    """프롬프트에 실을 앞 면접의 결과(API 명세 4.1 의 previousInterviews. 2026-12-21). 금지 항목이 든 줄은 빼고, 남은 것이 없는 면접은 싣지 않는다."""
+    out: list[dict[str, Any]] = []
+    for p in req.previous_interviews:
+        checks = []
+        for c in p.check_results[:10]:
+            title, finding = _clean(blind, [c.title], 1), _clean(blind, [c.finding], 1)
+            if title and (finding or not c.finding.strip()):  # 제목이나 본 것에 금지 항목이 있으면 그 줄을 통째로 뺀다
+                checks.append({"title": title[0], "status": c.status.strip().upper(), "finding": finding[0] if finding else ""})
+        body = {"headline": "".join(_clean(blind, [p.headline], 1)), "overallComment": "".join(_clean(blind, [p.overall_comment], 1)),
+                "strengths": _clean(blind, p.strengths, 5), "concerns": _clean(blind, p.concerns, 5),
+                "nextRoundChecks": _clean(blind, p.next_round_checks, 5), "checkResults": checks}
+        body = {k: v for k, v in body.items() if v}
+        if body:
+            kind = {"interviewType": p.interview_type.strip(), "interviewTypeName": "".join(_clean(blind, [p.interview_type_name], 1))}
+            out.append({k: v for k, v in kind.items() if v} | body)
+    return out
+
+
+def _common(req: BriefingRequest, blind: BlindFilter) -> dict[str, Any]:
     return {"track": req.track, "interview_type": req.interview_type, "job_title": req.job_title,
-            "applicant_type": req.applicant_type_label, "jd_text": req.jd_text}
+            "applicant_type": req.applicant_type_label, "jd_text": req.jd_text, "previous_interviews": _previous(blind, req)}
 
 
 async def check_points(llm: LLMProvider, blind: BlindFilter, req: BriefingRequest, kind: KindSummary | None,
@@ -127,7 +152,7 @@ async def check_points(llm: LLMProvider, blind: BlindFilter, req: BriefingReques
         return []
     items = [i.to_wire() for i in (kind.items if kind else [])]
     out = await call_structured(llm, prompts.build_check_points(
-        **_common(req), profile=profile, kind_summary=items, question_setting=req.question_setting.to_wire(),
+        **_common(req, blind), profile=profile, kind_summary=items, question_setting=req.question_setting.to_wire(),
         violations=violations), _CheckPoints)
     allowed = {i["questionTypeName"] for i in items} if items else set(names)
     seen: set[str] = set()
@@ -152,7 +177,7 @@ async def check_questions(llm: LLMProvider, blind: BlindFilter, req: BriefingReq
     if not picked:
         return []
     setting = req.question_setting.to_wire() if req.question_setting else None
-    common = _common(req)
+    common = _common(req, blind)
     made = await call_structured(llm, prompts.build_check_questions(
         **common, profile=profile, question_setting=setting, persona=persona, violations=violations,
         check_points=[{"order": i, "questionTypeName": p.question_type_name, "title": p.title, "detail": p.detail}
