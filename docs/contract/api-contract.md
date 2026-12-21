@@ -924,7 +924,7 @@
 | DELETE | `/new-grad/questions/regenerate-plan?interviewType=` | 예약 취소(204). `interviewType`(2026-12-18 더함. 선택): 주면 그 면접 종류의 예약만, 안 주면 그 시즌의 예약을 모두 취소한다 |
 | GET | `/new-grad/questions/export?date=&interviewTypes=&followUps=&countOnly=` | 면접 질문 엑셀에 넣을 줄 |
 | GET | `/new-grad/schedule-files` | 일정 파일 네 칸(면접 종류 × 파일)의 올린 기록 |
-| POST | `/new-grad/schedule-files` | 일정 파일 하나 올리기(multipart: `file`, `kind` = `APPLICANT` \| `INTERVIEWER`, `interviewType` = `PERSONALITY` \| `JOB`. 2026-12-14 `applicantType` 없앰) |
+| POST | `/new-grad/schedule-files` | 일정 파일 올리기(multipart: `file`, `kind` = `APPLICANT` \| `INTERVIEWER`, `interviewType` = `PERSONALITY` \| `JOB`. 2026-12-14 `applicantType` 없앰. 2026-12-21 `file` 을 여러 번 보내 같은 면접 종류 · 같은 파일 종류의 파일 여러 개를 함께 올린다. 하나만 보내도 된다) |
 | GET | `/new-grad/schedule?interviewType=` | 조 목록, 조가 없는 지원자, 요약. `interviewType` = `PERSONALITY` \| `JOB` \| `ALL` |
 | GET | `/new-grad/schedule/members?q=&groupCode=&interviewType=` | 조에 넣을 면접위원 찾기 |
 | GET | `/new-grad/schedule/applicants?q=&interviewType=` | 조에 넣을 지원자 찾기 |
@@ -942,7 +942,7 @@
 - **올린 기록을 따로 저장하지 않는다(2026-12-05)**: `GET …/applicant-files` 의 `upload` 는 그 시즌 · 그 정보의 줄에서 읽는다. `uploadedAt` · `uploadedBy` = 가장 늦게 넣은 줄의 때 · 사람(이름. 사용자 목록에 없는 녹스아이디면 `"-"`, 서버가 넣거나 바꾼 줄이면 `null`. 화면은 "자동"으로 보인다. 2026-12-15). 일정 파일 네 칸도 같다(그 시즌 · 그 면접 종류의 지원자 일정 · 면접위원 일정 줄에서 읽는다. 조 고치기로 넣은 줄도 센다).
 - 2026-12-06: `upload` 에서 `fileName` · `rows`(줄 수) · `kept` · `edits` · `editedAt` · `editedBy` 를 뺐다(새 DB 구상에 올린 기록 표가 없다). 파일 이름 · 줄 수 · 그대로 둔 수는 **올린 직후의 응답(`POST`)에만** 있다: `fileName`, `rows`(올린 뒤 그 정보의 줄 수), `kept`(면접일이 지나 앞의 내용을 그대로 둔 지원자 수. 일정 파일은 0). 화면에서 고친 횟수는 남기지 않는다.
 - `GET /new-grad/applicant-files` → `{ items: [{ table, name, upload }], applicantCount, orphanRows }`. `orphanRows` 는 기본사항에 없는 접수번호의 줄 수(다른 일곱 정보를 합쳐서).
-- `POST /new-grad/applicant-files` → `{ table, name, uploadedAt, uploadedBy, fileName, rows, kept, unmatchedRounds }`. `unmatchedRounds`(2026-12-21 더함): 기본사항이면 채용차수로 유형을 찾지 못해(짝이 없거나 빈 차수) 공채로 본 줄 수(파일의 줄을 센다), 다른 정보면 0. `POST /new-grad/schedule-files` → `{ interviewType, interviewTypeName, kind, name, uploadedAt, uploadedBy, fileName, rows, kept, keptGroups }`(`keptGroups` 는 면접일이 지나 그대로 둔 조 수. `kept` 는 0). 2026-12-14 두 응답에서 `applicantType` · `applicantTypes` · `keptOtherRows` 를 뺐다(채용 시즌마다 유형이 하나라 유형마다 바꾸기가 없다).
+- `POST /new-grad/applicant-files` → `{ table, name, uploadedAt, uploadedBy, fileName, rows, kept, unmatchedRounds }`. `unmatchedRounds`(2026-12-21 더함): 기본사항이면 채용차수로 유형을 찾지 못해(짝이 없거나 빈 차수) 공채로 본 줄 수(파일의 줄을 센다), 다른 정보면 0. `POST /new-grad/schedule-files` → `{ interviewType, interviewTypeName, kind, name, uploadedAt, uploadedBy, fileName, fileNames, rows, kept, keptGroups }`(`keptGroups` 는 파일에 들었지만 면접일이 지나 바꾸지 않은 조 수. `kept` 는 0). 2026-12-21: `fileNames`(올린 파일 이름들, 보낸 순서)를 더했고, `fileName` 은 그 이름들을 " · "로 이은 글이다. `rows` 는 올린 파일들의 줄을 합친 수다(그 전에는 올린 뒤 그 정보의 줄 수. 이제 파일에 없는 조를 그대로 두므로 저장된 줄 전체 수와 다르다). 2026-12-14 두 응답에서 `applicantType` · `applicantTypes` · `keptOtherRows` 를 뺐다(채용 시즌마다 유형이 하나라 유형마다 바꾸기가 없다).
 - `GET /new-grad/schedule-files` → `{ items: [{ interviewType, interviewTypeName, kind, name, upload }] }`. 네 칸이 인성(지원자 일정 · 면접위원) → 직무 순서로 온다.
 - **면접 일정은 채용 시즌 · 면접 종류마다 따로다(2026-12-05. 새 DB 구상 `new-grad-schedule-db.md`)**: 면접 종류는 임원면접(`PERSONALITY`) · 기술면접(`JOB`)이고, 파일 안의 열이 아니라 파일을 넣은 칸(`interviewType`)이 정한다. 같은 조 코드라도 임원 A1 과 기술 A1 은 다른 조다. 일정 경로의 `interviewType` 을 주지 않으면 `PERSONALITY` 로 본다(조회의 `ALL` 은 두 면접 종류를 함께). 모르는 값이면 400 `INTERVIEW_TYPE_INVALID`. 앞 판의 `PUT /new-grad/schedule/groups/{groupCode}`(면접 종류 없음)는 임원면접의 조로 처리하고, 프런트가 새 경로로 바뀌면 없앤다.
 
@@ -1118,10 +1118,14 @@
 - **줄의 순서 번호(2026-12-05)**: 여러 줄인 정보(학력사항 ~ 경력사항)는 지원자 안에서 순서 번호로 줄을 가린다. 파일의 순서 칸(순서 · 입력순서 · 경력입력순서)이 있으면 그 값을 쓰고, 비었거나 같은 지원자 안에서 겹치면 그 지원자의 가장 큰 번호 다음 번호를 매긴다. 입력과목 · 어학및자격사항은 순서 칸이 없어 파일의 줄 순서대로 1부터 매긴다. 에세이는 지원자당 한 줄이다(같은 접수번호가 여러 줄이면 마지막 줄).
 - **값 맞추기(2026-12-05)**: 년월 칸은 `YYYYMM` 으로 저장하고 `YYYY-MM` 으로 돌려준다(숫자 6자리로 읽을 수 없으면 비운다). 여부 칸(지원학력여부 · 인턴여부)은 `Y` · `N` 으로 맞춘다. 글자 칸은 표의 길이까지만 저장한다. 숫자 칸의 값이 표의 자릿수를 넘으면 파일을 받지 않는다(400 `VALUE_OUT_OF_RANGE`. 글에 줄 번호 · 열 · 값).
 - **유형 칸 · 유형을 골라 올리기는 없앴다(2026-12-14)**: 기본사항 파일의 "유형" 칸은 읽지 않는다(코드 그룹 `NEW_GRAD_APPLICANT_TYPE_RULE` 도 지웠다). 올리기의 `applicantType` 은 받지 않는다(보내도 보지 않는다). 400 `APPLICANT_TYPE_INVALID` · `APPLICANT_TYPE_MISMATCH` 도 없앴다.
-- **일정 파일 다시 올리기(2026-12-14 바뀜. 12/14 DB 설계 `new-grad-schedule.md` 2절 1)**: 그 시즌 · 그 면접 종류 · 그 파일(지원자 일정 · 면접위원)의 줄 **전체**를 새 파일의 줄로 바꾼다(면접일이 지난 조만 그대로). 유형마다 바꾸기 · `applicantType` · `APPLICANT_TYPE_MISMATCH` 는 없앴다. 지원자 일정을 바꿔 지원자가 없어진 조는 면접위원도 없으면 없어지고, 면접위원이 남았으면 면접일이 비워진다.
+- **일정 파일 여러 개 · 다시 올리기(2026-12-21 바뀜. 사용자 결정)**: 글린포에서 일정 파일이 면접 차수마다 따로 온다(65 인성 · 65 직무 · 66 인성 ...). 화면에서 파일마다 면접 종류를 고르고, 같은 면접 종류 · 같은 파일 종류의 파일들을 요청 하나(`file` 여러 번)로 보낸다. 서버는 그 파일들의 줄을 모두 합쳐 넣는다.
+  - **파일에 든 조만 바꾼다**: 그 시즌 · 그 면접 종류 · 그 파일 종류에서 새 파일들에 든 조의 앞 줄을 지우고 새 줄을 넣는다. **파일에 없는 조는 그대로 둔다**(나눠 올려도 앞서 올린 차수의 조가 남는다). 조를 통째로 없애려면 화면에서 고친다. 지원자 일정 파일에 든 지원자가 다른 조에 있었으면 그 줄도 지운다(지원자는 면접 종류마다 한 조).
+  - 다른 차수의 파일에 같은 평가위원조 코드가 있으면 한 조로 합친다(면접 차수 칸은 없다). 실제 파일에서 조 코드는 차수마다 겹치지 않는다(2026-12-22 사용자 확인).
+  - 파일 가운데 하나라도 틀리면(열 없음, 녹스아이디 없음, 면접일 섞임 등) 아무것도 넣지 않는다. 파일이 둘 이상이면 오류 글의 줄 번호 앞에 파일 이름을 붙인다(예: `66_인성_면접위원.xlsx 3행`).
+  - 2026-12-14 ~ 12-21 에는 그 파일 종류의 줄 **전체**를 새 파일의 줄로 바꿨다(12/14 DB 설계 `new-grad-schedule.md` 2절 1). 유형마다 바꾸기 · `applicantType` · `APPLICANT_TYPE_MISMATCH` 는 2026-12-14 에 없앴다. 지원자 일정을 바꿔 지원자가 없어진 조는 면접위원도 없으면 없어지고, 면접위원이 남았으면 면접일이 비워진다.
   - 같은 평가위원조 코드는 한 조다(면접 종류가 다르면 다른 조다).
   - **일정 파일의 줄(2026-12-05)**: 다시 올리면 바꿀 줄을 실제로 지우고 새로 넣는다(다른 면접 종류의 줄은 건드리지 않는다).
-    - **면접일이 지난 조는 그대로 둔다**: 그 조의 앞 줄을 지우지 않고, 새 파일에 그 조(와 그 조에 든 지원자)의 줄이 있어도 버린다. 응답의 `keptGroups` 가 그 조 수다.
+    - **면접일이 지난 조는 그대로 둔다**: 그 조의 앞 줄을 지우지 않고, 새 파일에 그 조(와 그 조에 든 지원자)의 줄이 있어도 버린다. 응답의 `keptGroups` 가 그렇게 바꾸지 않은 조 수다(파일에 든 조만 센다. 2026-12-21).
     - 조의 면접일은 지원자 일정 파일의 면접일자다. **한 조에 다른 면접일이 섞이면 파일을 받지 않는다**(400 `SCHEDULE_GROUP_DATE_MIXED`).
     - 시간 칸은 "오전" · "오후"만 받는다(빈칸은 된다. 그 밖의 글자면 400 `TIME_SLOT_INVALID`). 화면에는 내지 않고 엑셀로 돌려줄 때 쓴다.
     - 순번(평가조)은 조 안에서 겹치지 않는다. 파일의 값이 1 이상이고 서로 다르면 그대로 쓰고, 아니면 그 조의 순번을 1부터 다시 매긴다.
@@ -1151,11 +1155,12 @@
 | 400 | `VALIDATION` | `table` · `kind` 가 틀렸다 / 다시 만들기의 `interviewType` 이 그 지원자의 면접 종류가 아니다 / 조에 같은 사람이 두 번 / 내려받을 면접 종류가 없다 |
 | 400 | `FILE_UNREADABLE` · `FILE_EMPTY` · `FILE_TOO_LARGE` | 파일을 열 수 없다(DRM · 암호 포함) / 읽을 줄이 없다 / `app.new-grad.max-rows` 를 넘었다 |
 | 400 | `HEADER_MISSING` | 꼭 있어야 하는 열(접수번호, 평가위원조, 녹스아이디)이 없다. `details.missingHeaders`. 면접위원 파일의 사번 열은 읽지 않는다(2026-12-18) |
+| 400 | `SCHEDULE_FILE_WRONG_KIND` | 일정 파일을 다른 쪽에 올렸다: `kind` 가 `APPLICANT` 인데 열 이름이 면접위원 양식이거나 그 반대다(2026-12-22 더함. 그 전에는 `HEADER_MISSING`). 글에 파일 이름과 맞는 쪽을 적는다(예: "65_직무_면접위원.xlsx: 지원자 일정 파일이 아니라 면접위원 파일로 보입니다 … 면접위원 부분에 넣어 주세요."). 어느 양식도 아니면 `HEADER_MISSING` 그대로다 |
 | 400 | `KNOX_ID_MISSING` | 면접위원 파일에 평가위원조는 있는데 녹스아이디가 빈 줄이 있다(건너뛰지 않고 받지 않는다. 글에 줄 번호. 2026-12-18 더함) |
 | 400 | `KNOX_ID_NOT_FOUND` | 면접위원 파일에 사내 사람 정보(재직 · 휴직)에서 찾을 수 없는 녹스아이디가 있다. 파일을 받지 않는다(글에 줄 번호와 녹스아이디. 앞의 10건과 전체 건수. 면접일이 지나 그대로 두는 조의 줄은 보지 않는다. 2026-12-19 더함) |
 | 400 | `INTERVIEW_DATE_INVALID` | 지원자 일정 파일의 면접일자를 날짜로 읽을 수 없다(파일을 받지 않는다. 글에 줄 번호와 값) |
 | 400 | `INTERVIEW_TYPE_INVALID` | 일정 경로의 `interviewType` 이 `PERSONALITY` · `JOB`(조회는 `ALL` 도)이 아니다 |
-| 400 | `SCHEDULE_GROUP_DATE_MIXED` · `TIME_SLOT_INVALID` | 지원자 일정 파일의 한 조에 다른 면접일이 섞였다 / 시간 칸이 오전 · 오후가 아니다(파일을 받지 않는다) |
+| 400 | `SCHEDULE_GROUP_DATE_MIXED` · `TIME_SLOT_INVALID` | 지원자 일정 파일의 한 조에 다른 면접일이 섞였다 / 시간 칸이 오전 · 오후가 아니다(파일을 받지 않는다). 면접일이 섞인 조는 어느 자리끼리 다른지 적는다(예: `A1(65_인성_지원자.xlsx 2행 2026-12-28, 66_인성_지원자.xlsx 3행 2026-12-29)`. 파일이 하나면 행만. 2026-12-22) |
 | 400 | `VALUE_OUT_OF_RANGE` | 지원자 파일의 숫자 칸(학점 · 점수 등)의 값이 표의 자릿수를 넘는다 / 일정 파일의 접수번호 · 평가위원조 · 녹스아이디가 표의 길이를 넘는다(파일을 받지 않는다. 글에 줄 번호 · 열 이름) |
 | 404 · 409 | `SEASON_NOT_FOUND` · `SEASON_CLOSED` | 채용 시즌(10.4) |
 | 400 | `DUPLICATE_IN_FILE` | 기본사항 · 지원자 일정 · 에세이 파일 안에 같은 접수번호가 두 번 이상 나온다(파일을 받지 않는다. 글에 접수번호와 줄 번호. 에세이는 2026-12-15 더함) |
