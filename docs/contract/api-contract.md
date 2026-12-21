@@ -942,7 +942,7 @@
 - **올린 기록을 따로 저장하지 않는다(2026-12-05)**: `GET …/applicant-files` 의 `upload` 는 그 시즌 · 그 정보의 줄에서 읽는다. `uploadedAt` · `uploadedBy` = 가장 늦게 넣은 줄의 때 · 사람(이름. 사용자 목록에 없는 녹스아이디면 `"-"`, 서버가 넣거나 바꾼 줄이면 `null`. 화면은 "자동"으로 보인다. 2026-12-15). 일정 파일 네 칸도 같다(그 시즌 · 그 면접 종류의 지원자 일정 · 면접위원 일정 줄에서 읽는다. 조 고치기로 넣은 줄도 센다).
 - 2026-12-06: `upload` 에서 `fileName` · `rows`(줄 수) · `kept` · `edits` · `editedAt` · `editedBy` 를 뺐다(새 DB 구상에 올린 기록 표가 없다). 파일 이름 · 줄 수 · 그대로 둔 수는 **올린 직후의 응답(`POST`)에만** 있다: `fileName`, `rows`(올린 뒤 그 정보의 줄 수), `kept`(면접일이 지나 앞의 내용을 그대로 둔 지원자 수. 일정 파일은 0). 화면에서 고친 횟수는 남기지 않는다.
 - `GET /new-grad/applicant-files` → `{ items: [{ table, name, upload }], applicantCount, orphanRows }`. `orphanRows` 는 기본사항에 없는 접수번호의 줄 수(다른 일곱 정보를 합쳐서).
-- `POST /new-grad/applicant-files` → `{ table, name, uploadedAt, uploadedBy, fileName, rows, kept }`. `POST /new-grad/schedule-files` → `{ interviewType, interviewTypeName, kind, name, uploadedAt, uploadedBy, fileName, rows, kept, keptGroups }`(`keptGroups` 는 면접일이 지나 그대로 둔 조 수. `kept` 는 0). 2026-12-14 두 응답에서 `applicantType` · `applicantTypes` · `keptOtherRows` 를 뺐다(채용 시즌마다 유형이 하나라 유형마다 바꾸기가 없다).
+- `POST /new-grad/applicant-files` → `{ table, name, uploadedAt, uploadedBy, fileName, rows, kept, unmatchedRounds }`. `unmatchedRounds`(2026-12-21 더함): 기본사항이면 채용차수로 유형을 찾지 못해(짝이 없거나 빈 차수) 공채로 본 줄 수(파일의 줄을 센다), 다른 정보면 0. `POST /new-grad/schedule-files` → `{ interviewType, interviewTypeName, kind, name, uploadedAt, uploadedBy, fileName, rows, kept, keptGroups }`(`keptGroups` 는 면접일이 지나 그대로 둔 조 수. `kept` 는 0). 2026-12-14 두 응답에서 `applicantType` · `applicantTypes` · `keptOtherRows` 를 뺐다(채용 시즌마다 유형이 하나라 유형마다 바꾸기가 없다).
 - `GET /new-grad/schedule-files` → `{ items: [{ interviewType, interviewTypeName, kind, name, upload }] }`. 네 칸이 인성(지원자 일정 · 면접위원) → 직무 순서로 온다.
 - **면접 일정은 채용 시즌 · 면접 종류마다 따로다(2026-12-05. 새 DB 구상 `new-grad-schedule-db.md`)**: 면접 종류는 임원면접(`PERSONALITY`) · 기술면접(`JOB`)이고, 파일 안의 열이 아니라 파일을 넣은 칸(`interviewType`)이 정한다. 같은 조 코드라도 임원 A1 과 기술 A1 은 다른 조다. 일정 경로의 `interviewType` 을 주지 않으면 `PERSONALITY` 로 본다(조회의 `ALL` 은 두 면접 종류를 함께). 모르는 값이면 400 `INTERVIEW_TYPE_INVALID`. 앞 판의 `PUT /new-grad/schedule/groups/{groupCode}`(면접 종류 없음)는 임원면접의 조로 처리하고, 프런트가 새 경로로 바뀌면 없앤다.
 
@@ -984,7 +984,7 @@
 - `attempts` · `maxAttempts` · `nextRetryAt`(2026-12-05): 가장 최근에 만들려던 것의 시도 횟수, 최대 시도 횟수(지금 3), 다음에 다시 시도할 때(`RETRY` 일 때만. 아니면 null). 오류가 나면 5분 뒤에 같은 것으로 다시 시도하고, 3번 모두 실패하면 `FAILED` 다. 값은 서버 설정(`app.new-grad.generation.*`)이다.
 - `showingPrevious`: `FAILED` 인데 앞에 다 만든 질문이 있어 그것을 보여 주는 중이다.
 - `partialRunning`(2026-12-09 더함. 지원자 팝업의 `interviews[]` 에만): 고른 질문만 다시 만드는 중이다(10.3). 그동안 `status` 와 `questions[]` 는 지금 쓰는 질문의 것이다. 어느 질문을 골랐는지는 주지 않는다(화면이 기억한다). 아니면 `false`.
-- `needsRegeneration` · `regenerationCause`: 지금 쓰는 질문을 만든 뒤에 지원자 정보가 바뀌었다(지원자 파일을 다시 올려 그 지원자의 줄이 달라졌다). 까닭은 `APPLICANT_INFO_CHANGED`. 질문은 그대로 보이고, 저녁 자동 생성이 다시 만든다. 아니면 `false` · null.
+- `needsRegeneration` · `regenerationCause`: 지금 쓰는 질문을 만든 뒤에 지원자 정보가 바뀌었다(지원자 파일을 다시 올려 그 지원자의 줄이 달라졌다). 까닭은 `APPLICANT_INFO_CHANGED`. 질문은 그대로 보이고, 저녁 자동 생성이 다시 만든다. 아니면 `false` · null. 기본사항을 다시 올려 유형이 바뀐 지원자는 "다시 만들 것"이 아니라 지우고 새로 만든다(2026-12-21. 10.3 다시 올리기).
 - `locked`: 면접일이 지났다(다시 만들 수 없다). **면접일 당일에는 잠기지 않는다**(2026-12-16 사용자 결정: 당일에 급하게 다시 만들 수 있어야 한다. 앞에는 당일부터 잠겼다). 일정이 없는 지원자는 잠기지 않는다. 면접일이 오늘인데 질문이 하나도 없으면(`NONE`, 또는 질문이 0개인 `FAILED`) `reason` 에 오늘이 면접일임을 적는다. `kindOff`: 쓰다가 끈 면접 종류(다시 만들 수 없다).
 - `check`: 확인이 필요하다 = `SHORT` · `FALLBACK` · `FAILED` · `NONE` 이고 잠기지 않았고 `kindOff` 가 아니다.
 - `questionState`: `RUNNING`(만드는 중이거나 다시 시도를 기다리는 것이 있다) · `CHECK`(확인이 필요한 것이 있다) · `OK`. 쿼리 `questionState=CHECK` 는 확인이 필요한 지원자만, `questionState=OK`(2026-12-16 더함. 신입. 질문 탭의 "질문 상태" 고르기)는 정상인 지원자만 남긴다.
@@ -1109,9 +1109,10 @@
 
 ### 10.3 규칙과 오류
 
-- **지원자의 유형은 채용 시즌이 정한다(2026-12-14. 12/14 DB 설계 `new-grad-applicant.md` 2절)**: 그 시즌에 올린 지원자는 모두 시즌의 유형(10.4 `applicantType`)이다. 파일의 "유형" 값은 읽지 않고, 다른 유형의 파일인지 거르거나 거절하지 않는다(올리는 파일이 어느 유형인지 확인할 수 없다. 화면은 올리기 창 맨 위에 시즌의 유형을 알린다). 응답 · 화면의 지원자 `applicantType` 은 시즌의 유형이다. 질문 · 사전 리포트는 시즌의 유형 + 면접 종류의 에이전트로 만든다.
+- **지원자의 유형은 기본사항의 채용차수로 지원자마다 정한다(2026-12-21 사용자 결정. 2026-12-14 ~ 12-20 에는 채용 시즌의 유형이었다)**: 기본사항을 올릴 때 서버가 줄마다 "채용차수" 값으로 신입 유형(`OPEN` · `INTERN` · `SCHOLARSHIP`)을 정해 지원자 표에 저장한다. 한 시즌에 여러 유형이 섞인다. 차수와 유형의 짝은 서버 설정(backend `newgrad-columns.yml` 의 `round-types`)에 있고, 값은 공백을 떼고 대소문자를 가리지 않고 비교한다. **짝이 없는 차수나 빈 칸은 공채(`OPEN`)로 본다**(파일을 거절하지 않는다. 그 수는 응답의 `unmatchedRounds`). 파일의 "유형" 값은 여전히 읽지 않는다. 응답 · 화면의 지원자 `applicantType` 은 이렇게 정한 유형이고, 질문 · 사전 리포트는 지원자의 유형 + 면접 종류의 에이전트로 만든다. 다시 올려 차수가 바뀌면 유형도 바뀌고, 줄이 달라진 지원자이므로 사전 리포트 · 질문이 "다시 만들 것"이 된다.
 - **다시 올리기(2026-12-14 바뀜)**: 같은 정보의 지원자 파일을 다시 올리면 그 시즌 · 그 정보의 표 **전체**를 새 파일의 줄로 바꾼다(한 트랜잭션. 넣은 줄의 등록 · 수정 칸은 올린 사람 · 때). 기본사항에 없는 접수번호의 앞 줄도 지운다. 다른 정보의 표는 그대로다.
   - 면접일이 지난 지원자의 줄은 앞의 것을 그대로 둔다(새 파일에 없어도 지우지 않고, 새 파일의 그 지원자 줄은 넣지 않는다. 응답의 `kept`).
+  - **유형이 바뀐 지원자(2026-12-21 사용자 결정)**: 기본사항을 다시 올려 채용차수가 바뀌어 유형이 달라진 지원자는 사전 리포트 · 면접 종류별 리포트 · 질문(페르소나 묶음 포함)을 모두 지우고 처음 올린 지원자처럼 새로 만든다. 앞 유형의 에이전트로 만든 것이라 새 유형에서 쓰지 않는다. 사전 리포트 · 질문 상태가 `NONE`(미생성)이 되고, 저녁 자동 생성 · "사전 리포트가 없는 지원자 모두 만들기" · 지원자의 다시 만들기가 새 유형으로 만든다. 유형이 그대로면 줄이 달라져도 `needsRegeneration` 만 켠다.
   - 어느 파일이든 먼저 올릴 수 있다(2026-12-14 "기본사항을 먼저 올린다"와 409 `APPLICANT_BASIC_FIRST` 를 없앴다). 기본사항에 없는 접수번호의 줄은 받아 두고 `orphanRows` 로 센다.
 - **마감한 시즌에는 올릴 수 없다**(409 `SEASON_CLOSED`). 지원자 파일을 올려도 상태는 바뀌지 않는다(상태는 면접 날짜로만 바뀐다. 2026-12-15).
 - **줄의 순서 번호(2026-12-05)**: 여러 줄인 정보(학력사항 ~ 경력사항)는 지원자 안에서 순서 번호로 줄을 가린다. 파일의 순서 칸(순서 · 입력순서 · 경력입력순서)이 있으면 그 값을 쓰고, 비었거나 같은 지원자 안에서 겹치면 그 지원자의 가장 큰 번호 다음 번호를 매긴다. 입력과목 · 어학및자격사항은 순서 칸이 없어 파일의 줄 순서대로 1부터 매긴다. 에세이는 지원자당 한 줄이다(같은 접수번호가 여러 줄이면 마지막 줄).
@@ -1190,13 +1191,13 @@
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
 | GET | `/new-grad/seasons` | 채용 시즌 목록(지우지 않은 시즌. 최근에 만든 것부터. 마감하고 30일이 지난 시즌은 빠진다) → `{ items: [시즌] }` |
-| POST | `/new-grad/seasons` | 시즌 만들기. body `{ name, applicantType }` → 시즌(201). 연도 · 반기(`year` · `half`)는 2026-12-15 에 없앴다(보내도 무시한다) |
+| POST | `/new-grad/seasons` | 시즌 만들기. body `{ name }` → 시즌(201). 연도 · 반기(`year` · `half`)는 2026-12-15, 유형(`applicantType`)은 2026-12-21 에 없앴다(보내도 무시한다) |
 | GET | `/new-grad/seasons/{seasonId}` | 시즌 하나(지운 시즌은 404) |
 | POST | `/new-grad/seasons/{seasonId}/close` | 마감 → 시즌 |
 | DELETE | `/new-grad/seasons/{seasonId}` | 지우기(지움 표시) → `{ id }` |
 
 ```json
-{ "id": "NGR2026120500000001", "name": "2026년 하반기 신입 채용", "applicantType": "OPEN",
+{ "id": "NGR2026120500000001", "name": "2026년 하반기 신입 채용",
   "status": "OPEN", "statusName": "면접 진행", "interviewStartDate": "2026-12-10", "interviewEndDate": "2026-12-15", "autoClosed": false, "listUntil": null,
   "createdAt": "2026-12-05T09:00:00+09:00", "createdBy": "김서연", "updatedAt": "2026-12-05T09:00:00+09:00", "updatedBy": "김서연",
   "applicants": 450, "applicantTypes": ["OPEN", "INTERN"], "groups": 12, "interviewers": 36,
@@ -1204,7 +1205,7 @@
 ```
 
 - `id`: 글자 ID. `NGR` + 만든 날짜 8자리 + 번호 8자리.
-- `applicantType`(2026-12-14 더함): 시즌의 신입 유형. `OPEN`(공채) · `INTERN`(인턴) · `SCHOLARSHIP`(장학생) 가운데 하나다. 만들 때 꼭 고르고, 만든 뒤에는 바꾸지 않는다. 화면은 화면에 적어 둔 유형 이름 · 순서를 쓴다. 그 시즌에 올린 지원자는 모두 이 유형이다(2026-12-14. 10.3). `applicantTypes` 는 지원자가 있으면 `[시즌의 유형]`, 없으면 `[]` 이다. 기본 시즌(서버가 만듦)은 `OPEN`.
+- 시즌의 유형 `applicantType`(2026-12-14 더함)은 2026-12-21 에 없앴다(사용자 결정: 등록 팝업에서 뺐다. DB 칸 `ITV_NEW_RECRT_MST.APLCNT_TYPE` 도 없앴다). 유형은 지원자마다 채용차수로 정한다(10.3). `applicantTypes` 는 그 시즌 지원자에 든 유형 코드를 `OPEN` → `INTERN` → `SCHOLARSHIP` 순서로 준다(지원자가 없으면 `[]`).
 - 연도 · 반기(`year` · `half` · `halfName`)는 2026-12-15 에 없앴다(사용자 결정: 등록 팝업에서 뺐다. DB 칸 `recruitment_year` · `recruitment_half` 도 없앴다).
 - `status`(2026-12-15 사용자 결정. 면접 날짜로만 바뀐다): `READY`(면접 준비. 면접 시작일 전이거나 일정이 없다) · `OPEN`(면접 진행. 오늘이 면접 시작일 ~ 종료일) · `CLOSED`(마감. 종료일 다음 날, 또는 관리자가 직접). 만들면 `READY`. 코드는 그대로 두고 이름만 바꿨다(그전에는 준비 중 · 진행 중, 기본사항을 처음 올리면 `OPEN`).
 - `interviewStartDate` · `interviewEndDate`(2026-12-15. `closedAt` 을 대신한다. `YYYY-MM-DD`): 그 시즌 조 가운데 가장 이른 · 늦은 면접일. 면접 일정이 바뀔 때마다(일정 파일 올리기 · 조 고치기) 서버가 다시 넣는다. 일정이 없으면 `null`. 관리자가 직접 마감해도 바뀌지 않는다(상태만 마감. 2026-12-15 사용자 결정). `firstDate` · `lastDate` 는 일정에서 센 실제 면접일이다.
@@ -1226,7 +1227,7 @@
 | 상태 | code | 언제 |
 | --- | --- | --- |
 | 400 | `SEASON_NAME_REQUIRED` · `SEASON_NAME_TOO_LONG` | 이름이 비었다 / 60자를 넘는다 |
-| 400 | `SEASON_TYPE_INVALID` | 유형이 없거나 신입 유형(`OPEN` · `INTERN` · `SCHOLARSHIP`)이 아니거나 사용을 끈 유형이다(2026-12-14 더함) |
+| ~~400~~ | ~~`SEASON_TYPE_INVALID`~~ | 2026-12-21 에 없앴다(시즌의 유형이 없다) |
 | 404 | `SEASON_NOT_FOUND` | 없는(또는 지운) 시즌 |
 | 409 | `SEASON_NAME_TAKEN` | 지우지 않은 시즌에 같은 이름이 있다 |
 | 409 | `SEASON_ALREADY_CLOSED` | 이미 마감한 시즌을 마감하려 했다 |
