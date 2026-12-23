@@ -82,7 +82,7 @@ async def test_previous_interviews_reach_check_points_and_questions_only(blind):
     for task in ("briefing.check_points", "briefing.check_questions"):
         text = seen[task]
         assert "추가 규칙(앞 면접)" in text and "</previous_interviews>" in text
-        assert "<prompt_version>v4</prompt_version>" in text
+        assert "<prompt_version>v5</prompt_version>" in text
         assert "사실로 단정해 쓰지 않는다" in text and "CONFIRMED" in text
         # 실린 것: 확인하지 못한 것과 확인된 것 모두(확인된 것은 다시 묻지 않게)
         for kept in ("기술면접", "팀 안에서 맡은 범위가 분명하지 않음", "일정이 밀렸을 때 조율한 방식", "협업 방식", "PARTIAL", "검증 범위"):
