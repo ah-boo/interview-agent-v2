@@ -15,14 +15,14 @@ from typing import Any
 from langchain_core.messages import BaseMessage
 
 from app.prompts.briefing import _setting_parts, _type_parts
-from app.prompts.common import FAIRNESS, JSON_ONLY, PROFILE_RULE, build_messages, feedback_block, tag
+from app.prompts.common import FAIRNESS, JSON_ONLY, MASKED_RULE, PROFILE_RULE, build_messages, feedback_block, tag
 
 KIND_SUMMARY_TASK = "briefing.kind_summary"
-KIND_SUMMARY_VERSION = "v4"  # v4(2026-12-17): career의 면접 종류를 이름이 아니라 코드로 가리킨다(경력은 기술면접 · HR면접). v3(2026-12-16): 대상 조건의 항목을 같은 이름으로 찾는다(PROFILE_RULE). v2(2026-12-15): career(면접 종류별 학력 · 경력 요약)
+KIND_SUMMARY_VERSION = "v5"  # v5(2026-12-23): 첨부파일의 글도 온다(PROFILE_RULE). v4(2026-12-17): career의 면접 종류를 이름이 아니라 코드로 가리킨다(경력은 기술면접 · HR면접). v3(2026-12-16): 대상 조건의 항목을 같은 이름으로 찾는다(PROFILE_RULE). v2(2026-12-15): career(면접 종류별 학력 · 경력 요약)
 CHECK_POINTS_TASK = "briefing.check_points"
-CHECK_POINTS_VERSION = "v4"  # v4(2026-12-21): 앞 면접의 결과(<previous_interviews>)가 있으면 확인하지 못한 것을 우선한다(HR면접을 기술면접 뒤에 만든다). v3(2026-12-18): 직무 기술서(<jd>)가 있으면 비교한다. v2(2026-12-16): PROFILE_RULE
+CHECK_POINTS_VERSION = "v5"  # v5(2026-12-23): 첨부파일의 글도 온다(PROFILE_RULE). v4(2026-12-21): 앞 면접의 결과(<previous_interviews>)가 있으면 확인하지 못한 것을 우선한다(HR면접을 기술면접 뒤에 만든다). v3(2026-12-18): 직무 기술서(<jd>)가 있으면 비교한다. v2(2026-12-16): PROFILE_RULE
 CHECK_QUESTIONS_TASK = "briefing.check_questions"
-CHECK_QUESTIONS_VERSION = "v4"  # v4(2026-12-21): 앞 면접의 결과(<previous_interviews>)와 이어지는 확인할 점은 이어서 묻는다. v3(2026-12-18): 직무 기술서(<jd>)를 참고한다. v2(2026-12-15): firstScore · answerTypes · guide
+CHECK_QUESTIONS_VERSION = "v5"  # v5(2026-12-23): 가린 자리([학교] 등)를 옮기지 않는다(MASKED_RULE). v4(2026-12-21): 앞 면접의 결과(<previous_interviews>)와 이어지는 확인할 점은 이어서 묻는다. v3(2026-12-18): 직무 기술서(<jd>)를 참고한다. v2(2026-12-15): firstScore · answerTypes · guide
 
 _KIND_SUMMARY = f"""
 너는 면접관을 돕는 채용 보조자다. <question_types>는 이 면접(<interview_type>)에서 확인할 질문 유형이다. 유형마다 지원자 자료(<profile>)에서 그 유형과 관계있는 사실을 요약한다.
@@ -64,6 +64,7 @@ _CHECK_QUESTIONS = f"""
 - answerTypes에는 지원자가 할 법한 답의 유형을 2 ~ 3개, 한 줄 30자 안으로 적는다(예: "자기소개서에 쓴 내용을 다시 말함").
 - guide에는 면접위원이 답을 볼 기준을 2 ~ 3개, 한 줄 60자 안으로 적는다(예: "본인이 직접 내린 판단을 설명하는가").
 - {FAIRNESS}
+{MASKED_RULE}
 {JSON_ONLY}
 형식: {{"questions": [{{"order": 1, "text": "", "intent": "", "firstScore": 50, "answerTypes": [""], "guide": [""]}}]}}
 """

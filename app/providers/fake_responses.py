@@ -52,7 +52,7 @@ def _profile(tags: dict[str, str]) -> dict[str, Any]:
     essays = [{"title": e.get(f"에세이주제{n}", ""), "text": e[f"에세이{n}"]}
               for e in rows("에세이") for n in range(1, 5) if e.get(f"에세이{n}")]
     return {
-        "education": [{"school": e.get("학교명", ""), "major": e.get("전공명") or e.get("전공", ""),
+        "education": [{"major": e.get("전공명") or e.get("전공", ""),
                        "degree": e.get("학력") or e.get("구분", "")} for e in rows("학력사항", "학력")],
         "courses": [c["전공과목명"] for c in rows("입력과목") if c.get("전공과목명")],
         "essays": essays,

@@ -6,21 +6,21 @@ from typing import Any
 
 from langchain_core.messages import BaseMessage
 
-from app.prompts.common import FAIRNESS, JSON_ONLY, PROFILE_RULE, build_messages, feedback_block, persona_parts, tag
+from app.prompts.common import FAIRNESS, JSON_ONLY, MASKED_RULE, PROFILE_RULE, build_messages, feedback_block, persona_parts, tag
 
 SUMMARY_TASK = "briefing.summary"
 # v2 · JD v5 · RESUME v5 · MORE v4: 지원자의 유형(applicant_type)이 오면 참고 정보로 싣는다(없으면 지시문과 자료가 앞 판과 같다)
-SUMMARY_VERSION = "v2"
+SUMMARY_VERSION = "v3"  # v3(2026-12-23): 가린 자리([학교] 등)를 옮기지 않는다(MASKED_RULE. 아래 판도 모두 같이 올렸다)
 JD_TASK = "briefing.jd_questions"
-JD_VERSION = "v7"  # v7: 대상 조건의 항목을 지원자 자료에서 같은 이름으로 찾는다(PROFILE_RULE. 2026-12-16. RESUME v6 · MORE v5 도 같다). v6: 질문 은행(<question_bank>, source BANK)을 뺐다(2026-12-15). v4: 질문 유형의 대상 조건이 글 한 덩이(target · rule · unsure)
+JD_VERSION = "v8"  # v8(2026-12-23): 첨부파일의 글도 온다(PROFILE_RULE. RESUME v7 · MORE v6 도 같다). v7: 대상 조건의 항목을 지원자 자료에서 같은 이름으로 찾는다(PROFILE_RULE. 2026-12-16. RESUME v6 · MORE v5 도 같다). v6: 질문 은행(<question_bank>, source BANK)을 뺐다(2026-12-15). v4: 질문 유형의 대상 조건이 글 한 덩이(target · rule · unsure)
 RESUME_TASK = "briefing.resume_questions"
-RESUME_VERSION = "v6"
+RESUME_VERSION = "v7"
 MORE_TASK = "briefing.more_questions"
-MORE_VERSION = "v5"
+MORE_VERSION = "v6"
 FOLLOW_UPS_TASK = "briefing.follow_ups"
-FOLLOW_UPS_VERSION = "v1"
+FOLLOW_UPS_VERSION = "v2"
 FOLLOW_UPS_AGAIN_TASK = "briefing.follow_ups_again"  # 2026-12-09: 고른 예상 꼬리질문만 다시 만든다
-FOLLOW_UPS_AGAIN_VERSION = "v1"
+FOLLOW_UPS_AGAIN_VERSION = "v2"
 RESTYLE_TASK = "briefing.restyle"  # 2026-12-15: 만든 질문의 말투만 페르소나에 맞게 바꾼다(API 명세 4.1.2)
 RESTYLE_VERSION = "v1"
 
@@ -29,6 +29,7 @@ _SUMMARY = f"""
 - 면접관의 눈으로 쓴다: 무엇을 했는지, JD와 어디가 맞닿는지, 면접에서 확인해야 할 점이 무엇인지.
 - 자료에 없는 사실을 지어내지 않는다. 확인이 안 되는 것은 checkPoints에 "확인 필요"로 적는다.
 - {FAIRNESS}
+{MASKED_RULE}
 - headline은 한 문장, keyPoints 3~5개, strengths 2~4개, checkPoints 2~4개, timeline은 시기가 드러난 활동만.
 {JSON_ONLY}
 형식: {{"headline": "", "keyPoints": [""], "strengths": [""], "checkPoints": [""], "timeline": [{{"period": "", "text": ""}}]}}
@@ -95,6 +96,7 @@ _FOLLOW_UPS = f"""
 - 같은 질문의 꼬리질문끼리 서로 다른 것을 묻는다. 원래 질문을 되풀이하지 않는다. 한 꼬리질문은 한 가지만 묻는다.
 - 지원자의 답을 아직 모르므로 특정한 답을 전제로 묻지 않는다. 지원자 자료(<profile>)에 없는 내용을 전제로 묻지 않는다.
 - {FAIRNESS}
+{MASKED_RULE}
 {JSON_ONLY}
 형식: {{"items": [{{"order": 1, "followUps": [""]}}]}}  (order는 <questions>의 order 그대로)
 """
@@ -105,6 +107,7 @@ _FOLLOW_UPS_AGAIN = f"""
 - 같은 질문의 꼬리질문끼리 서로 다른 것을 묻는다. 원래 질문을 되풀이하지 않는다. 한 꼬리질문은 한 가지만 묻는다.
 - 지원자의 답을 아직 모르므로 특정한 답을 전제로 묻지 않는다. 지원자 자료(<profile>)에 없는 내용을 전제로 묻지 않는다.
 - {FAIRNESS}
+{MASKED_RULE}
 {JSON_ONLY}
 형식: {{"items": [{{"order": 1, "followUps": [""]}}]}}  (order는 <questions>의 order 그대로)
 """
