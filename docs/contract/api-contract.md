@@ -756,7 +756,7 @@
 - 끝난 줄(끝 ≤ 지금)은 쓸 수 없고, 서버가 지운다(`app.permission.expire-poll-millis` 마다. 지운 줄은 서버 로그에 남는다).
 - 상태는 저장하지 않고 읽을 때 지금 시각으로 계산한다.
 - 관리자는 이 규칙을 받지 않는다(`grant: null`). 면접위원을 관리자로 바꾸면 기한이 없어지고, 관리자를 면접위원으로 바꾸면 남아 있는 면접위원 줄로 다시 본다(없으면 `NONE`).
-- **마지막 면접일을 읽는 곳**: 신입은 마감하지 않은(면접 준비 · 면접 진행) 채용 시즌의 평가위원조에 든 면접위원과 그 조의 면접일(10장), 경력은 면접 일정의 면접위원과 면접일(11장)이다(`user.GrantSource` 의 구현 둘). 사람은 녹스아이디로 가리킨다. 사용자 표는 없다(2026-12-06 없앰): 일정에 든 사람은 면접위원 권한 줄이 생겨 목록 · 로그인에 나온다.
+- **마지막 면접일을 읽는 곳**: 신입은 마감하지 않은(면접 준비 · 면접 진행) 채용 시즌의 평가위원조에 든 면접위원과 그 조의 면접일(10장), 경력은 면접 일정의 면접위원과 면접일(11장)이다(`user.service.GrantSource` 의 구현 둘). 사람은 녹스아이디로 가리킨다. 사용자 표는 없다(2026-12-06 없앰): 일정에 든 사람은 면접위원 권한 줄이 생겨 목록 · 로그인에 나온다.
 
 **목록에 나오는 사람 · 역할을 정한 때와 사람** (2026-12-06)
 
@@ -781,7 +781,7 @@
 | 404 | `HR_NOT_FOUND` | 인사 정보에서 찾을 수 없는 Knox ID 입니다(재직 · 휴직 중인 사람만 찾습니다). |
 | 400 | `ROLE_INVALID` | 면접위원은 면접 일정이 들어오면 저절로 추가됩니다. 여기서는 관리자만 추가합니다. (추가만. `role` 이 `ADMIN` 이 아님) |
 
-- 이름과 부서는 사내 사람 정보(`USERS`)에서 가져온다(백엔드 `user.PersonDirectory`). 기본(`app.hr.mode=db`. 2026-12-18)은 같은 DB 계정의 `USERS` · `DEPARTMENT` 표를 녹스아이디로 읽고 재직 · 휴직 중인 사람만 찾는다(2026-12-19 휴직자는 재직처럼 본다). 로컬 · 테스트는 그 표에 지어낸 견본(백엔드 리소스 `people/sample-people.tsv`)을 넣는다(`app.hr.mode=fake` 는 DB 없이 같은 견본을 읽는다). 견본 가운데 권한 줄이 없는 사람은 `E1010`~`E1013` 이다(테스트 전용 `T9101` · `T9102` 도 있다).
+- 이름과 부서는 사내 사람 정보(`USERS`)에서 가져온다(백엔드 `user.service.PersonDirectory`). 기본(`app.hr.mode=db`. 2026-12-18)은 같은 DB 계정의 `USERS` · `DEPARTMENT` 표를 녹스아이디로 읽고 재직 · 휴직 중인 사람만 찾는다(2026-12-19 휴직자는 재직처럼 본다). 로컬 · 테스트는 그 표에 지어낸 견본(백엔드 리소스 `people/sample-people.tsv`)을 넣는다(`app.hr.mode=fake` 는 DB 없이 같은 견본을 읽는다). 견본 가운데 권한 줄이 없는 사람은 `E1010`~`E1013` 이다(테스트 전용 `T9101` · `T9102` 도 있다).
 - 추가한 사람의 `roleAt` · `roleBy` 는 넣은 개인 관리자 줄의 등록일 · 추가한 관리자의 이름이다.
 
 **역할 바꾸기** (검사 순서대로)
@@ -801,7 +801,7 @@
 
 - 부서에 준 권한은 표 `ITV_PERM_ASGN` 에 부서 코드로 한 줄(받은 곳 `MANUAL`, 기한 없음) 남는다. 그 부서에 든 사람은 모두 관리자다(개인으로 받은 줄과 합친다). 역할은 다음에 토큰을 받을 때부터 바뀐다(이미 받은 access 토큰에는 만료 전까지 옛 역할이 남는다).
 - 사람의 부서 코드가 권한을 받은 부서 코드와 **정확히 같을 때만** 그 부서 사람으로 본다. 상위 부서에 줘도 하위 부서 사람은 들지 않는다(화면 안내와 같다). 부서 코드는 사내 `DEPARTMENT` 에 있는 값만 받고(없으면 404 `DEPARTMENT_NOT_FOUND`. 앞뒤 공백만 떼고 대소문자는 가린다), 길이는 120자까지다(사내 정의. 2026-12-19).
-- 부서는 사내 `DEPARTMENT`, 사람의 부서는 사내 `USERS` 의 부서코드에서 읽는다(백엔드 `user.PersonDirectory`). 기본(`app.hr.mode=db`. 2026-12-18)은 같은 DB 계정의 `USERS` · `DEPARTMENT` 표를 읽고, 로컬 · 테스트에서는 그 표에 지어낸 견본 부서(백엔드 리소스 `people/sample-departments.tsv`. 예 `D3001` HW설계팀)가 들어 있다.
+- 부서는 사내 `DEPARTMENT`, 사람의 부서는 사내 `USERS` 의 부서코드에서 읽는다(백엔드 `user.service.PersonDirectory`). 기본(`app.hr.mode=db`. 2026-12-18)은 같은 DB 계정의 `USERS` · `DEPARTMENT` 표를 읽고, 로컬 · 테스트에서는 그 표에 지어낸 견본 부서(백엔드 리소스 `people/sample-departments.tsv`. 예 `D3001` HW설계팀)가 들어 있다.
 - `memberCount` 는 사내 사람 정보에서 그 부서에 든 사람 수다(부서 코드가 같은 재직 · 휴직자. 하위 부서 사람은 세지 않는다).
 - 사람을 관리자로 추가할 때 그 사람의 부서가 이미 관리자 부서이면 409 `ALREADY_ADMIN`.
 
@@ -1103,7 +1103,7 @@
 - `known`: 그 지원자가 지원자 목록(기본사항)에 있는가. 순서: 날짜(없는 조는 맨 뒤) → 면접 종류(직무 → 인성. 2026-12-18 바꿈) → 조 코드(숫자는 숫자로 견준다. `A2` 가 `A10` 보다 앞). 지원자의 이름 · 지원부문 · 지원직군 · 전공계열은 지원자 목록에서 읽는다(목록에 없는 접수번호는 일정 파일에 적혔던 이름만 있고 나머지는 빈칸). `interviewers[]` 의 이름 · 부서는 사용자 목록에서 읽고(없는 녹스아이디는 이름 `"-"`), `memberNo` 는 조 안에서 녹스아이디 순으로 매긴 번호, `company` 는 `app.new-grad.default-company` 다(파일의 평가위원번호 · 회사명 · 이름은 저장하지 않는다). `attended`(2026-12-18 더함): 그 면접위원이 면접일에 그 조의 조 면접 화면에 들어왔는가(12.1 참석 기록. `ITV_NEW_INTVR_SCHD.ATND_YN`). 아직이면 `false` 다(불참이라는 뜻이 아니다). 내려받는 일정 엑셀에는 넣지 않는다.
 - `unassigned[]`: 지원자 목록에는 있는데 그 면접 종류의 어느 조에도 없는 지원자 `{ applicantNo, name, applyDivision, jobCategory, majorField, missingKinds: [{ interviewType, name }] }`. `missingKinds`: 그 사람이 조가 없는 면접 종류. `ALL` 로 볼 때는 조가 하나라도 있는 면접 종류만 본다(아직 올리지 않은 면접 종류 때문에 모두가 "조 없음"이 되지 않게).
 - `summary`: `{ days, groups, applicants, interviewers, unknownApplicants, unassignedApplicants, lockedGroups }`. 본 면접 종류의 것이고, 지원자 · 면접위원은 접수번호 · 녹스아이디마다 한 번만 센다.
-- `GET /new-grad/schedule/members` → `{ items: [{ employeeNo, name, department, company, knoxId, sameDay: ["C2"] }] }`. `q` 가 비면 빈 목록. 찾는 곳: 그 시즌 일정의 면접위원(두 면접 종류), 면접위원인 사용자, 그리고 `q` 가 사내 사람 정보(`user.PersonDirectory`)의 녹스아이디와 같을 때(대소문자는 가리지 않는다) 그 사람. `sameDay`: `interviewType` · `groupCode` 의 조와 같은 날 들어 있는 다른 조(다른 면접 종류의 조 포함).
+- `GET /new-grad/schedule/members` → `{ items: [{ employeeNo, name, department, company, knoxId, sameDay: ["C2"] }] }`. `q` 가 비면 빈 목록. 찾는 곳: 그 시즌 일정의 면접위원(두 면접 종류), 면접위원인 사용자, 그리고 `q` 가 사내 사람 정보(`user.service.PersonDirectory`)의 녹스아이디와 같을 때(대소문자는 가리지 않는다) 그 사람. `sameDay`: `interviewType` · `groupCode` 의 조와 같은 날 들어 있는 다른 조(다른 면접 종류의 조 포함).
 - `GET /new-grad/schedule/applicants` → `{ items: [{ applicantNo, name, applyDivision, jobCategory, majorField, groupCode, order, locked }] }`. `groupCode` · `order` 는 그 면접 종류(`interviewType`)에서 지금 든 조와 순번이고, 조가 없으면 null. 찾는 곳: 지원자 목록 + 일정에만 있는 지원자. 두 찾기 모두 `app.new-grad.search-limit`(기본 8)건까지.
 - `GET /new-grad/schedule/export` → `{ date, files: [{ interviewType, kind, name, fileName, columns: ["번호", …], rows: [[1, …]] }] }`. 그 면접 종류의 두 파일(`ALL` 이면 네 파일)이다. 올리는 양식과 같은 열이고, 번호는 받는 파일 안에서 1부터 다시 매긴다. 파일 이름은 `면접일정_임원_지원자_전체.xlsx` 꼴이다. 저장하지 않는 열은 양식에만 있고 값은 빈칸이다: 면접위원 파일의 평가위원아이디 · 구분 · 생년월일 · 직급명 · 최종로그아웃 · 마감여부. 지원자 파일의 부문 · 직군 · 전공계열은 지원자 목록의 값이다.
 
