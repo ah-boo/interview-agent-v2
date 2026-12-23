@@ -36,6 +36,8 @@ def test_profile_keys_removed_and_sentences_masked(blind: BlindFilter):
     ("부모님은 어떤 일을 하시나요?", "family"), ("다니는 교회가 있나요?", "religion"),
     ("지지하는 정당이 있습니까?", "politics"), ("키가 몇이에요?", "physical"), ("집은 전세로 사시나요?", "property"),
     ("여자라서 야근이 힘들지 않겠어요?", "gender"), ("95년생이시죠?", "age"),
+    ("본적이 어디인가요?", "origin"), ("금속노조에 가입했나요?", "politics"), ("평균체중보다 많이 나가나요?", "physical"),
+    ("삼형제 중 몇째인가요?", "family"), ("나노조립 일을 하며 노조 활동도 했나요?", "politics"),
 ])
 def test_forbidden_questions_are_detected(blind: BlindFilter, text: str, topic: str):
     assert topic in {v.topic for v in blind.check_text(text)}
@@ -44,6 +46,11 @@ def test_forbidden_questions_are_detected(blind: BlindFilter, text: str, topic: 
 @pytest.mark.parametrize("text", [
     "가족 같은 분위기의 팀에서 일했습니다.", "참여자가 많은 프로젝트였습니다.", "지식재산권 관련 교육을 들었습니다.",
     "원인을 알아내는 데 이틀이 걸렸습니다.", "전세계 사용자를 대상으로 했습니다.", "특성별로 나눠 분석했습니다.",
+    "나노조립 공정을 맡았습니다.", "사용모델과 해외모듈을 비교했습니다.", "전체중량을 줄였습니다.", "액체중 입자를 셌습니다.",
+    "공기혼합 비율과 미혼합 시료를 봤습니다.", "성형제품 불량과 금형제작을 맡았습니다.", "라인종류별로 나누고 개인종합 평가를 받았습니다.",
+    "기본적인 회로를 설계했습니다.", "근본적으로 원인을 없앴습니다.", "장비를 써 본적이 있습니다.", "수출산업 해외동향을 조사했습니다.",
+    "책임신뢰 등급과 교육아카데미를 운영했습니다.", "사용자매뉴얼을 썼습니다.", "기종교체와 완성당시 기록을 정리했습니다.",
+    "최고향상률을 냈습니다.", "매월세미나를 열었습니다.", "참여성과를 정리했습니다.",
     "지원자가 직접 설계했습니다.", "다국적 팀과 협업했습니다.", "RTOS 환경에서 태스크 간 동기화는 어떻게 처리하나요?",
 ])
 def test_ordinary_job_talk_is_clean(blind: BlindFilter, text: str):

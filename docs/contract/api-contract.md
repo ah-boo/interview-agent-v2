@@ -334,6 +334,8 @@
   - 실제 모델로 확인한 것은 아니다.
 - **Agent에 `applicantType` · `applicantTypeName` 을 반영했다(2026-12-06. 실제 모델로 확인한 것은 아니다).** 요약과 질문을 만드는 프롬프트에 유형을 참고 정보로 싣는다(예상 꼬리질문에는 싣지 않는다). 응답의 `summary.checkItems` 는 없앴다(2026-12-06): 그 모양을 정한 2.6절을 없앴고 백엔드 · 화면 어디에서도 읽지 않는다. 확인할 점은 `summary.checkPoints` 다.
 
+- 내용이 빈 답은 실패로 본다(2026-12-24): `parts` 에 `SUMMARY` 가 있는데 `summary` 의 다섯 칸에 글이 하나도 없거나, `KIND_SUMMARY` 가 있는데 `kindSummary.items` 가 없거나 이름이 보낸 질문 유형과 맞고 글이 있는 칸이 하나도 없으면 백엔드는 저장하지 않고 다시 시도한다. `items` 가 빈 배열인 것(적을 사실이 없음)은 정상이다.
+
 ### 4.1.1 `POST /internal/v1/briefings/follow-ups` (2026-12-09 더함)
 
 관리자가 지원자 팝업에서 예상 꼬리질문 몇 개만 골라 다시 만들 때(10.3 · 11.3 의 "고른 질문만 다시 만들기") 백엔드가 부른다. 면접위원이 자기 질문에서 고를 때(12.1 · 12.2. 2026-12-10)도 같다. 질문 · 요약은 만들지 않는다.
@@ -419,6 +421,8 @@
   - `status`: `CONFIRMED`(확인됨) · `PARTIAL`(일부 확인) · `NOT_CONFIRMED`(확인 안 됨). 지원자를 평가하는 값이 아니라, 그 점을 면접에서 확인할 만큼 답이 있었는지다.
   - `seqs` 는 근거가 된 지원자의 발화 번호다. 전사에 없는 번호는 빼고, 남는 근거가 없으면 `NOT_CONFIRMED` 로 바꾼다. `quote` 는 그 발화에 실제로 있는 글만 싣고, 없으면 빈 글이다.
 
+- `content` 의 `headline` · `overallComment` · `competencies` 에 글이 하나도 없으면 백엔드는 실패로 보고 다시 시도한다(2026-12-24).
+
 ### 4.4 `POST /internal/v1/rooms/{roomId}/finalize`
 
 ```json
@@ -453,7 +457,7 @@
 
 `persona`(선택)는 이 면접에 적용되는 페르소나다. Agent는 면접 중에 추천하는 꼬리질문의 묻는 방식에 반영한다(2026-12-06 반영. 실제 모델로 확인한 것은 아니다): `followUpGuide` 와 `interviewStyle` 을 따르고 `guard` 를 넘지 않는다. 한 질문은 한 문장으로 두고(`questionLength` 는 따르지 않는다), 관리자가 정한 `followUp` 의 지침 · 금지 질문과 어긋나면 그것을 따른다. 모양이 어긋난 `persona` 는 없는 것으로 본다.
 
-- 2026-12-06 부터 `roomId` · `interviewId` · `questions[].id` · `matchedQuestionId` 는 글자다(17장). `questions` 는 그 방의 메인 면접위원(17.2)에게 보이는 질문 가운데 숨기지 않은 것이다. 저장 응답은 utterances · follow-ups `{ saved }`, refined-transcript `{ saved, jobId }`(`jobId` 는 늘 null), events `{ ok }`. follow-ups 는 방 안에서 이미 받은 `clientId` 를 다시 받으면 새로 저장하지 않고 `saved` 에 세지 않는다(2026-12-06). 받아 적은 말의 `matchedQuestionId` 가 준비된 질문(`EQI…`)이 아니면(채택한 추천 `EFR…` 등) 말에는 남기지 않는다. 메인 면접위원의 물었음 표시는 준비된 질문과 그 방의 꼬리 질문 추천(`EFR…`)에만 남기고, 모르는 ID 는 버린다(2026-12-06). 받아 적은 말은 표가 받는 값으로 맞춰 저장한다(2026-12-07): 모르는 `speaker` 는 `UNKNOWN`, 모르는 `speakerMethod` 와 `NONE` 은 비운다. `rawText` 가 비어 있으면 `refinedText` 를 원문으로 두고, 둘 다 비어 있는 줄은 저장하지 않으며 `saved` 에 세지 않는다(요청은 200 이다).
+- 2026-12-06 부터 `roomId` · `interviewId` · `questions[].id` · `matchedQuestionId` 는 글자다(17장). `questions` 는 그 방의 메인 면접위원(17.2)에게 보이는 질문 가운데 숨기지 않은 것이다. 저장 응답은 utterances · follow-ups `{ saved }`, refined-transcript `{ saved, jobId }`(`jobId` 는 늘 null), events `{ ok }`. follow-ups 는 방 안에서 이미 받은 `clientId` 를 다시 받으면 새로 저장하지 않고 `saved` 에 세지 않는다(2026-12-06). 받아 적은 말의 `matchedQuestionId` 가 준비된 질문(`EQI…`)이 아니면(채택한 추천 `EFR…` 등) 말에는 남기지 않는다. 메인 면접위원의 물었음 표시는 준비된 질문과 그 방의 꼬리 질문 추천(`EFR…`)에만 남기고, 모르는 ID 는 버린다(2026-12-06). 받아 적은 말은 표가 받는 값으로 맞춰 저장한다(2026-12-07): 모르는 `speaker` 는 `UNKNOWN`, 모르는 `speakerMethod` 와 `NONE` 은 비운다. `rawText` 가 비어 있으면 `refinedText` 를 원문으로 두고, 둘 다 비어 있는 줄은 저장하지 않으며 `saved` 에 세지 않는다(요청은 200 이다). 다만 refined-transcript 에 말이 있는 줄이 하나도 없으면 400 `VALIDATION_FAILED` 로 거절하고 있던 전사를 그대로 둔다(2026-12-24).
 - `matchedQuestionId` 가 있는 확정 전사와 `QUESTION_ASKED` 이벤트(`data: { questionId, seq }`)는 메인 면접위원의 "물었음"으로 남는다(17.3).
 
 ```json
@@ -1374,7 +1378,7 @@
 
 - `report`: 위의 작업 상태 + `{ model, content }`. `content` 는 만들어진 뒤에만 있다: `{ headline, overall, items[{ name, description, good, weak, quote, unknown }], checks[{ title, typeName, status, finding, quote }], basis{ interviewers, questions, asked } }`.
   - `basis`(2026-12-06 뜻을 적음): `interviewers` 는 그 면접의 면접위원 수, `questions` 는 면접위원마다의 질문 목록(17.3: 준비된 질문 + 채택한 꼬리 질문)에 나온 서로 다른 질문 수(같은 질문은 한 번), `asked` 는 그 가운데 면접위원이 자기 목록에서 물었음으로 표시한 질문 수다.
-  기존 리포트(2.8)의 내용을 옮긴 것이다: `overall` = `overallComment`, `items` = `competencies`(`good` = `assessment`, `quote` = `evidence` 의 첫 줄). `weak` · `unknown` · `description` 은 기존 리포트에 없어 `null` · 빈 글이다.
+  기존 리포트(2.8)의 내용을 옮긴 것이다: `overall` = `overallComment`, `items` = `competencies`(`good` = `assessment`, `quote` = `evidence` 의 첫 줄). `weak` · `unknown` · `description` 은 기존 리포트에 없어 `null` · 빈 글이다. 모든 항목의 `weak` · `unknown` 이 비어 있으면 화면은 `good` 을 "잘 드러남"이 아니라 "평가"로 보인다(2026-12-24).
   `checks`(2026-12-16 더함)는 4.3 의 `checkResults` 를 옮긴 것이다: 면접 전에 만든 확인할 점이 면접에서 확인됐는가. `status` 는 `CONFIRMED` · `PARTIAL` · `NOT_CONFIRMED`, `quote` 는 없으면 `null`. 확인할 점이 없었거나 이 기능 전에 만든 리포트는 빈 배열이다.
 - `mails[]`: 면접위원 한 줄 + 작업 상태(`report` 와 같은 모양).
   - `status`: `PENDING`(다시 받아 적은 전사로 리포트가 만들어지기를 기다리거나, 보낼 차례를 기다린다) · `RUNNING`(보내는 중) · `RETRY`(실패해 `nextRetryAt` 에 다시 보낸다) · `SUCCEEDED`(`doneAt` 에 보냈다) · `FAILED`(`maxAttempts` 번 모두 실패했거나 받는 사람의 녹스 아이디가 없다. `error` 에 까닭) · `SKIPPED`.
@@ -1772,7 +1776,7 @@ Agent `/health` 응답에 더한 값(4장):
   "parentQuestionId": null, "asked": true, "askedAtSeq": 12 }
 ```
 
-- 입장권 JWT(HS256, 비밀키 `ROOM_TICKET_SECRET` 은 백엔드와 Agent 가 공유) 클레임: `sub`(녹스아이디. 2026-12-06 사용자 id 에서 사번으로, 2026-12-18 녹스아이디로 바꿈. Agent 는 글자로 받기만 한다), `name`, `roomId`(글자 `ERM…`), `audio`(boolean), `exp`.
+- 입장권 JWT(HS256, 비밀키 `ROOM_TICKET_SECRET` 은 백엔드와 Agent 가 공유) 클레임: `sub`(녹스아이디. 2026-12-06 사용자 id 에서 사번으로, 2026-12-18 녹스아이디로 바꿈. Agent 는 글자로 받기만 한다), `name`, `roomId`(글자 `ERM…`), `audio`(boolean), `exp`. 발급 시각(`iat`)은 넣지 않는다: 두 서버의 시계가 조금만 달라도 거절된다(2026-12-24).
 - Utterance 의 `source`: `LIVE`(면접 중 실시간으로 받아 적은 말) · `POST`(면접 뒤 보정 전사. 5.3 의 콜백이 오면 방의 `refined` 가 `true` 가 되고, 그 뒤로 받아 적은 말 목록은 `POST` 만 준다).
 - `startedBy` · `endedBy`: 방을 시작한 · 끝낸 사람의 이름(9.1). DB 에는 녹스아이디로 저장하고 응답에서 이름으로 바꾼다. 시작 · 끝나기 전, 그 녹스아이디의 사용자를 찾을 수 없을 때, 시간이 지나 서버가 끝냈을 때는 `null`. `refined`: 보정 전사가 들어왔는가.
 - FollowUp 의 `origin`: `ANSWER`(답을 듣고 Agent 가 추천) · `PREPARED`(준비된 질문의 예상 꼬리 질문을 Agent 가 골라 추천. 15.2). `used` · `questionId` 는 **나의** 채택이다: 채택했으면 `true` 와, 질문 목록에 나오는 id(`PREPARED` 는 그 예상 꼬리 질문의 `EQI`, `ANSWER` 는 추천 자체의 `EFR`).
