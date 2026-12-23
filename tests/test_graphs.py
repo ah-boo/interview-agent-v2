@@ -25,6 +25,25 @@ def test_extract_json_tolerates_fences_and_prose():
     assert extract_json('설명입니다.\n```json\n{"a": [1, 2]}\n```\n끝') == {"a": [1, 2]}
     with pytest.raises(ValueError):
         extract_json("JSON 없음")
+    assert extract_json('[참고] {이름}의 결과: {"a": 1}') == {"a": 1}  # 설명 글의 괄호는 지나친다
+    assert extract_json('형식은 {"q": [...]} 이다.\n{"q": [{"t": "a"}]}') == {"q": [{"t": "a"}]}  # 형식 예시 뒤의 진짜 답
+    assert extract_json('{"a": "첫 줄\n둘째 줄"}') == {"a": "첫 줄\n둘째 줄"}
+
+
+@pytest.mark.parametrize("broken", [
+    '{"checkResults": [{"order": 1, "finding": "그는 "네"라고 답했다"}, {"order": 2, "status": "CONFIRMED"}]}',  # 따옴표
+    '```json\n{"checkResults": [{"order": 1, "status": "CONFIRMED"}, {"order": 2, "sta',  # 중간에 잘림
+    '[{"order": 1}, {"order": 2',
+])
+def test_extract_json_does_not_return_inner_piece_of_broken_json(broken):
+    with pytest.raises(ValueError):
+        extract_json(broken)
+
+
+async def test_structured_output_retries_when_json_is_cut_off():
+    llm = ScriptedLLM(['{"headline": "잘린 답", "checkPoints": [{"title": "a"}, {"ti', json.dumps({"headline": "다시 받은 답"})])
+    out = await call_structured(llm, [], BriefingSummary)
+    assert out.headline == "다시 받은 답" and len(llm.chat.seen) == 2
 
 
 async def test_structured_output_retries_once_then_fails():
