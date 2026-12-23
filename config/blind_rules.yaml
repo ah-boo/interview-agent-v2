@@ -10,8 +10,9 @@
 #   keywords     : 글에 이 낱말이 있으면 금지 항목으로 본다
 #   patterns     : 정규식(파이썬 re). 낱말만으로는 오탐이 많은 경우에 쓴다
 #   allow        : 이 낱말이 들어간 부분은 오탐으로 보고 무시한다 (예: "가족 같은 분위기")
+#                  직무 글에서 다른 낱말의 조각이 걸리는 것은 그 모양만 적는다(예: 나노조립 → 노조). "앞이 한글이면 제외"로 풀면 금속노조 · 평균체중까지 놓친다
 
-version: "draft-2026-11"
+version: "draft-2026-12"
 
 topics:
   - code: gender
@@ -20,7 +21,7 @@ topics:
     profile_keys: [gender, sex, 성별]
     keywords: [남성, 여성, 남학생, 여학생]
     patterns: ["(?<![가-힣])성별", "(?<![가-힣])(남자|여자)"]   # 앞 글자 조건: "특성별", "참여자" 오탐 방지
-    allow: [남성복, 여성복]
+    allow: [남성복, 여성복, 참여성, 기여성, 참여학생]   # "참여성과", "기여성과"
 
   - code: age
     label: 나이
@@ -35,7 +36,7 @@ topics:
     profile_keys: [family, familyRelations, parents, 가족, 가족관계, 가족사항]
     keywords: [부모님, 아버지, 어머니, 아버님, 어머님, 부친, 모친, 형제, 자매, 남매, 외동, 장남, 장녀, 가족 관계, 가족관계, 가정 환경, 가정환경]
     patterns: ["가족\\s*(구성|사항|중에|분들)"]
-    allow: [가족 같은, 가족같은]
+    allow: [가족 같은, 가족같은, 성형제, 신형제, 대형제, 중형제, 소형제, 금형제, 모형제, 원형제, 자매뉴얼, 해외동, 남매장]   # "성형제품", "사용자매뉴얼", "해외동향"
 
   - code: marriage
     label: 결혼·출산
@@ -43,13 +44,15 @@ topics:
     profile_keys: [marriage, maritalStatus, married, children, 결혼, 혼인, 자녀]
     keywords: [결혼, 혼인, 기혼, 미혼, 이혼, 배우자, 남편, 임신, 출산, 육아, 자녀, 남자친구, 여자친구]
     patterns: ["(?<![가-힣])아내", "아이(가|를)\\s*(있|낳|가질|키우)"]   # "알아내다" 오탐 방지
+    allow: [기혼합, 기혼선, 기혼란, 미혼합, 이혼합, 결혼합, 책임신, 수출산, 제출산, 배출산, 검출산, 산출산, 교육아]   # "공기혼합", "수출산업", "교육아카데미"
 
   - code: origin
     label: 출신 지역
     description: 출신 지역·국적·민족
     profile_keys: [hometown, birthplace, origin, nationality, 출신지, 본적, 고향, 국적]
-    keywords: [고향, 본적, 출신지, 출신 지역, 사투리, 인종]
-    patterns: ["(?<![가-힣])국적", "어디\\s*출신", "어느\\s*지역\\s*(사람|출신)"]
+    keywords: [고향, 출신지, 출신 지역, 사투리, 인종]
+    patterns: ["(?<![가-힣])국적", "(?<![가-힣])본적(?!\\s*[이은도]?\\s*[있없])", "어디\\s*출신", "어느\\s*지역\\s*(사람|출신)"]   # "기본적인", "해 본적이 있다" 오탐 방지
+    allow: [인종류, 인종합, 인종료, 인종결, 고향상]   # "라인종류", "개인종합", "최고향상"
 
   - code: religion
     label: 종교
@@ -57,6 +60,7 @@ topics:
     profile_keys: [religion, 종교]
     keywords: [종교, 교회, 성당, 기독교, 천주교, 불교, 이슬람, 신앙, 예배]
     patterns: []
+    allow: [종교체, 종교환, 학교회, 비교회, 성당시]   # "기종교체", "완성당시"
 
   - code: politics
     label: 정치
@@ -64,6 +68,7 @@ topics:
     profile_keys: [politics, politicalView, 정치성향]
     keywords: [정치 성향, 정치성향, 지지 정당, 지지하는 정당, 지지하는 후보, 진보 성향, 보수 성향, 노동조합, 노조]
     patterns: ["(여당|야당)(을|를|에)"]
+    allow: [나노조]   # "나노조립"
 
   - code: physical
     label: 신체 조건
@@ -71,6 +76,7 @@ topics:
     profile_keys: [height, weight, bloodType, appearance, physical, 키, 몸무게, 체중, 신장, 혈액형, 병력]
     keywords: [몸무게, 체중, 외모, 용모, 혈액형, 병력, 지병]
     patterns: ["키(가|는)\\s*(몇|얼마|크|작)", "\\d{3}\\s*(cm|센티)", "\\d{2,3}\\s*(kg|킬로)"]
+    allow: [용모델, 용모듈, 용모드, 용모터, 용모니터, 해외모, 사외모, 체중량, 전체중, 업체중, 액체중, 고체중, 기체중, 물체중, 자체중, 까지병]   # "사용모델", "해외모듈", "전체중량"
 
   - code: property
     label: 재산
@@ -78,3 +84,4 @@ topics:
     profile_keys: [property, assets, housing, 재산, 주거]
     keywords: [부동산, 월세, 집안 형편, 경제 형편]
     patterns: ["(?<![가-힣])재산(?!권)", "(?<![가-힣])자가\\s*(주택|소유|에\\s*거주)", "전세(로|에|집|\\s*살)"]   # "지식재산권", "지원자가", "전세계" 오탐 방지
+    allow: [월세미나, 월세트]
