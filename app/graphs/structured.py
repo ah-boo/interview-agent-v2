@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import TypeVar
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
@@ -22,17 +23,42 @@ class StructuredOutputError(Exception):
     """재시도 뒤에도 형식이 맞지 않을 때."""
 
 
+# JSON 의 시작으로 보이는 곳: {"… 또는 [{…. 설명 글의 괄호([참고], {이름})와 가른다
+_JSON_START = re.compile(r'\{\s*"|\[\s*\{')
+
+
+def _block_end(text: str, start: int) -> int:
+    """start 의 괄호가 닫히는 곳의 다음 자리. 닫히지 않으면(잘렸으면) 글의 끝."""
+    depth = 0
+    for i in range(start, len(text)):
+        if text[i] in "{[":
+            depth += 1
+        elif text[i] in "}]":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+    return len(text)
+
+
 def extract_json(text: str) -> object:
-    """글에서 첫 JSON 객체(또는 배열)를 꺼낸다. 코드 블록 표시나 앞뒤 설명이 붙어 있어도 된다."""
-    decoder = json.JSONDecoder()
+    """글에서 첫 JSON 객체(또는 배열)를 꺼낸다. 코드 블록 표시나 앞뒤 설명이 붙어 있어도 된다.
+
+    JSON 이 깨졌거나 중간에 잘렸으면 ValueError 다. 안쪽의 온전한 조각을 대신 돌려주지 않는다
+    (칸이 모두 기본값인 스키마는 그 조각도 통과시켜, 빈 결과가 정상으로 저장된다).
+    """
+    decoder = json.JSONDecoder(strict=False)  # 글 안의 줄바꿈을 그대로 적은 것은 받는다
+    broken: Exception | None = None
+    skip_to = 0
     for i, ch in enumerate(text):
-        if ch in "{[":
+        if i >= skip_to and ch in "{[":
             try:
                 value, _ = decoder.raw_decode(text[i:])
                 return value
-            except json.JSONDecodeError:
-                continue
-    raise ValueError("JSON을 찾지 못했다.")
+            except json.JSONDecodeError as exc:
+                if _JSON_START.match(text, i):
+                    broken = exc
+                    skip_to = _block_end(text, i)  # 형식 예시({"questions": [...]}) 뒤에 진짜 답이 올 수 있다
+    raise ValueError(f"JSON이 깨졌거나 중간에 잘렸다: {broken}" if broken else "JSON을 찾지 못했다.")
 
 
 async def call_structured(llm: LLMProvider, messages: list[BaseMessage], schema: type[M], *,
