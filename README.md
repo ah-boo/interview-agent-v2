@@ -23,6 +23,7 @@ curl http://localhost:8000/health                               # {"status":"UP"
 .venv/Scripts/python scripts/ws_demo_client.py --turns 6 --finalize   # 합성 음성을 보내고 이벤트를 출력
 .venv/Scripts/python scripts/load_test.py --rooms 20            # 방 20개 부하 테스트(서버를 따로 띄운다)
 .venv/Scripts/python scripts/eval_speaker.py                    # 화자 판정 정확도 표
+.venv/Scripts/python scripts/eval_followup.py                   # 저장된 대화로 꼬리 질문을 방식별로 나란히
 ```
 
 fake일 때 일어나는 일: fake STT는 음성 내용을 읽지 못하므로 `app/demo/script.py`의 면접 대본을 청크마다 한 줄씩 돌려준다. fake LLM은 프롬프트의 `<task>` 태그를 보고 규칙으로 모양이 맞는 결과를 낸다(품질이 아니라 흐름 확인용). fake 백엔드는 데모 context를 돌려주고 저장 요청은 로그로만 남긴다. 사전 리포트 · 질문(`/new_grad` · `/experienced`)은 fake 일 때 모델을 부르지 않고 `app/dsagent/fake_answers.py` 의 정해진 답과 `app/dsagent/mock_backend.py` 의 예시 지원자(신입 `A-NEW-001`, 경력 `A-EXP-001`)로 돈다.
@@ -93,7 +94,7 @@ app/
   dsagent/         새 Agent 에서 들여온 코드: 신입 · 경력 사전 리포트 · 질문(API 명세 18장). 안의 README.md 참고
 config/            providers.yaml, blind_rules.yaml
 prompts/           새 Agent 의 프롬프트 파일(작업별 폴더. app/dsagent 가 읽는다)
-scripts/           make_ticket, ws_demo_client, load_test, eval_speaker, gen_speaker_fixture, sync_dsagent
+scripts/           make_ticket, ws_demo_client, load_test, eval_speaker, eval_followup, gen_speaker_fixture, sync_dsagent
 tests/             pytest (fixtures/ 에 화자 평가용 합성 대화)
 docs/              설계·운영 문서, contract/ 에 API 명세 복사본
 .opencode/skills/  OpenCode용 작업 절차

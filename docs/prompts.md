@@ -67,9 +67,24 @@
 | --- | --- |
 | `refine` | 뜻을 바꾸거나 내용을 덧붙이지 않는가(길이 검사로 일부만 걸러진다). 고유명사·숫자를 보존하는가. 응답 시간이 `LIVE_REFINE_TIMEOUT_S` 안인가 |
 | `speaker.judge` | `scripts/eval_speaker.py`의 "LLM 포함" 줄. UNKNOWN 비율 |
-| `followup` | 답에 없는 내용을 전제로 묻지 않는가. 이미 한 질문을 되풀이하지 않는가 |
+| `followup` | 답에 없는 내용을 전제로 묻지 않는가. 이미 한 질문을 되풀이하지 않는가. `scripts/eval_followup.py` 로 저장된 대화의 답마다 만들어 본다(아래) |
 | `evaluation` | 근거 seq가 실제로 그 내용을 담고 있는가. 근거 없는 항목에 null을 내는가 |
 | `report.*` | DETAILED 4단계(확인할 점이 있으면 5단계)의 총 시간. 신입은 면접 방이 없어 보고서를 만들지 않는다(옛 백엔드 설정 `app.live.new-grad-enabled` 는 없다). BRIEF 요청이 온다면 BRIEF가 백엔드의 제한 시간(신입 120초) 안에 끝나는가 |
+
+### 꼬리 질문을 저장된 대화로 견주기 (2026-12-24)
+
+꼬리 질문의 입력이나 프롬프트를 바꾸기 전과 뒤를 같은 대화로 나란히 본다. 면접 방과 같은 입력(`app/live/followups.py` 의 `followup_inputs`) · 같은 그래프 · 같은 검사를 지난다.
+
+```bash
+.venv/Scripts/python scripts/eval_followup.py --limit 3                      # fake: 틀이 도는지만 본다
+.venv/Scripts/python scripts/eval_followup.py --env-file .env --out result.md   # .env 의 실제 모델로
+```
+
+- 대화 파일(`--dialogue`): `{"utterances": [{speaker, text, questionId?}], "questions": [{id, text}], "context"?: {…}}`. 기본은 합성 대화 `tests/fixtures/speaker_dialogue.json` 이다. `context` 에는 방 정보(API 명세 5장)의 `candidateBrief` · `jobTitle` · `followUp` · `persona` 를 적는다.
+- 지원자의 답이 끝난 자리(다음 말이 지원자가 아니고, 이어진 답이 `LIVE_FOLLOWUP_MIN_CHARS` 이상)마다 만든다. 면접 방의 "조용해지면"(시간)은 흉내 내지 않는다.
+- 방식을 더하려면 스크립트의 `VARIANTS` 에 "면접 방이 만든 입력을 받아 고친 입력을 돌려주는 함수"를 더한다. 방식마다 "이미 추천한 것"을 따로 쌓는다.
+- `--role quality`: `llm.fast` 가 fake 이고 `llm.quality` 만 실제 모델일 때 그 모델로 만든다(면접 방은 늘 `llm.fast` 다).
+- 실제 지원자의 대화를 넣은 결과 파일은 레포에 두지 않는다.
 
 ## 5. 새 Agent 의 프롬프트 (`prompts/` 폴더. 2026-12-24)
 

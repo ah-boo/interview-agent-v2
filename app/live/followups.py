@@ -8,12 +8,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from app.graphs.followup import admin_settings
 from app.matching.matcher import KIND_FOLLOWUP, MatchCandidate
 from app.schemas import ws as events
-from app.schemas.backend import FollowUpItem, FollowUpsRequest
+from app.schemas.backend import FollowUpItem, FollowUpsRequest, RoomContext
 from app.schemas.common import FollowUpOrigin, Speaker
 
 if TYPE_CHECKING:
@@ -21,6 +21,32 @@ if TYPE_CHECKING:
     from app.live.session import RoomSession
 
 log = logging.getLogger(__name__)
+
+
+def answer_chars(utterances: dict[int, "Utterance"], seq: int) -> int:
+    """seq에서 거슬러 올라가며 이어진 지원자 발화의 글자 수."""
+    total = 0
+    for s in sorted((q for q in utterances if q <= seq), reverse=True):
+        if utterances[s].speaker != Speaker.CANDIDATE.value:
+            break
+        total += len(utterances[s].refined_text)
+    return total
+
+
+def followup_inputs(utterances: dict[int, "Utterance"], seq: int, context: RoomContext, asked_ids: set,
+                    limit: int) -> dict[str, Any]:
+    """seq 까지의 대화로 꼬리 질문 그래프에 넣을 값을 만든다. 면접 방과 scripts/eval_followup.py 가 함께 쓴다."""
+    seqs = sorted(q for q in utterances if q <= seq)[-limit:]
+    qa = [{"seq": q, "speaker": utterances[q].speaker, "text": utterances[q].refined_text} for q in seqs]
+    asked = [q.text for q in context.questions if q.id in asked_ids]
+    asked += [u.refined_text for u in utterances.values() if u.speaker == Speaker.INTERVIEWER.value][-20:]
+    # 관리자가 정한 지침·금지 질문·한 번에 추천하는 수(방 정보의 followUp). 없으면 설정 없이 만든다
+    config = context.follow_up
+    admin = admin_settings(config.prompt, config.ban, config.count) if config is not None else None
+    # 이 면접에 적용되는 페르소나(방 정보의 persona). 없으면 표현을 바꾸지 않는다
+    persona = context.persona.to_wire() if context.persona is not None else None
+    return {"qa": qa, "candidate_brief": context.candidate_brief, "asked": asked, "admin": admin,
+            "persona": persona, "job_title": context.job_title}
 
 
 class FollowUpScheduler:
@@ -69,34 +95,17 @@ class FollowUpScheduler:
             self._running.cancel()
         self._running = asyncio.create_task(self._generate(seq, explicit))
 
-    def _answer_chars(self, seq: int) -> int:
-        """seq에서 거슬러 올라가며 이어진 지원자 발화의 글자 수."""
-        total = 0
-        for s in sorted((q for q in self.s.utterances if q <= seq), reverse=True):
-            if self.s.utterances[s].speaker != Speaker.CANDIDATE.value:
-                break
-            total += len(self.s.utterances[s].refined_text)
-        return total
-
     async def _generate(self, seq: int, explicit: bool) -> None:
         s = self.s
-        if not explicit and self._answer_chars(seq) < s.live.followup_min_chars:
+        if not explicit and answer_chars(s.utterances, seq) < s.live.followup_min_chars:
             return
-        seqs = sorted(q for q in s.utterances if q <= seq)[-s.live.followup_context_utterances:]
-        qa = [{"seq": q, "speaker": s.utterances[q].speaker, "text": s.utterances[q].refined_text} for q in seqs]
-        asked = [q.text for q in s.context.questions if q.id in s.asked_question_ids]
-        asked += [u.refined_text for u in s.utterances.values() if u.speaker == Speaker.INTERVIEWER.value][-20:]
-        # 관리자가 정한 지침·금지 질문·한 번에 추천하는 수(방 정보의 followUp). 없으면 설정 없이 만든다
-        config = s.context.follow_up
-        admin = admin_settings(config.prompt, config.ban, config.count) if config is not None else None
-        # 이 면접에 적용되는 페르소나(방 정보의 persona). 없으면 표현을 바꾸지 않는다
-        persona = s.context.persona.to_wire() if s.context.persona is not None else None
+        inputs = followup_inputs(s.utterances, seq, s.context, s.asked_question_ids,
+                                 s.live.followup_context_utterances)
         try:
             # 바깥 제한: 자리 · LLM 문(LLM_SERIAL)에서 줄 선 시간까지 넣어 끊는다(몇 분 뒤의 꼬리 질문은 쓸모가 없다)
             items = await asyncio.wait_for(
-                s.deps.graphs.followup(qa=qa, candidate_brief=s.context.candidate_brief, asked=asked,
-                                       suggested=self.suggested[-12:], admin=admin, persona=persona,
-                                       job_title=s.context.job_title, timeout_s=s.live.followup_timeout_s),
+                s.deps.graphs.followup(**inputs, suggested=self.suggested[-12:],
+                                       timeout_s=s.live.followup_timeout_s),
                 timeout=s.live.followup_timeout_s + 0.5)
         except asyncio.CancelledError:
             raise
