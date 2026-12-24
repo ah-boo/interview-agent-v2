@@ -1,10 +1,10 @@
 """사후 STT: 방이 끝난 뒤 모아 둔 방 전체 음성을 다시 전사해 보정 전사를 백엔드에 올린다(API 명세 4.4, 5장).
 
 실시간 전사와 다른 점: 밀려서 버린 청크가 없고, 청크를 더 길게(최대 28초) 잡아 문맥이 넓고, `stt.post` 역할의
-모델·동시 실행 수를 따로 쓴다. 끝나면 `PUT refined-transcript`를 부르고 음성을 놓아 준다
-(MEMORY_ONLY면 삭제, KEEP이면 파일로 보관).
+모델·동시 실행 수를 따로 쓴다. 끝나면 `PUT refined-transcript`를 부르고, 백엔드가 받았다고 답한 뒤에 음성을 놓아 준다
+(MEMORY_ONLY면 삭제, KEEP이면 파일로 보관). 말이 하나도 없으면 올리지 않고 `POST_STT_FAILED`(`willRetry: false`)로 알린다.
 
-실패했을 때: 음성을 바로 버리면 실시간에 건너뛴 구간을 채울 길이 없어진다. 그래서 `LIVE_POST_STT_HOLD_MINUTES` 동안
+실패했을 때(STT가 안 되거나 백엔드가 받지 못했을 때): 음성을 바로 버리면 실시간에 건너뛴 구간을 채울 길이 없어진다. 그래서 `LIVE_POST_STT_HOLD_MINUTES` 동안
 음성을 AudioStore에 그대로 둔 채(MEMORY_ONLY면 메모리에만) `LIVE_POST_STT_RETRY_INTERVAL_S`마다 다시 시도한다.
 그 시간이 지나도 안 되면 음성을 놓아 준다. 기다리는 동안에는 동시 실행 자리(gate)를 쥐고 있지 않는다.
 """
@@ -17,7 +17,7 @@ import time
 from dataclasses import dataclass, replace
 
 from app.audio.chunker import AudioChunk, SpeechChunker
-from app.live.deps import LiveDeps, Utterance
+from app.live.deps import MAX_UTTERANCE_CHARS, LiveDeps, Utterance
 from app.live.session import RoomSession
 from app.matching.matcher import KIND_PREPARED
 from app.providers.base import SttRequest
@@ -51,6 +51,20 @@ def segment_audio(deps: LiveDeps, pcm: bytes) -> list[_Segment]:
     return segments
 
 
+def _pieces(seg: _Segment, texts: list[str]) -> list[_Segment]:
+    """한 발화의 청크별 글을 잇는다. 쉬지 않고 길게 말해 MAX_UTTERANCE_CHARS 에 닿으면 청크 경계에서 다음 발화로 나눈다(실시간과 같다)."""
+    out: list[_Segment] = []
+    for chunk, text in zip(seg.chunks, texts):
+        if not text:
+            continue
+        if out and len(out[-1].text) + len(text) < MAX_UTTERANCE_CHARS:
+            out[-1].chunks.append(chunk)
+            out[-1].end_ms, out[-1].text = chunk.end_ms, f"{out[-1].text} {text}"
+        else:
+            out.append(_Segment(chunk.start_ms, chunk.end_ms, [chunk], text))
+    return out
+
+
 def _manual_speaker(live: list[Utterance], start_ms: int, end_ms: int) -> str | None:
     """실시간 전사에서 사람이 화자를 지정한 발화와 절반 넘게 겹치면 그 화자를 물려받는다."""
     best, best_overlap = None, 0
@@ -73,18 +87,17 @@ async def build_refined_transcript(session: RoomSession) -> RefinedTranscriptReq
     prompt = ", ".join(session.glossary) or None
     rate = deps.settings.audio.sample_rate
 
-    async def transcribe(seg: _Segment) -> None:
+    async def transcribe(seg: _Segment) -> list[_Segment]:
         texts = []
         for chunk in seg.chunks:
             result = await stt.transcribe(SttRequest(pcm=chunk.pcm, sample_rate=rate, session=session_key, prompt=prompt))
             texts.append(result.text.strip())
-        seg.text = " ".join(t for t in texts if t)
+        return _pieces(seg, texts)
 
     try:
-        await asyncio.gather(*(transcribe(seg) for seg in segments))
+        segments = [piece for pieces in await asyncio.gather(*(transcribe(seg) for seg in segments)) for piece in pieces]
     finally:
         stt.reset_session(session_key)
-    segments = [s for s in segments if s.text]
 
     refined_texts = [s.text for s in segments]
     if deps.settings.live.post_stt_refine:
@@ -101,11 +114,12 @@ async def build_refined_transcript(session: RoomSession) -> RefinedTranscriptReq
 
     live = sorted(session.utterances.values(), key=lambda u: u.seq)
     rule_as = session.rule_as
+    base_ms = session.base_ms + audio.offset_ms  # 이 음성의 0이 방의 몇 ms인가(다시 켜지기 전의 길이 + 앞에서 버린 길이)
     # 메모리 상한 때문에 앞부분 음성을 버렸다면, 그 구간은 실시간 전사를 그대로 쓴다
-    items: list[Utterance] = [replace(u) for u in live if audio.offset_ms and u.end_ms <= audio.offset_ms]
+    items: list[Utterance] = [replace(u) for u in live if audio.offset_ms and u.end_ms <= base_ms]
     recent = [RecentUtterance(u.seq, u.speaker, u.refined_text) for u in items][-8:]
     for seg, refined in zip(segments, refined_texts):
-        start, end = seg.start_ms + audio.offset_ms, seg.end_ms + audio.offset_ms
+        start, end = seg.start_ms + base_ms, seg.end_ms + base_ms
         match = await session.matcher.best(seg.text)
         decision = await session.chain.decide(SpeakerContext(
             text=seg.text, role_override=_manual_speaker(live, start, end), match=match, recent=recent[-8:],
@@ -117,21 +131,35 @@ async def build_refined_transcript(session: RoomSession) -> RefinedTranscriptReq
                 utt.matched_question_id = prepared.candidate.question_id
         items.append(utt)
         recent.append(RecentUtterance(utt.seq, utt.speaker, utt.refined_text))
-    for i, utt in enumerate(items, 1):
-        utt.seq = i  # 보정 전사의 seq는 1부터 다시 매긴다
-    return RefinedTranscriptRequest(stt_model=stt.model, items=[u.to_item(rule_as) for u in items])
+    # 보정 전사의 seq는 1부터 다시 매긴다. 면접 도중 다시 켜졌으면 그 전에 저장된 실시간 전사(after_seq 까지) 뒤에 붙인다:
+    # 이 세션에는 다시 켜진 뒤의 음성만 있으므로, 통째로 바꾸면 앞 대화가 사라진다
+    after = session.after_seq
+    for i, utt in enumerate(items, after + 1):
+        utt.seq = i
+    return RefinedTranscriptRequest(stt_model=stt.model, items=[u.to_item(rule_as) for u in items], after_seq=after)
 
 
-async def _try_post_stt(session: RoomSession) -> tuple[bool, str]:
-    """사후 STT를 `post_stt_max_attempts`번까지 해 본다. (성공했는가, 실패 이유)."""
+async def _try_post_stt(session: RoomSession, built: list[RefinedTranscriptRequest]) -> tuple[bool, str]:
+    """사후 STT를 `post_stt_max_attempts`번까지 해 본다. (끝났는가, 실패 이유).
+
+    built: 만든 보정 전사를 넣어 둔다. 백엔드에 올리지 못해 다시 시도할 때 STT를 다시 돌리지 않는다.
+    """
     deps, room_id = session.deps, session.room_id
     error = "모아 둔 음성이 없습니다."
     for attempt in range(1, deps.settings.live.post_stt_max_attempts + 1):
         try:
-            body = await build_refined_transcript(session)
-            if body is None:
-                return False, error
-            deps.outbox.put_refined_transcript(room_id, body)
+            if not built:
+                body = await build_refined_transcript(session)
+                if body is None:
+                    return False, error
+                built.append(body)
+            body = built[0]
+            if not body.items:  # 말이 없다. 백엔드는 빈 보정 전사를 받지 않고, 다시 해도 같다: 알리고 끝낸다
+                deps.outbox.post_event(room_id, nothing_to_refine("사후 STT에 받아 적은 말이 없습니다."))
+                log.info("room %s 사후 STT: 받아 적은 말이 없다", room_id)
+                return True, ""
+            # 큐에 넣고 잊지 않는다: 백엔드가 받았다고 답해야 끝난 것이다(끝나면 음성을 놓아 준다)
+            await deps.backend.put_refined_transcript(room_id, body)
             log.info("room %s 사후 STT 완료: 발화 %d건", room_id, len(body.items))
             return True, ""
         except asyncio.CancelledError:
@@ -144,6 +172,11 @@ async def _try_post_stt(session: RoomSession) -> tuple[bool, str]:
     return False, error
 
 
+def nothing_to_refine(message: str) -> BackendEvent:
+    """보정 전사가 오지 않는다는 알림(실패는 아니다: 음성이나 말이 없다). 백엔드는 실시간 전사로 만든 리포트로 메일을 보낸다(API 명세 17.4)."""
+    return BackendEvent(type="POST_STT_FAILED", message=message, data={"error": "", "willRetry": False, "holdMinutes": 0})
+
+
 def _failed_event(error: str, *, will_retry: bool, hold_minutes: int) -> BackendEvent:
     message = (f"사후 STT에 실패했습니다. 음성을 {hold_minutes}분 동안 붙잡고 다시 시도합니다." if will_retry
                else "사후 STT에 실패했습니다.")
@@ -152,7 +185,7 @@ def _failed_event(error: str, *, will_retry: bool, hold_minutes: int) -> Backend
 
 
 async def run_post_stt(session: RoomSession, gate: asyncio.Semaphore | None = None) -> bool:
-    """사후 STT를 돌리고 콜백을 보낸다. 성공하면 True. 어떤 경우에도 끝나면 음성을 놓아 준다.
+    """사후 STT를 돌리고 콜백을 보낸다. 백엔드가 보정 전사를 받았거나 말이 없어 끝났으면 True. 어떤 경우에도 끝나면 음성을 놓아 준다.
 
     gate는 동시에 도는 방 수를 묶는 세마포어다. 시도하는 동안에만 쥐고, 다시 시도하려고 기다릴 때는 놓는다.
     """
@@ -161,10 +194,11 @@ async def run_post_stt(session: RoomSession, gate: asyncio.Semaphore | None = No
     gate = gate or asyncio.Semaphore(1)
     deadline = time.monotonic() + live.post_stt_hold_minutes * 60
     reported = False
+    built: list[RefinedTranscriptRequest] = []
     try:
         while True:
             async with gate:
-                ok, error = await _try_post_stt(session)
+                ok, error = await _try_post_stt(session, built)
             if ok:
                 return True
             has_audio = await deps.audio_store.duration_ms(room_id) > 0

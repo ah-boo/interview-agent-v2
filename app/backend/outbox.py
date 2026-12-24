@@ -1,8 +1,9 @@
 """백엔드 저장 재시도 큐(outbox).
 
-저장(전사·꼬리질문·이벤트·보정 전사)이 실패해도 면접 흐름은 멈추지 않는다: 호출은 큐에 넣고 바로 돌아오며,
+저장(전사·꼬리질문·이벤트)이 실패해도 면접 흐름은 멈추지 않는다: 호출은 큐에 넣고 바로 돌아오며,
 뒤에서 순서대로 보내고 실패하면 지수 백오프로 다시 보낸다. 횟수를 다 쓰면 버리고 로그를 남긴다.
 큐는 프로세스 메모리에 있다(인스턴스가 죽으면 사라진다: 전사는 사후 STT 콜백으로 다시 채워진다).
+보정 전사는 이 큐를 쓰지 않는다: 백엔드가 받았다고 답해야 음성을 놓아 주므로 사후 STT가 바로 올린다(`app/live/post_stt.py`).
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ from dataclasses import dataclass
 from typing import Awaitable, Callable
 
 from app.backend.client import BackendClient
-from app.schemas.backend import BackendEvent, FollowUpsRequest, RefinedTranscriptRequest, UtterancesRequest
+from app.schemas.backend import BackendEvent, FollowUpsRequest, UtterancesRequest
 from app.settings import BackendSettings
 
 log = logging.getLogger(__name__)
@@ -69,9 +70,6 @@ class BackendOutbox:
 
     def save_followups(self, room_id: str, body: FollowUpsRequest) -> None:
         self._put(_Job("follow-ups", room_id, lambda: self.client.save_followups(room_id, body)))
-
-    def put_refined_transcript(self, room_id: str, body: RefinedTranscriptRequest) -> None:
-        self._put(_Job("refined-transcript", room_id, lambda: self.client.put_refined_transcript(room_id, body)))
 
     def post_event(self, room_id: str, body: BackendEvent) -> None:
         self._put(_Job("events", room_id, lambda: self.client.post_event(room_id, body)))

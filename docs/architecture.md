@@ -101,9 +101,11 @@ feed(PCM) ─▶ AudioStore.append            (방 전체 음성을 모은다: �
 
 1. 남은 음성을 끝까지 처리한다: 청크 분할기를 비우고, 두 큐가 빌 때까지 기다리고(제한 20초, `LIVE_FINALIZE_FLUSH_TIMEOUT_S`), 백엔드 저장 큐를 비운다(그 뒤 최대 5초). 여기까지가 `flushed`.
 2. 방의 모든 단말을 닫힘 코드 1000으로 닫는다.
-3. `postStt: true`이고 모아 둔 음성이 있으면 사후 STT를 백그라운드로 시작하고 `202`를 돌려준다.
-4. 사후 STT(`app/live/post_stt.py`): 방 전체 음성을 다시 청크로 자르고(최대 28초) → `stt.post`로 전사 → 다듬기 → 화자 판정 → `PUT /internal/v1/rooms/{roomId}/refined-transcript`. 실시간 전사에서 사람이 고친 화자(MANUAL)는 시간이 겹치는 발화에 물려준다. seq는 1부터 다시 매긴다.
-5. 끝나면 `AudioStore.release`: `MEMORY_ONLY`면 음성을 지운다. 실패하면 `POST_STT_FAILED` 이벤트를 백엔드에 보내고, 음성을 `LIVE_POST_STT_HOLD_MINUTES`(기본 30분) 동안 붙잡은 채 다시 시도한다. 그래도 안 되면 음성을 지운다(`docs/audio-pipeline.md`).
+3. `postStt: true`이고 모아 둔 음성이 있으면 사후 STT를 백그라운드로 시작하고 `202`를 돌려준다. 음성이 없으면(마이크가 붙은 적이 없는 방도) 보정 전사가 오지 않는다고 `POST_STT_FAILED`(`willRetry: false`)로 알린다.
+4. 사후 STT(`app/live/post_stt.py`): 방 전체 음성을 다시 청크로 자르고(최대 28초) → `stt.post`로 전사 → 다듬기 → 화자 판정 → `PUT /internal/v1/rooms/{roomId}/refined-transcript`. 실시간 전사에서 사람이 고친 화자(MANUAL)는 시간이 겹치는 발화에 물려준다. seq는 1부터 다시 매긴다. 받아 적은 말이 하나도 없으면 올리지 않고 `POST_STT_FAILED`(`willRetry: false`)로 알린다(백엔드는 실시간 전사로 만든 리포트로 메일을 보낸다).
+5. 백엔드가 보정 전사를 받았다고 답하면 `AudioStore.release`: `MEMORY_ONLY`면 음성을 지운다(재시도 큐에 넣고 잊지 않는다: 백엔드가 멈춰 있어도 글과 음성을 함께 잃지 않게). STT가 안 되거나 백엔드가 받지 못하면 `POST_STT_FAILED` 이벤트를 백엔드에 보내고, 음성을 `LIVE_POST_STT_HOLD_MINUTES`(기본 30분) 동안 붙잡은 채 다시 시도한다. 그래도 안 되면 음성을 지운다(`docs/audio-pipeline.md`).
+
+면접 도중 Agent 가 다시 켜졌을 때(`app/live/session.py`): 방 정보의 `lastSeq` · `lastEndMs`(그 방에 저장된 실시간 전사의 끝)부터 번호와 시각을 잇는다. 1부터 다시 매기면 백엔드가 같은 번호의 앞 대화를 덮는다. 다시 켜진 뒤의 음성만 남아 있으므로 보정 전사는 그 `lastSeq` 를 `afterSeq` 로 실어 보내고, 백엔드는 그 번호까지의 실시간 전사를 남긴 채 뒤에 붙인다. 방을 열 때 방 정보를 못 읽었으면 첫 발화의 번호를 매기기 전에 다시 읽힌 값으로 잇는다(그 전에 번호를 매겼으면 잇지 못한다).
 
 백엔드는 `finalize` 응답을 받은 뒤 실시간 전사 기준(LIVE)으로 보고서를 만들고(평가는 2026-12-06 부터 부르지 않는다), `refined-transcript`를 받으면 보정본(REFINED) 보고서를 만든다.
 

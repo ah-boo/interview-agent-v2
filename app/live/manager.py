@@ -15,7 +15,7 @@ from typing import Any
 
 from app.live.deps import LiveDeps
 from app.live.hub import CLOSE_EVENT
-from app.live.post_stt import run_post_stt
+from app.live.post_stt import nothing_to_refine, run_post_stt
 from app.live.session import RoomSession
 from app.schemas import ws as events
 from app.schemas.backend import RoomContext
@@ -102,7 +102,9 @@ class RoomManager:
             return await self._finalize_local(session, post_stt)
         owner = await self.deps.state.get_owner(room_id)
         if owner is None or owner == self.deps.instance_id:
-            return True, False  # 연 적이 없는 방: 할 일이 없다
+            if post_stt:  # 연 적이 없는 방(마이크가 붙은 적이 없다 · 이미 정리했다): 할 일이 없고, 보정 전사도 오지 않는다고 알린다
+                self.deps.outbox.post_event(room_id, nothing_to_refine("모아 둔 음성이 없습니다."))
+            return True, False
         reply_channel = f"{self._prefix}:reply:{uuid.uuid4().hex}"
         answer: asyncio.Future[dict[str, Any]] = asyncio.get_running_loop().create_future()
 
@@ -136,6 +138,8 @@ class RoomManager:
             self._post_tasks.add(task)
             task.add_done_callback(self._post_tasks.discard)
         else:
+            if post_stt:
+                self.deps.outbox.post_event(room_id, nothing_to_refine("모아 둔 음성이 없습니다."))
             await self._cleanup(session, release_audio=True)
         return flushed, scheduled
 
