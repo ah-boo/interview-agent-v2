@@ -98,6 +98,6 @@
 
 함께 알아 둘 것:
 
-- 실시간 기능을 쓰지 않는 면접(에이전트의 `liveEnabled` 가 꺼진 면접. 신입은 면접 방이 없다)은 방 정보 조회·WebSocket·`finalize` 호출이 오지 않고 사전 리포트 요청만 온다. 백엔드는 모든 면접의 사전 리포트 요청에 그 에이전트의 "예상 꼬리 질문 수"(`maxFollowUps`, 0~4)를 `predictedFollowUps` 로 보낸다(2026-12-09. API 명세 4.1).
+- 실시간 기능을 쓰지 않는 면접(에이전트의 `liveEnabled` 가 꺼진 면접. 신입은 면접 방이 없다)은 방 정보 조회·WebSocket·`finalize` 호출이 오지 않고 사전 리포트 · 질문 요청만 온다. "예상 꼬리 질문 수"(`maxFollowUps`, 0~4)는 요청에 싣지 않고 Agent 가 생성 설정 조회로 읽어 간다(2026-12-24. API 명세 18.3. 전에는 `predictedFollowUps` 로 보냈다).
 - fake 백엔드의 데모 방(`app/demo/data.py`)은 `track`이 `NEW_GRAD`다. Agent는 트랙으로 실시간 기능을 막지 않으므로 단독 실행 데모는 그대로 돈다.
 - 연속으로 실패한 모델을 잠시 부르지 않는 차단기는 있다(`app/providers/base.py`, [providers.md](providers.md)). 주 모델이 실패하거나 느릴 때 대신 쓸 모델로 넘어가는 것도 있다(`app/providers/failover.py`. 값을 `.env`에 넣어야 돈다).

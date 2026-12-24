@@ -6,7 +6,7 @@
 - 면접 중: 브라우저가 보내는 마이크 음성을 말소리 단위로 잘라 Whisper로 전사하고, LLM으로 다듬고, 화자(면접관/지원자)를 판정하고, 준비된 질문·제안한 꼬리질문과 자동 매칭하고(말로 물으면 "물었음"·채택), 꼬리질문을 제안한다(사담에는 만들지 않는다).
 - 면접 후: 보고서(경력 DETAILED. 신입은 면접 방이 없어 BRIEF 요청이 오지 않는다)를 만들고(AI 참고 평가는 2026-12-06 부터 백엔드가 부르지 않는다. 경로와 그래프는 남아 있다), 방 전체 음성을 다시 전사한 보정 전사를 백엔드에 돌려준다.
 
-DB에는 닿지 않는다. 저장은 모두 백엔드가 한다. API는 [docs/contract/api-contract.md](docs/contract/api-contract.md)의 3·4·5장을 그대로 따른다.
+DB에는 닿지 않는다. 저장은 모두 백엔드가 한다. API는 [docs/contract/api-contract.md](docs/contract/api-contract.md)의 3·4·5장과 18장을 그대로 따른다.
 
 스택: Python 3.12, FastAPI, LangChain / LangGraph. 모델(사내 LLM, Whisper large-v3)은 `app/providers/` 인터페이스 뒤에 있고, **기본값은 fake 구현**이라 모델·백엔드·Redis 없이 전체 흐름이 돈다.
 
@@ -88,7 +88,7 @@ app/
   state/           RoomStateStore, EventBus (memory | redis)
   backend/         백엔드 클라이언트(http | fake)와 재시도 큐
   demo/            데모 대본·데이터·합성 PCM
-  dsagent/         새 Agent 에서 들여온 코드: 신입 사전 리포트 · 질문(API 명세 18장). 안의 README.md 참고
+  dsagent/         새 Agent 에서 들여온 코드: 신입 · 경력 사전 리포트 · 질문(API 명세 18장). 안의 README.md 참고
 config/            providers.yaml, blind_rules.yaml
 prompts/           새 Agent 의 프롬프트 파일(작업별 폴더. app/dsagent 가 읽는다)
 scripts/           make_ticket, ws_demo_client, load_test, eval_speaker, gen_speaker_fixture, sync_dsagent

@@ -51,7 +51,7 @@
 | `config/` | `providers.yaml`, `blind_rules.yaml` | - |
 
 - 객체 조립은 `app/container.py` 한 곳에서 한다. 다른 곳에서 전역 싱글턴을 만들지 않는다.
-- **`app/dsagent/` 는 예외다.** 다른 팀의 코드를 원본 모양 그대로 들여와, 모듈 전역 설정과 함수 직접 호출 · snake_case JSON 을 쓴다. 들여온 파일은 여기서 고치지 않고 `scripts/sync_dsagent.py` 로 다시 받는다. 이 서버와 잇는 것은 `app/dsagent/__init__.py` · `app/dsagent/llm.py` · `app/dsagent/routes/auth.py` 에서만 한다. 그래도 2장은 지킨다: 모델 호출과 블라인드 검사는 `app/dsagent/llm.py` 의 `generate()` 한 곳을 지나고, 거기서 provider 로 부른다. 무엇이 원본이고 무엇을 바꿨는지는 `app/dsagent/README.md`.
+- **`app/dsagent/` 는 예외다.** 다른 팀의 코드를 원본 모양 그대로 들여와, 모듈 전역 설정과 함수 직접 호출 · snake_case JSON 을 쓴다. 들여온 파일은 여기서 고치지 않고 `scripts/sync_dsagent.py` 로 다시 받는다. 이 서버와 잇는 것은 `app/dsagent/__init__.py` · `app/dsagent/llm.py` · `app/dsagent/routes/auth.py` 에서만 한다(손으로 옮겨 적은 `app/dsagent/routes/experienced.py` · `app/dsagent/fake_answers.py` 도 우리 파일이다). 그래도 2장은 지킨다: 모델 호출과 블라인드 검사는 `app/dsagent/llm.py` 의 `generate()` 한 곳을 지나고, 거기서 provider 로 부른다. 무엇이 원본이고 무엇을 바꿨는지는 `app/dsagent/README.md`.
 - 의존 방향: `api`·`live` → `graphs` → `prompts`·`providers`·`blind`. 아래 폴더가 위 폴더를 import하지 않는다.
 - 설정값을 더할 때는 해당 섹션 클래스에만 넣고, README의 환경변수 표와 관련 문서를 같이 고친다.
 
@@ -125,8 +125,8 @@
 - 화자 판정의 규칙 판정은 API 명세의 `SpeakerMethod.RULE`로 나간다(`SPEAKER_RULE_WIRE_METHOD`로 바꿀 수 있다).
 - 경력 화상 면접(Knox Teams)은 음성을 받는 방법이 정해지지 않아 브라우저가 음성을 보낸다고 가정했다. 트랙이 나뉘어 오게 되면 `app/speaker/chain.py`의 `ChannelJudge`와 오디오 수신부를 잇는다.
 - 면접 종류는 `JOB`, `PERSONALITY` 두 가지다(`app/schemas/common.py`의 `InterviewType`).
-- 신입(`NEW_GRAD`) 면접은 면접 방이 없어 실시간 기능을 쓰지 않는다(API 명세 7장. 실시간 기능을 쓰는지는 에이전트의 `liveEnabled` 가 정하고 신입은 켤 수 없다. 옛 백엔드 설정 `app.live.*` 는 없다). 그런 면접은 방 정보 조회·WebSocket·`finalize` 호출이 오지 않고 사전 리포트 요청(`POST /internal/v1/briefings`)만 온다. 경력(`EXPERIENCED`)은 실시간 기능을 쓴다.
-- **API 명세의 선택 항목을 모두 반영했다(2026-12-06)**: 사전 리포트 요청의 `applicantType` · `applicantTypeName`(요약 · 질문의 참고 정보), 방 정보의 `persona`(면접 중 꼬리질문의 묻는 방식), `/health`의 `llmStatus`·`sttStatus`. `persona`와 `predictedFollowUps` → `questions[].followUps`는 2026-11-30에 만들었다. 응답의 `summary.checkItems`는 명세에서 없앴다(읽는 곳이 없다). 모두 가짜 모델로만 확인했다. Agent는 모르는 항목을 무시한다(`CamelModel`의 `extra="ignore"`). 기록은 `docs/open-questions.md` 6장에 있다.
+- 신입(`NEW_GRAD`) 면접은 면접 방이 없어 실시간 기능을 쓰지 않는다(API 명세 7장. 실시간 기능을 쓰는지는 에이전트의 `liveEnabled` 가 정하고 신입은 켤 수 없다. 옛 백엔드 설정 `app.live.*` 는 없다). 그런 면접은 방 정보 조회·WebSocket·`finalize` 호출이 오지 않고 사전 리포트 · 질문 요청(`/new_grad/` 아래. API 명세 18장)만 온다. 경력(`EXPERIENCED`)은 실시간 기능을 쓴다.
+- **API 명세의 선택 항목을 모두 반영했다(2026-12-06)**: 방 정보의 `persona`(면접 중 꼬리질문의 묻는 방식), `/health`의 `llmStatus`·`sttStatus`. 사전 리포트 요청의 선택 항목(`applicantType` · `predictedFollowUps` 등)은 그 경로와 함께 없어졌다(2026-12-24). 모두 가짜 모델로만 확인했다. Agent는 모르는 항목을 무시한다(`CamelModel`의 `extra="ignore"`). 기록은 `docs/open-questions.md` 6장에 있다.
 - **신입 사전 리포트 · 질문은 새 Agent 코드가 만든다(2026-12-24)**: `POST /new_grad/` 아래 다섯 경로가 있다(API 명세 18장, `app/dsagent/`). 백엔드에서 자료를 받아 오는 방식이라 `BACKEND_MODE=http` 여야 실제 지원자로 돈다. 백엔드는 신입에 이 다섯 경로만 부른다(사전 리포트, 처음부터 만드는 질문, 고른 질문 · 예상 꼬리질문만 다시 만들기, 판이 오지 않은 페르소나의 질문). 옛 경로(`/internal/v1/briefings` 아래)는 2026-12-24 에 지웠다.
 - **경력 사전 리포트 · 질문도 새 Agent 코드가 만든다(2026-12-24)**: `POST /experienced/` 아래 다섯 경로가 있다(API 명세 18.5, `app/dsagent/routes/experienced.py`). 신입과 다른 것은 사전 리포트가 면접 종류 하나만 만드는 것과 질문마다 붙는 첫 질문 지수다. **백엔드는 경력에도 이 다섯 경로만 부른다(사전 리포트, 처음부터 만드는 질문, 고른 질문 · 예상 꼬리질문만 다시 만들기, 판이 오지 않은 페르소나의 질문). 옛 경로(`/internal/v1/briefings` 와 그 아래 `follow-ups` · `restyle`)는 2026-12-24 에 그래프 · 프롬프트 · 가짜 응답 · 테스트까지 지웠다.** HR면접이 보는 기술면접의 결과는 지원자 조회의 `profile` 에 「앞선 기술면접 결과」 항목으로 온다(이 코드는 따로 다루지 않는다). 면접 중 · 면접 뒤 리포트 · 평가는 옮기지 않았고 `/internal/v1` 의 경로(`app/graphs/`)가 그대로 한다.
 - 연속으로 실패한 모델을 잠시 부르지 않는 차단기가 있다(`app/providers/base.py`). 주 모델이 실패하거나 느릴 때 대신 쓸 모델로 넘어가는 것도 있다(`app/providers/failover.py`. 값을 `.env`에 넣어야 돈다. `docs/providers.md`의 "대신 쓸 모델").

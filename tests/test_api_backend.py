@@ -27,6 +27,13 @@ def test_health_needs_no_key(client):
         {"role": "stt.post", "impl": "fake", "model": "fake-whisper"}]
 
 
+def test_lookup_urls_stay_out_of_the_log(client):
+    """백엔드 조회 주소에는 지원자 번호가 들어 있다. httpx 가 요청마다 주소를 적는 INFO 로그를 끈다."""
+    import logging
+
+    assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING
+
+
 def test_health_reports_llm_and_stt_status_separately(client, container):
     """/health 의 llmStatus · sttStatus(API 명세 4장): 모델을 불러 본 결과로 따로 알린다. 역할 둘 가운데 나쁜 쪽이다."""
     from app.api.internal import _worst

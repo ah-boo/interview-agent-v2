@@ -31,7 +31,6 @@ PERSONALITY_SMALL_TALK = (
 JSON_ONLY = "출력은 설명 없이 JSON 하나만 쓴다. 코드 블록 표시(```)를 붙이지 않는다."
 
 
-
 def small_talk_rule(interview_type: str, exclude: str) -> str:
     """평가·보고서에서 사담을 재료에서 뺄지를 면접 종류로 정한다(지시문 끝에 붙이는 한 줄).
 
@@ -54,7 +53,7 @@ def tag(name: str, content: Any) -> str:
 
 
 def persona_parts(persona: dict[str, Any] | None, rule: str) -> tuple[str, list[str]]:
-    """페르소나가 왔으면 (지시문에 붙일 글, 자료 태그). 빈 값만 있으면 없는 것으로 본다. 사전 리포트와 실시간 꼬리 질문이 함께 쓴다."""
+    """페르소나가 왔으면 (지시문에 붙일 글, 자료 태그). 빈 값만 있으면 없는 것으로 본다. 실시간 꼬리 질문이 쓴다."""
     body = {k: v for k, v in (persona or {}).items() if isinstance(v, str) and v.strip()}
     return (rule, [tag("persona", body)]) if body else ("", [])
 

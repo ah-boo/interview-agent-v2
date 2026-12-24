@@ -23,6 +23,8 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         c = container or Container(settings)
         logging.basicConfig(level=c.settings.server.log_level,
                             format="%(asctime)s %(levelname)s %(name)s %(message)s")
+        # httpx 는 요청마다 주소를 INFO 로 적는다. 백엔드 조회 주소에 지원자 번호가 들어 있어 로그에 남기지 않는다
+        logging.getLogger("httpx").setLevel(logging.WARNING)
         app.state.container = c
         await c.startup()
         try:

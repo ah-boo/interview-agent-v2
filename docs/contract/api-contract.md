@@ -402,7 +402,7 @@
 ### 면접 전
 
 1. 신입: 관리자가 채용 시즌에 지원자 파일 · 면접 일정 파일을 올린다(10장). 경력: 채용 시스템에서 지원자 정보와 면접 일정을 불러온다(11장).
-2. 백엔드가 지원자마다 사전 리포트, 지원자 × 면접 종류마다 기본 질문 묶음을 만든다(Agent `/new_grad/…` · `/experienced/…`. 18장. 실패하면 스스로 다시 시도). 경력의 HR면접 것은 기술면접이 끝난 뒤에 그 AI 리포트를 실어 만든다(2026-12-21. 11.3). 면접위원은 내 화면(12장)에서 질문을 나만 다시 만들 수 있다.
+2. 백엔드가 지원자마다 사전 리포트, 지원자 × 면접 종류마다 기본 질문 묶음을 만든다(Agent `/new_grad/…` · `/experienced/…`. 18장. 실패하면 스스로 다시 시도). 경력의 HR면접 것은 기술면접이 끝난 뒤에 그 AI 리포트를 실어 만든다(2026-12-21. 11.3).
 
 ### 면접 중
 
@@ -1271,7 +1271,7 @@
     - **경력: 핵심 이력과 검증해야 할 내용(2026-12-24 더함. 새 Agent 가 만든다. 18.5)**: `kindSummary.keyCareers` · `kindSummary.verificationItems` 가 10.2 와 같은 모양으로 온다. 이 날부터 만든 경력 리포트는 이 둘에 내용이 있고 `career` 는 null, `items` 는 검증해야 할 내용을 옮겨 둔 것이다(10.2 와 같다). 만드는 순서도 바뀌었다: 공통 사전 리포트 줄(`ITV_EXP_PRE_RPT`)은 AI 를 부르지 않고 상태와 그때의 첨부파일만 적으며(`CONT` 는 NULL), 면접 종류별 리포트 줄이 각자 `/experienced/pre_report` 를 한 번 부른다. 그래서 `brief.points` · `brief.checks` 는 빈 배열이고 `brief.headline` 은 학력 · 경력으로 만든 한 줄이다. `briefInfo` · `briefState` · 다시 만들기 · 잠김은 그대로다.
     - 면접 중 · 면접 뒤로 가는 값(2026-12-24): 면접 방의 `candidateBrief`(5장)와 면접 뒤 리포트 요청의 `briefingSummary`(4.3)는 그 면접 종류의 핵심 이력에서 옮긴 `{ headline, keyPoints[] }` 다(첫 이력의 제목이 `headline`, 이력마다 "제목: 요약" 한 줄). 리포트 요청의 `checkPoints` 는 검증해야 할 내용을 옮긴 것이다(`title` = `issue`, `detail` = `reason`). 그전에 만든 리포트면 앞의 공통 요약 · 확인할 점 그대로다.
   - `questions[].firstScore` · `answerTypes` · `guide`(2026-12-15 더함. 신입 10.2 와 같다): 첫 질문 지수(0 ~ 100 또는 `null`), 예상 답변 유형 · 평가 가이드(글 배열, 없으면 `[]`). 확인할 점에서 만든 준비된 질문에만 있다(대체 질문 · 꼬리 질문 · 칸을 더하기 전에 만든 질문은 `null` · `[]`). 고른 질문만 다시 만들면 옮겨 온 질문은 앞의 값을 그대로 가진다.
-  - `questions[].rationale`(2026-12-24 더함. 신입 10.2 와 같다): 질문 선정 근거. 새 Agent(18.5 `pre_questions`)가 질문마다 쓴 글이다(이 질문을 고른 까닭). 앞의 방식으로 만든 질문(고른 질문만 다시 만든 것 포함)은 `null`. 새 Agent 로 만든 질문은 `firstScore` 가 Agent 가 매긴 첫 질문 지수이고(신입과 달리 경력에는 있다), `answerTypes` 가 `[]`, `guide` 는 한 문단(원소 하나)이며 대체 질문이 없다(`fallback` 은 늘 false). `checkPoint` 는 앞과 같이 같은 질문 유형의 검증해야 할 내용이다(질문을 거기서 만든 것은 아니다). 페르소나 질문과 면접위원 경로(12.2)의 질문 줄에도 함께 온다.
+  - `questions[].rationale`(2026-12-24 더함. 신입 10.2 와 같다): 질문 선정 근거. 새 Agent(18.5 `pre_questions`)가 질문마다 쓴 글이다(이 질문을 고른 까닭). 앞의 방식으로 만든 질문은 `null`(고른 것만 다시 만든 질문에는 새 근거가 온다. 11.3). 새 Agent 로 만든 질문은 `firstScore` 가 Agent 가 매긴 첫 질문 지수이고(신입과 달리 경력에는 있다), `answerTypes` 가 `[]`, `guide` 는 한 문단(원소 하나)이며 대체 질문이 없다(`fallback` 은 늘 false). `checkPoint` 는 앞과 같이 같은 질문 유형의 검증해야 할 내용이다(질문을 거기서 만든 것은 아니다). 페르소나 질문과 면접위원 경로(12.2)의 질문 줄에도 함께 온다.
   - **페르소나 질문(2026-12-15 더함. 신입 10.2 "페르소나 질문"과 같다)**: `interviews[].personas[]`(`{ id, name, tone, state }`) · `personaId` · `personaStale` · `note` 와 `personaId` 쿼리, 질문의 `defaultQuestionId` 는 10.2 와 같은 뜻이다. 고르기 · 다시 만들기는 기본 질문에서만 한다(페르소나 질문의 id 는 409 `QUESTION_CHANGED`). 없는 페르소나면 404 `PERSONA_NOT_FOUND`, 사용하지 않는 페르소나면 400 `PERSONA_NOT_AVAILABLE`.
 - `attachments[]`: `{ attachmentId, seq, docType, fileName, fileSize, kind, method, status, extractionStatus, reason, text, chars, check, round, reextractedBy, extractedAt, locked, issue }`
   - `attachmentId`(2026-12-05 더함): 첨부파일 ID(`EXA` + 날짜 8자리 + 번호 8자리).
@@ -1986,7 +1986,7 @@ Agent 가 만드는 동안 읽는 조회다. 모두 GET 이고 10초 안에 답�
 - **지원자**: `profile` 은 지금 4.1 의 경력 `candidate.profile` 과 같은 것이다(이름 · 지원자 번호 · 학교명 · 병역은 없고, 글 속의 이름 · 학교명 · 연락처는 가린 값). **첨부파일에서 뽑은 글은 지금처럼 `profile` 의 「첨부파일」(문서유형 · 내용)에 든다. `attachments` 는 빈 배열이고 파일 이름은 보내지 않는다.** 없는 지원자는 404 `APPLICANT_NOT_FOUND`.
   - **HR면접이 보는 기술면접의 결과(2026-12-24 정함. 11.3 "HR면접은 기술면접 뒤에")**: 새 요청에는 4.1 의 `previousInterviews` 자리가 없어, 끝난 기술면접의 AI 리포트가 있으면 `profile` 에 「앞선 기술면접 결과」 항목으로 싣는다: `{ "면접": 기술면접 이름, "한 줄 평", "종합 의견", "강점": [], "우려": [], "다음 면접에서 확인할 것": [], "확인 결과": [ { "확인할 점", "결과", "내용" } ] }`. 고르는 규칙 · 길이(글 300자, 목록 5줄, 확인 결과 10줄) · 싣지 않는 것(받아 적은 대화, 이름)은 4.1 과 같고, 다른 글처럼 이름 · 학교명 · 연락처를 가린다. 기술면접이 끝나지 않았거나 AI 리포트가 없거나 설정(`app.experienced.hr-after-job`)을 껐으면 이 항목이 없다. Agent 코드는 이 항목을 따로 다루지 않는다(지원자 자료의 하나로 AI 가 읽는다). 조회에 면접 종류가 없어 기술면접 것을 만들 때도 같은 값이 가지만, 결과가 생기는 것은 기술면접이 끝난 뒤(그 질문이 잠긴 뒤)다.
 - **질문 유형 · 생성 설정**: 구분이 경력인 그 유형 × 면접 종류의 에이전트 것이다. 모양과 규칙은 18.3 과 같다. 백엔드는 받은 `detailType` · `interviewType` 을 위 표대로 우리 코드로 바꿔 찾는다(`CORP_CAREER` · `JOB` → `CAREER` · `TECH`). 우리 코드로 물어도 같은 답이다.
-- **JD**: 경력 JD 표(`ITV_EXP_JD_MST`)에서 지원자의 사업부 · 대 · 중 · 소직무 코드 넷이 모두 같은 줄(여럿이면 가장 늦게 고친 것)을 준다. `title` 은 "소직무 이름 (사업부 이름 · 대직무 이름 · 중직무 이름)", `responsibilities` 담당업무, `requirements` 필요역량, `preferred` 우대역량이다. **맞는 줄이 없으면 404 가 아니라 `title` 에 지원부서 이름(4.1 의 `jobTitle`. 없으면 빈 글)만 채우고 나머지는 빈 글로 답한다.** `introduction` · `recommended_courses` 는 경력에서는 늘 빈 글이다. JD 는 기술면접(`JOB`)에만 쓰인다(4.1 에서는 면접 종류와 상관없이 실었다). `/jobs/{jobId}/jd` 의 주소에는 신입 · 경력 구분이 없어, 백엔드는 `jobId` 가 경력 지원자 번호이면 경력 JD 를, 아니면 신입(`시즌 ID:접수번호`)으로 찾는다.
+- **JD**: 경력 JD 표(`ITV_EXP_JD_MST`)에서 지원자의 사업부 · 대 · 중 · 소직무 코드 넷이 모두 같은 줄(여럿이면 가장 늦게 고친 것)을 준다. `title` 은 "소직무 이름 (사업부 이름 · 대직무 이름 · 중직무 이름)", `responsibilities` 담당업무, `requirements` 필요역량, `preferred` 우대역량이다. **맞는 줄이 없으면 404 가 아니라 `title` 에 지원부서 이름(없으면 빈 글)만 채우고 나머지는 빈 글로 답한다.** `introduction` · `recommended_courses` 는 경력에서는 늘 빈 글이다. JD 는 기술면접(`JOB`)에만 쓰인다(지운 옛 경로에서는 면접 종류와 상관없이 실었다). `/jobs/{jobId}/jd` 의 주소에는 신입 · 경력 구분이 없어, 백엔드는 `jobId` 가 경력 지원자 번호이면 경력 JD 를, 아니면 신입(`시즌 ID:접수번호`)으로 찾는다.
 - **페르소나**: 18.3 과 같다(신입 · 경력이 같은 목록을 쓴다).
 
 **오류**: 18.4 와 같다. 경력 경로에 경력 것이 아닌 `detail_type` 을 보내면 422 `INVALID_TYPE_COMBINATION`, 첫 질문 지수가 빠지면 502 `INVALID_LLM_OUTPUT` 이다.
