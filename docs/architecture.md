@@ -73,7 +73,7 @@ blind_filter ─▶ generate ─▶ check
 
 `POST /new_grad/pre_report` · `pre_questions` · `regenerate_question` · `regenerate_follow_up` · `persona_questions` → `app/dsagent/` 의 그래프. API 명세 18장이다.
 
-경력도 같은 이름의 다섯 경로가 `POST /experienced/` 아래에 있다(2026-12-24. API 명세 18.5). 사전 리포트는 요청에서 받은 면접 종류 하나만 만들고, 질문에는 첫 질문 지수가 붙는다(AI 를 한 번 더 부른다. 프롬프트 `prompts/first_question_index/default.md`). 백엔드는 아직 경력에 위의 브리핑 경로를 부른다.
+경력도 같은 이름의 다섯 경로가 `POST /experienced/` 아래에 있다(2026-12-24. API 명세 18.5). 사전 리포트는 요청에서 받은 면접 종류 하나만 만들고, 질문에는 첫 질문 지수가 붙는다(AI 를 한 번 더 부른다. 프롬프트 `prompts/first_question_index/default.md`). 백엔드는 경력 사전 리포트만 `/experienced/pre_report` 로 부르고, 질문 · 다시 만들기는 아직 위의 브리핑 경로를 부른다.
 
 - 위의 브리핑과 방향이 반대다. 백엔드는 지원자 pk 와 유형만 보내고, 그래프가 백엔드에 지원자 · 질문 유형 · JD · 생성 설정 · 페르소나를 묻는다(`app/dsagent/backend.py` → 백엔드의 `/internal/v1/...`).
 - 프롬프트는 저장소 맨 위 `prompts/` 폴더의 파일이다([prompts.md](prompts.md) 5장).

@@ -259,7 +259,7 @@
 
 모두 동기 호출이고 상태를 남기지 않는다. 백엔드는 트랙별 제한 시간으로 부른다(신입 보고서 120초, 경력 보고서 3600초까지 설정 가능).
 
-신입의 사전 리포트 · 질문은 18.2 의 `/new_grad/…` 로 옮겼다(2026-12-24). 백엔드는 신입에 4.1 ~ 4.1.2 를 부르지 않는다(경력만 쓴다. Agent 에 남은 신입 쪽 처리는 정리하면서 지운다).
+신입의 사전 리포트 · 질문은 18.2 의 `/new_grad/…` 로 옮겼다(2026-12-24). 백엔드는 신입에 4.1 ~ 4.1.2 를 부르지 않는다(경력만 쓴다. Agent 에 남은 신입 쪽 처리는 정리하면서 지운다). **경력의 사전 리포트도 18.5 의 `/experienced/pre_report` 로 옮겼다(2026-12-24)**: 백엔드는 경력에 4.1 을 질문(`parts: ["QUESTIONS"]`)으로만 부르고, `SUMMARY` · `KIND_SUMMARY` · `CHECK_POINTS` 로는 부르지 않는다. 질문 요청의 `checkPoints` 에는 새 리포트의 검증해야 할 내용을 옮겨 싣고(`title` = `issue`, `detail` = `reason`), `summary` 는 싣지 않는다.
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
@@ -452,7 +452,7 @@
 // GET context 응답
 { "roomId": "ERM2026120600000001", "interviewId": "EIV2026120600000001", "status": "LIVE", "track": "EXPERIENCED", "interviewType": "JOB", "mode": "OFFLINE",
   "jobTitle": "SW개발", "jdText": "...",
-  "candidateBrief": "블라인드 처리된 지원자 요약 텍스트 (사전 리포트 headline + keyPoints)",
+  "candidateBrief": "블라인드 처리된 지원자 요약 텍스트 (사전 리포트 headline + keyPoints. 경력은 2026-12-24 부터 그 면접 종류의 핵심 이력에서 옮긴 것: 11.2)",
   "questions": [ { "id": "EQI2026120600000001", "source": "QUESTION_TYPE", "category": "프로젝트", "text": "..." } ],
   "persona": { "name": "행동 탐색형", "description": "...", "interviewStyle": "...", "questionLength": "LONG", "followUpGuide": "...", "guard": "..." } }
 ```
@@ -1047,7 +1047,7 @@
 - 면접 종류의 `kindOff` 는 쓰다가 끈 것일 때만 `true` 로 온다(아니면 필드가 없다).
 - **면접 종류별 리포트: 요약과 확인할 점(2026-12-14 더함)**: 사전 리포트의 공통 부분(`brief`. 지원자마다 하나) 다음에, 면접 종류마다 "면접 종류별 리포트"를 만든다(표 `ITV_NEW_TYPE_RPT`. 2026-12-15 부터 요약과 확인할 점은 그 줄의 JSON 칸 `SUMM_ITM` · `CHK_PNT` 에 둔다). 질문 유형마다 요약 한 칸과 확인할 점 하나가 짝이다. 질문의 `checkPoint` 는 묶음을 만들 때 쓴 리포트에서 질문 유형이 같은 것이다(응답 모양은 그대로).
   - `interviews[].kindSummary`: `{ status, generatedAt, reason, items[{ questionTypeName, summary, sources[], checkPoint }] }`. `status` 는 `briefInfo.status` 와 같은 값(`NONE` · `RUNNING` · `RETRY` · `SUCCEEDED` · `FAILED`, 가장 최근에 만들려던 것), `items` 는 지금 쓰는 것(없으면 `[]`. 질문 유형의 순서), `reason` 은 실패 · 다시 시도의 까닭. `career`(2026-12-15 더함): 그 면접 종류에서 볼 학력 · 경력 요약 `{ headline, text }`(4.1 의 `kindSummary.career`). 지금 쓰는 리포트에 없으면(이 날 전에 만든 것 포함) null 이고, 화면은 그때 `brief` 의 학력 · 경력을 보인다. `summary` 는 지원자 정보에 적힌 사실, `checkPoint` 는 면접에서 물어 확인할 것 `{ title, detail }`(만들지 못한 칸은 `null`)이다.
-    - **신입: 핵심 이력과 검증해야 할 내용(2026-12-24 더함. 새 Agent 가 만든다. 18장)**: `kindSummary.keyCareers[{ title, summary, evidence[{ source, quote }] }]` 와 `kindSummary.verificationItems[{ questionTypeId, questionTypeName, issue, reason, priority, evidence[{ source, quote }] }]`(우선순위가 높은 것부터. 맞는 질문 유형이 없으면 `questionTypeId` 는 null, `questionTypeName` 은 `""`). 이 날부터 만든 신입 리포트는 이 둘에 내용이 있고 `career` 는 null 이다. `items` 는 화면을 바꿀 때까지 검증해야 할 내용을 옮겨 둔 것이다(`summary` 는 `""`, `sources` 는 근거의 `source`, `checkPoint` 는 `{ title: issue, detail: reason }`). 공통 요약이 없어져 `brief.points` · `brief.checks` 는 빈 배열이다. 그전에 만든 리포트와 경력은 두 배열이 `[]` 다(옛 모양을 새 모양으로 바꾸지 않는다. 다시 만들면 채워진다).
+    - **신입: 핵심 이력과 검증해야 할 내용(2026-12-24 더함. 새 Agent 가 만든다. 18장)**: `kindSummary.keyCareers[{ title, summary, evidence[{ source, quote }] }]` 와 `kindSummary.verificationItems[{ questionTypeId, questionTypeName, issue, reason, priority, evidence[{ source, quote }] }]`(우선순위가 높은 것부터. 맞는 질문 유형이 없으면 `questionTypeId` 는 null, `questionTypeName` 은 `""`). 이 날부터 만든 신입 리포트는 이 둘에 내용이 있고 `career` 는 null 이다. `items` 는 화면을 바꿀 때까지 검증해야 할 내용을 옮겨 둔 것이다(`summary` 는 `""`, `sources` 는 근거의 `source`, `checkPoint` 는 `{ title: issue, detail: reason }`). 공통 요약이 없어져 `brief.points` · `brief.checks` 는 빈 배열이다. 그전에 만든 리포트는 두 배열이 `[]` 다(옛 모양을 새 모양으로 바꾸지 않는다. 다시 만들면 채워진다). 경력도 같은 날부터 같은 모양이다(11.2).
   - `questions[].checkPoint`: 그 질문의 바탕 확인할 점 `{ title, detail }`. 대체 질문 · 확인할 점 없이 만든 질문은 `null` 이다. 고른 질문만 다시 만들면 옮겨 온 질문은 앞의 확인할 점을 그대로 가리킨다.
   - `questions[].firstScore` · `answerTypes` · `guide`(2026-12-15 더함): Agent 응답(4.1)의 같은 칸을 저장한 것. 첫 질문 지수(0 ~ 100 또는 `null`), 예상 답변 유형 · 평가 가이드(글 배열, 없으면 `[]`). 확인할 점에서 만든 준비된 질문에만 있다(대체 질문 · 칸을 더하기 전에 만든 질문은 `null` · `[]`). 고른 질문만 다시 만들면 옮겨 온 질문은 앞의 값을 그대로 가진다. 관리자의 질문 상세(신입 질문 탭)가 쓴다. 면접위원 경로(12.1)의 질문 줄도 같은 모양이라 이 칸이 함께 오지만 면접위원 화면은 아직 보이지 않는다.
   - `questions[].rationale`(2026-12-24 더함): 질문 선정 근거. 새 Agent(18.2 `pre_questions`)가 질문마다 쓴 글이다(이 질문을 고른 까닭). 앞의 방식으로 만든 질문은 `null`. 새 Agent 로 만든 질문은 `firstScore` 가 `null`, `answerTypes` 가 `[]` 이고 `guide` 는 한 문단(원소 하나)이며 대체 질문이 없다(`fallback` 은 늘 false). `checkPoint` 는 앞과 같이 같은 질문 유형의 검증해야 할 내용이다(질문을 거기서 만든 것은 아니다). 면접위원 경로(12.1)의 질문 줄에도 함께 온다.
@@ -1348,6 +1348,8 @@
   - **면접 종류별 리포트: 요약과 확인할 점(2026-12-15 더함. 신입 10.2 와 같다)**: 공통 사전 리포트 다음에 면접 종류마다 면접 종류별 리포트를 만들고(표 `ITV_EXP_TYPE_RPT`. 요약 · 확인할 점은 JSON 칸 `SUMM_ITM` · `CHK_PNT`. 2026-12-15), 질문은 그 확인할 점 하나에서 하나씩 만든다. `interviews[].kindSummary` · `questions[].checkPoint` 와 `briefInfo.status`(공통 부분과 면접 종류별 리포트를 묶은 값) · `briefChanged`(면접 종류별 리포트도 본다)는 10.2 와 같은 뜻이다.
     - 경력만의 것: 면접 종류별 리포트는 그 면접 종류의 기본 질문을 만들 때 함께 만든다(없을 때, 또는 공통 사전 리포트를 새로 만드는 중일 때. 다시 추출로 사전 리포트를 다시 만들면 잠기지 않은 면접 종류의 것도 다시 만든다). 질문만 다시 만들 때는 지금 것을 그대로 쓴다. 만든 까닭은 질문 묶음과 같은 값(`FIRST` · `ATTACHMENT_CHANGED` · `MANUAL`)이다.
     - 이 날 전에 만든 질문은 `checkPoint` 가 `null` 이고, 면접 종류별 리포트가 없으면 `kindSummary.status` 는 `NONE` 이다(다시 만들면 채워진다).
+    - **경력: 핵심 이력과 검증해야 할 내용(2026-12-24 더함. 새 Agent 가 만든다. 18.5)**: `kindSummary.keyCareers` · `kindSummary.verificationItems` 가 10.2 와 같은 모양으로 온다. 이 날부터 만든 경력 리포트는 이 둘에 내용이 있고 `career` 는 null, `items` 는 검증해야 할 내용을 옮겨 둔 것이다(10.2 와 같다). 만드는 순서도 바뀌었다: 공통 사전 리포트 줄(`ITV_EXP_PRE_RPT`)은 AI 를 부르지 않고 상태와 그때의 첨부파일만 적으며(`CONT` 는 NULL), 면접 종류별 리포트 줄이 각자 `/experienced/pre_report` 를 한 번 부른다. 그래서 `brief.points` · `brief.checks` 는 빈 배열이고 `brief.headline` 은 학력 · 경력으로 만든 한 줄이다. `briefInfo` · `briefState` · 다시 만들기 · 잠김은 그대로다.
+    - 면접 중 · 면접 뒤로 가는 값(2026-12-24): 면접 방의 `candidateBrief`(5장)와 면접 뒤 리포트 요청의 `briefingSummary`(4.3)는 그 면접 종류의 핵심 이력에서 옮긴 `{ headline, keyPoints[] }` 다(첫 이력의 제목이 `headline`, 이력마다 "제목: 요약" 한 줄). 리포트 요청의 `checkPoints` 는 검증해야 할 내용을 옮긴 것이다(`title` = `issue`, `detail` = `reason`). 그전에 만든 리포트면 앞의 공통 요약 · 확인할 점 그대로다.
   - `questions[].firstScore` · `answerTypes` · `guide`(2026-12-15 더함. 신입 10.2 와 같다): 첫 질문 지수(0 ~ 100 또는 `null`), 예상 답변 유형 · 평가 가이드(글 배열, 없으면 `[]`). 확인할 점에서 만든 준비된 질문에만 있다(대체 질문 · 꼬리 질문 · 칸을 더하기 전에 만든 질문은 `null` · `[]`). 고른 질문만 다시 만들면 옮겨 온 질문은 앞의 값을 그대로 가진다.
   - **페르소나 질문(2026-12-15 더함. 신입 10.2 "페르소나 질문"과 같다)**: `interviews[].personas[]`(`{ id, name, tone, state }`) · `personaId` · `personaStale` · `note` 와 `personaId` 쿼리, 질문의 `defaultQuestionId` 는 10.2 와 같은 뜻이다. 고르기 · 다시 만들기는 기본 질문에서만 한다(페르소나 질문의 id 는 409 `QUESTION_CHANGED`). 없는 페르소나면 404 `PERSONA_NOT_FOUND`, 사용하지 않는 페르소나면 400 `PERSONA_NOT_AVAILABLE`.
 - `attachments[]`: `{ attachmentId, seq, docType, fileName, fileSize, kind, method, status, extractionStatus, reason, text, chars, check, round, reextractedBy, extractedAt, locked, issue }`
@@ -1999,7 +2001,7 @@ Agent 가 만드는 동안 읽는 조회다. 모두 GET 이고 10초 안에 답�
 
 ### 18.5 경력: 면접 전 다섯 작업 (2026-12-24 더함. 옮기는 중)
 
-경력의 사전 리포트 · 질문 · 다시 만들기도 신입과 같은 방식으로 옮긴다. **이 절은 옮길 모양을 먼저 적은 것이다.** 경로와 조회를 단계마다 만들고, 다 만들 때까지 경력은 4.1 ~ 4.1.2 로 돈다. **지금 있는 것(2026-12-24): 백엔드의 조회(18.3 이 `EXPERIENCED` 를 받는다)와 Agent 의 `/experienced/…` 다섯 경로. 백엔드가 이 경로를 부르는 것은 아직이다.** 여기 적지 않은 것은 18.1 ~ 18.4 와 같다.
+경력의 사전 리포트 · 질문 · 다시 만들기도 신입과 같은 방식으로 옮긴다. **이 절은 옮길 모양을 먼저 적은 것이다.** 경로와 조회를 단계마다 만들고, 다 만들 때까지 경력은 4.1 ~ 4.1.2 로 돈다. **지금 있는 것(2026-12-24): 백엔드의 조회(18.3 이 `EXPERIENCED` 를 받는다)와 Agent 의 `/experienced/…` 다섯 경로, 그리고 백엔드가 사전 리포트를 `/experienced/pre_report` 로 만드는 것. 질문과 다시 만들기 네 경로를 백엔드가 부르는 것은 아직이다(4.1 ~ 4.1.2 로 돈다).** 여기 적지 않은 것은 18.1 ~ 18.4 와 같다.
 
 **값**
 
@@ -2041,6 +2043,7 @@ Agent 가 만드는 동안 읽는 조회다. 모두 GET 이고 10초 안에 답�
 - 응답은 18.2 의 `reports[]` 한 건에 `applicant_id` 를 붙인 모양이다(`reports` 로 감싸지 않는다).
 - 백엔드는 그 유형에 에이전트가 있고 켜진 면접 종류마다 한 번씩 부른다. Agent 는 질문 유형이 비어 있어도 422 를 주지 않으므로, 에이전트가 없거나 꺼진 면접 종류는 백엔드가 부르지 않는다.
 - 핵심 이력을 한 건도 못 만들면 502 `EMPTY_RESULT` 다.
+- 백엔드의 저장(2026-12-24): 받은 것을 그 면접 종류의 리포트 줄(`ITV_EXP_TYPE_RPT`)에 그대로 넣는다(핵심 이력은 `CARR_SUMM`, 검증해야 할 내용은 `CHK_PNT`. 화면에는 11.2 의 `kindSummary.keyCareers` · `verificationItems`). 값은 자르지 않는다. `used_jd` · `generation_key` 는 저장하지 않고, 쓴 모델 이름은 오지 않아 비운다. 공통 줄(`ITV_EXP_PRE_RPT`)은 AI 를 부르지 않는다: 상태와 그때의 첨부파일만 적고 끝나며, 면접 종류별 줄은 그 뒤에 돈다. 오류는 정한 횟수만큼 다시 시도한다(지원자 번호를 주소에 넣을 수 없는 것, 에이전트가 없거나 꺼진 것은 다시 시도하지 않는다).
 
 **질문** `POST /experienced/pre_questions`
 
@@ -2058,6 +2061,7 @@ Agent 가 만드는 동안 읽는 조회다. 모두 GET 이고 10초 안에 답�
 **조회** (Agent → 백엔드. 18.3 의 다섯 경로가 `applicantType=EXPERIENCED` 를 받는다)
 
 - **지원자**: `profile` 은 지금 4.1 의 경력 `candidate.profile` 과 같은 것이다(이름 · 지원자 번호 · 학교명 · 병역은 없고, 글 속의 이름 · 학교명 · 연락처는 가린 값). **첨부파일에서 뽑은 글은 지금처럼 `profile` 의 「첨부파일」(문서유형 · 내용)에 든다. `attachments` 는 빈 배열이고 파일 이름은 보내지 않는다.** 없는 지원자는 404 `APPLICANT_NOT_FOUND`.
+  - **HR면접이 보는 기술면접의 결과(2026-12-24 정함. 11.3 "HR면접은 기술면접 뒤에")**: 새 요청에는 4.1 의 `previousInterviews` 자리가 없어, 끝난 기술면접의 AI 리포트가 있으면 `profile` 에 「앞선 기술면접 결과」 항목으로 싣는다: `{ "면접": 기술면접 이름, "한 줄 평", "종합 의견", "강점": [], "우려": [], "다음 면접에서 확인할 것": [], "확인 결과": [ { "확인할 점", "결과", "내용" } ] }`. 고르는 규칙 · 길이(글 300자, 목록 5줄, 확인 결과 10줄) · 싣지 않는 것(받아 적은 대화, 이름)은 4.1 과 같고, 다른 글처럼 이름 · 학교명 · 연락처를 가린다. 기술면접이 끝나지 않았거나 AI 리포트가 없거나 설정(`app.experienced.hr-after-job`)을 껐으면 이 항목이 없다. Agent 코드는 이 항목을 따로 다루지 않는다(지원자 자료의 하나로 AI 가 읽는다). 조회에 면접 종류가 없어 기술면접 것을 만들 때도 같은 값이 가지만, 결과가 생기는 것은 기술면접이 끝난 뒤(그 질문이 잠긴 뒤)다.
 - **질문 유형 · 생성 설정**: 구분이 경력인 그 유형 × 면접 종류의 에이전트 것이다. 모양과 규칙은 18.3 과 같다. 백엔드는 받은 `detailType` · `interviewType` 을 위 표대로 우리 코드로 바꿔 찾는다(`CORP_CAREER` · `JOB` → `CAREER` · `TECH`). 우리 코드로 물어도 같은 답이다.
 - **JD**: 경력 JD 표(`ITV_EXP_JD_MST`)에서 지원자의 사업부 · 대 · 중 · 소직무 코드 넷이 모두 같은 줄(여럿이면 가장 늦게 고친 것)을 준다. `title` 은 "소직무 이름 (사업부 이름 · 대직무 이름 · 중직무 이름)", `responsibilities` 담당업무, `requirements` 필요역량, `preferred` 우대역량이다. **맞는 줄이 없으면 404 가 아니라 `title` 에 지원부서 이름(4.1 의 `jobTitle`. 없으면 빈 글)만 채우고 나머지는 빈 글로 답한다.** `introduction` · `recommended_courses` 는 경력에서는 늘 빈 글이다. JD 는 기술면접(`JOB`)에만 쓰인다(4.1 에서는 면접 종류와 상관없이 실었다). `/jobs/{jobId}/jd` 의 주소에는 신입 · 경력 구분이 없어, 백엔드는 `jobId` 가 경력 지원자 번호이면 경력 JD 를, 아니면 신입(`시즌 ID:접수번호`)으로 찾는다.
 - **페르소나**: 18.3 과 같다(신입 · 경력이 같은 목록을 쓴다).
@@ -2069,5 +2073,4 @@ Agent 가 만드는 동안 읽는 조회다. 모두 GET 이고 10초 안에 답�
 ### 18.6 아직 적지 않은 것
 
 - 경력의 면접 중(`WS /experienced/live/…`)과 면접 뒤 리포트(`/experienced/evaluation_report`), 그 조회(꼬리질문 지침, 리포트 지침, 저장된 사전 리포트, 방 정보 등)는 면접위원 쪽을 옮길 때 적는다. 그때까지 4.2 ~ 4.4 와 5장이 그대로 돈다.
-- HR면접이 앞선 기술면접의 결과를 보는 방법(4.1 의 `previousInterviews`)은 경력 사전 리포트를 옮기는 단계에서 정해 적는다. 새 요청에는 이 자리가 없다.
-- 화면이 받는 경력 응답(11.2 · 12.2 의 사전 리포트 · 질문)이 새 모양으로 바뀌는 것, 첫 질문 지수의 까닭(`reason`)과 질문 선정 근거를 저장할지는 백엔드 · 화면을 옮기는 단계에서 정해 적는다.
+- 화면이 받는 경력 응답 가운데 사전 리포트는 11.2 에 적었다(2026-12-24). 질문의 응답이 새 모양으로 바뀌는 것, 첫 질문 지수의 까닭(`reason`)과 질문 선정 근거를 저장할지는 질문을 옮기는 단계에서 정해 적는다.
