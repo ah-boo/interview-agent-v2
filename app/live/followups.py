@@ -1,5 +1,6 @@
 """꼬리질문 생성 시점 관리.
 
+준비된 질문이 물어지면 그 질문의 숨겨 둔 예상 꼬리 질문을 모델 없이 바로 추천한다(PREPARED).
 지원자 발화가 확정되고 `followup_debounce_s` 동안 새 말소리가 없으면 "답이 끝났다"고 보고 꼬리질문을 만든다.
 면접관이 `followup.request`를 보내면 기다리지 않고 바로 만든다. 한 방에서 동시에 하나만 만든다.
 """
@@ -56,6 +57,7 @@ class FollowUpScheduler:
         self._running: asyncio.Task | None = None
         self.suggested: list[str] = []
         self.matched: set[str] = set()  # 면접관이 말로 물은 꼬리질문의 id(followup.matched를 한 번만 내기 위해)
+        self.prepared_sent: set[int | str] = set()  # 이미 추천한 예상 꼬리 질문의 id(한 방에서 한 번만)
         self._counts: dict[int, int] = {}
 
     def cancel(self) -> None:
@@ -74,6 +76,29 @@ class FollowUpScheduler:
         self.speech_started()
         if utt.speaker == Speaker.CANDIDATE.value:
             self._timer = asyncio.create_task(self._debounced(utt.seq))
+
+    async def suggest_prepared(self, question_id: int | str, seq: int) -> None:
+        """준비된 질문이 물어졌다: 그 질문의 숨겨 둔 예상 꼬리 질문을 모델을 부르지 않고 추천한다(API 명세 3.2).
+
+        id 는 `p-<예상 꼬리 질문 id>` 로 늘 같다(다시 켜져 또 보내도 받는 쪽이 같은 것으로 안다). 관리자의 추천 수는 걸지 않는다.
+        """
+        s = self.s
+        question = next((q for q in s.context.questions if q.id == question_id), None)
+        # 면접 전에 만든 글도 모델이 낸 글이다: 내보내기 전에 금지 항목을 본다
+        fresh = [f for f in (question.follow_ups if question else [])
+                 if f.id not in self.prepared_sent and not s.deps.blind.check_obj(f.text)]
+        if not fresh:
+            return
+        self.prepared_sent.update(f.id for f in fresh)
+        origin = FollowUpOrigin.PREPARED.value
+        out = [{"id": f"p-{f.id}", "text": f.text, "rationale": "", "origin": origin, "preparedQuestionId": f.id}
+               for f in fresh]
+        self.suggested += [o["text"] for o in out]  # 답을 듣고 만드는 추천이 같은 질문을 또 내지 않게
+        s.matcher.add([MatchCandidate(KIND_FOLLOWUP, o["text"], ref=o["id"]) for o in out])
+        await s.emit(events.followup_suggested(seq, out))
+        s.deps.outbox.save_followups(s.room_id, FollowUpsRequest(based_on_seq=seq, items=[
+            FollowUpItem(client_id=o["id"], text=o["text"], origin=origin, prepared_question_id=o["preparedQuestionId"])
+            for o in out]))
 
     def request_now(self) -> None:
         seqs = sorted(self.s.utterances)
@@ -117,8 +142,7 @@ class FollowUpScheduler:
             return
         first = self._counts.get(seq, 0) + 1  # 같은 seq로 다시 만들어도 id가 겹치지 않게 번호를 잇는다
         self._counts[seq] = first + len(items) - 1
-        # 출처(origin): 지금은 지원자의 답변에서 만드는 경로만 있어 모두 ANSWER 다
-        origin = FollowUpOrigin.ANSWER.value
+        origin = FollowUpOrigin.ANSWER.value  # 답을 듣고 만든 것. 미리 만든 것은 suggest_prepared 가 낸다
         out = [{"id": f"f-{seq}-{i}", "text": it.text, "rationale": it.rationale, "origin": origin}
                for i, it in enumerate(items, first)]
         self.suggested += [o["text"] for o in out]

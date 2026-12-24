@@ -24,12 +24,12 @@
 | `__init__.py` | 우리가 씀 | 이 서버의 설정 · 모델 · 블라인드 필터를 잇는다(`connect()`) |
 | `llm.py` | 원본의 `app/llm.py` 를 다시 씀 | 모델 호출과 블라인드. 아래 "원본과 다른 점" |
 | `routes/auth.py` | 원본의 `app/routes/auth.py` 를 다시 씀 | 이 서버의 서버 사이 키로 늘 확인한다 |
-| `routes/experienced.py` | 원본의 `app/routes/experienced.py` 에서 면접 전 다섯 경로만 옮겨 적음 | 원본은 면접 뒤 리포트까지 한 파일이다. 면접위원 쪽을 옮길 때 마저 가져온다 |
+| `routes/experienced.py` | 원본의 `app/routes/experienced.py` 에서 면접 전 다섯 경로만 옮겨 적음 | 원본은 면접 뒤 리포트까지 한 파일이다. 면접 뒤 리포트는 아직 정하지 않았다(API 명세 18.6) |
 | `fake_answers.py` | 원본의 `tests/fakes.py` 에서 가져옴 | fake 모델일 때의 답 |
 
 폴더 밖에서 잇는 곳: `app/main.py`(라우터 등록), `app/container.py`(`connect()` 호출), `app/api/errors.py`(오류를 `{code, message, details}` 로), `app/api/internal.py`(`X-API-Key` 도 받는 키 검사).
 
-원본에서 들여오지 않은 것: 경력의 면접 중 · 면접 뒤(`graphs/experienced/live_turn.py` · `evaluation_report.py`, 실시간 `live/`, `stt.py`, `jobs.py`)와 그 프롬프트, `main.py`, `routes/admin.py`, 테스트.
+원본에서 들여오지 않은 것: 경력의 면접 중 · 면접 뒤(`graphs/experienced/live_turn.py` · `evaluation_report.py`, 실시간 `live/`, `stt.py`, `jobs.py`)와 그 프롬프트, `main.py`, `routes/admin.py`, 테스트. 면접 중은 통째로 옮기지 않고 우리 면접 방(`app/live/`)에 내용만 얹기로 했다(2026-12-24. API 명세 18.6).
 
 경력이 신입과 다른 것: 사전 리포트는 요청에서 받은 면접 종류 하나만 만든다. 질문에는 첫 질문 지수(`first_question_index`)가 붙고 AI 를 한 번 더 부른다. 지수가 질문 하나라도 빠지면(금지 항목이 들어 버려진 것도 같다) 그 호출 전체가 502 `INVALID_LLM_OUTPUT` 이고 백엔드가 다시 시도한다.
 

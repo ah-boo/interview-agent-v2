@@ -306,6 +306,8 @@ class RoomSession:
         if utt.speaker == Speaker.INTERVIEWER.value:
             await self._match_question(utt, pending.text)
         self.save(utt)
+        if utt.matched_question_id is not None:  # 그 말을 저장 줄에 먼저 세운 뒤에 보낸다(백엔드가 추천을 그 말에 잇는다)
+            await self.followups.suggest_prepared(utt.matched_question_id, utt.seq)
         self.followups.on_final(utt)
         await self.emit_status()
 
@@ -360,6 +362,7 @@ class RoomSession:
             type="QUESTION_ASKED", message="면접관이 질문을 했다고 표시함", data={"questionId": question_id, "seq": last_seq}))
         if question_id not in {q.id for q in self.context.questions}:
             await self.refresh_context()  # 면접 중에 추가된 질문일 수 있다
+        await self.followups.suggest_prepared(question_id, last_seq)
 
     async def _fix_speaker(self, seq: Any, speaker: Any) -> None:
         utt = self.utterances.get(seq) if isinstance(seq, int) else None

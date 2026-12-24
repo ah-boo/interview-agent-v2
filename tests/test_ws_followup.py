@@ -92,3 +92,55 @@ def test_room_persona_reaches_live_suggestions(client, container):
     again = recv_until(mic, lambda e: e["type"] == "followup.suggested")[-1]
     assert seen[-1]["persona"] is None and all(not item["text"].startswith("[") for item in again["items"])
     mic.close()
+
+
+def test_prepared_follow_ups_are_suggested_without_the_model(client, container):
+    """준비된 질문이 물어지면(말로 맞음 · 화면에서 누름) 숨겨 둔 예상 꼬리 질문을 모델 없이 PREPARED 로 추천한다(API 명세 3.2)."""
+    spoken, pressed = DEMO_QUESTIONS[0], DEMO_QUESTIONS[3]
+    hidden = [{"id": "EQI2026120600008001", "text": "그 역할에서 직접 결정한 것은 무엇이었나요?"},
+              {"id": "EQI2026120600008002", "text": "결혼 계획이 있으신가요?"},  # 금지 항목: 내보내지 않는다
+              {"id": "EQI2026120600008003"}, "모양이 어긋난 것"]  # 방 정보를 막지 않고 버린다
+    later = {"id": "EQI2026120600008004", "text": "그 피드백을 받고 무엇을 바꾸셨나요?"}
+    container.backend.context_overrides[ROOM] = {"questions": [
+        {**spoken, "followUps": hidden}, {**pressed, "followUps": [later]}, DEMO_QUESTIONS[1]]}
+    calls: list[dict] = []
+    real = container.graphs.followup
+
+    async def spy(**kwargs):
+        calls.append(kwargs)
+        return await real(**kwargs)
+
+    container.graphs.followup = spy
+    mic = connect(client, audio=True)
+    recv_until(mic, lambda e: e["type"] == "status")
+
+    # 화면에서 누름: 받아 적은 말이 없어 기준 번호는 0 이다. 다시 눌러도 한 번만 온다
+    mic.send_json({"type": "question.asked", "questionId": pressed["id"]})
+    first = recv_until(mic, lambda e: e["type"] == "followup.suggested")[-1]
+    assert first == {"type": "followup.suggested", "basedOnSeq": 0, "items": [
+        {"id": f"p-{later['id']}", "text": later["text"], "rationale": "", "origin": "PREPARED", "preparedQuestionId": later["id"]}]}
+    mic.send_json({"type": "question.asked", "questionId": pressed["id"]})
+
+    # 말로 맞음(3번째 말이 준비된 질문과 비슷하다): question.matched 다음에 그 말의 번호로 온다
+    send_audio(mic, [(2.0, 1.0), (4.0, 1.0), (2.0, 1.0), (4.0, 2.0)])
+    events = recv_until(mic, lambda e: e["type"] == "followup.suggested" and e["basedOnSeq"] == 4)
+    prepared = [e for e in events if e["type"] == "followup.suggested" and e["items"][0]["origin"] == "PREPARED"]
+    assert [(e["basedOnSeq"], [i["id"] for i in e["items"]]) for e in prepared] == [(3, ["p-EQI2026120600008001"])]
+    kinds = [e["type"] for e in events]
+    assert kinds.index("question.matched") < kinds.index("followup.suggested")
+    assert calls and all(c["qa"][-1]["seq"] != 3 for c in calls)  # 미리 만든 추천은 모델을 부르지 않는다
+    assert hidden[0]["text"] in calls[-1]["suggested"]  # 답을 듣고 만드는 추천이 같은 질문을 또 내지 않게 넘긴다
+
+    # 백엔드 저장: 그 말(3번)의 저장이 먼저, 추천에는 예상 꼬리 질문의 id 를 싣고 모델 이름은 싣지 않는다
+    wait_for(lambda: len(container.backend.of("follow-ups", ROOM)) >= 3)
+    saved = [b for b in container.backend.of("follow-ups", ROOM) if b["items"][0]["origin"] == "PREPARED"]
+    assert [(b["basedOnSeq"], b["model"], b["items"][0]["clientId"], b["items"][0]["preparedQuestionId"]) for b in saved] == [
+        (0, None, f"p-{later['id']}", later["id"]), (3, None, "p-EQI2026120600008001", "EQI2026120600008001")]
+    names = [n for n, r, b in container.backend.calls if str(r) == str(ROOM)
+             and (n == "follow-ups" or any(i["seq"] == 3 for i in b.get("items", []) if "seq" in i))]
+    assert names.index("utterances") < [i for i, n in enumerate(names) if n == "follow-ups"][1]
+
+    # 면접위원이 그 추천을 말로 물으면 다른 추천처럼 followup.matched 가 온다(후보에 들어 있다)
+    session = container.rooms.sessions[str(ROOM)]
+    assert any(c.ref == "p-EQI2026120600008001" for c in session.matcher.candidates)
+    mic.close()
