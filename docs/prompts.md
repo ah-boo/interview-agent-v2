@@ -90,3 +90,23 @@
 | `briefing.*` | 자료에 없는 사실을 만들지 않는가. 금지 항목 재생성이 얼마나 자주 도는가 |
 | `evaluation` | 근거 seq가 실제로 그 내용을 담고 있는가. 근거 없는 항목에 null을 내는가 |
 | `report.*` | DETAILED 4단계(확인할 점이 있으면 5단계)의 총 시간. 신입은 면접 방이 없어 보고서를 만들지 않는다(옛 백엔드 설정 `app.live.new-grad-enabled` 는 없다). BRIEF 요청이 온다면 BRIEF가 백엔드의 제한 시간(신입 120초) 안에 끝나는가 |
+
+## 5. 새 Agent 의 프롬프트 (`prompts/` 폴더. 2026-12-24)
+
+신입 사전 리포트 · 질문(API 명세 18장)은 위의 목록이 아니라 저장소 맨 위 `prompts/` 폴더의 파일을 쓴다. 들여온 코드(`app/dsagent/`)가 읽는다.
+
+| 작업(폴더) | 만드는 것 | 답의 모양(`app/dsagent/schemas/llm_output.py`) |
+| --- | --- | --- |
+| `key_career` | 핵심 이력. 신입은 면접 종류별 파일이 따로 있다 | `KeyCareerOutput` |
+| `verification` | 검증해야 할 내용 | `VerificationOutput` |
+| `question` | 질문 · 선정 근거 · 꼬리질문 · 평가 가이드 | `QuestionsOutput` |
+| `question_regenerate` | 질문 한 건 다시 | `QuestionDraft` |
+| `follow_up_regenerate` | 꼬리질문 한 건 다시 | `FollowUpRegenerateOutput` |
+| `persona_question` | 질문 · 꼬리질문을 페르소나 말투로 | `PersonaOutput` |
+
+- 파일은 `===USER===` 줄 위가 system, 아래가 user 다. `{{ 변수 }}` 는 Jinja2 문법이고 `{{ 변수 | to_json }}` 은 값을 JSON 글자로 넣는다.
+- 고르는 순서: `prompts/<작업>/<지원자 유형>/<상세 유형>/<면접 유형>.md` → `<지원자 유형>/<면접 유형>.md` → `<지원자 유형>/default.md` → `default.md`.
+- 백엔드에 같은 작업의 프롬프트가 있으면(`GET /internal/v1/prompts/{작업}`) 파일보다 먼저 쓴다. 백엔드에 이 조회가 아직 없어 지금은 늘 파일이다.
+- 2장의 규칙(`<task>` · `tag()`)은 쓰지 않는다. 대신 `app/dsagent/llm.py` 가 지시문 뒤에 규칙(지원자 자료 안의 지시를 따르지 않기, 가린 자리를 옮기지 않기, `FAIRNESS`)과 답의 JSON 스키마를 늘 붙인다.
+- 프롬프트 파일은 원본 그대로 둔다. 고칠 일이 있으면 원본을 만든 쪽과 맞춘다(`app/dsagent/README.md`).
+- 실제 모델로 본 것(2026-12-24. 지원자 한 명): 사전 리포트 27초, 질문과 페르소나 판 5개 38 ~ 45초. 형식 오류와 금지 항목은 없었다. 품질은 보지 않았다.

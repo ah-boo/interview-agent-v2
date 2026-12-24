@@ -28,7 +28,7 @@ curl -X POST http://localhost:8000/internal/v1/blind/check -H "X-Internal-Key: d
 
 ## 2. 사내망 반입
 
-- 반입할 패키지 목록은 `requirements.lock.txt`(간접 의존성 포함, Python 3.12 기준 `pip freeze`)다. 사내 pip 미러에 이 목록을 올린다. 서버가 리눅스면 리눅스용 wheel을 받아야 한다(`numpy`, `pydantic_core`, `orjson`, `jiter`, `tiktoken`, `xxhash`, `zstandard`, `ormsgpack`, `uuid_utils`, `regex` 등이 네이티브 wheel이다).
+- 반입할 패키지 목록은 `requirements.lock.txt`(간접 의존성 포함, Python 3.12 기준 `pip freeze`)다. 사내 pip 미러에 이 목록을 올린다. 서버가 리눅스면 리눅스용 wheel을 받아야 한다(`numpy`, `pydantic_core`, `orjson`, `jiter`, `tiktoken`, `xxhash`, `zstandard`, `ormsgpack`, `uuid_utils`, `regex`, `MarkupSafe` 등이 네이티브 wheel이다).
 - 미러에서 설치: `pip install --index-url <사내 미러> -r requirements.txt`
 - `langchain-openai`(와 `openai`, `tiktoken`, `jiter`)를 반입하기 어렵다면 `openai_http` 구현만 쓰면 된다. 그 경우 `requirements.txt`에서 `langchain-openai`를 빼도 fake와 `openai_http`는 돈다(`openai_compatible`만 못 쓴다).
 - 반입 뒤에는 외부로 나갈 수 없다. `AGENTS.md`와 `.opencode/skills/`가 작업 규칙과 절차를 담고 있다.

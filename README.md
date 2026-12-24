@@ -88,8 +88,10 @@ app/
   state/           RoomStateStore, EventBus (memory | redis)
   backend/         백엔드 클라이언트(http | fake)와 재시도 큐
   demo/            데모 대본·데이터·합성 PCM
+  dsagent/         새 Agent 에서 들여온 코드: 신입 사전 리포트 · 질문(API 명세 18장). 안의 README.md 참고
 config/            providers.yaml, blind_rules.yaml
-scripts/           make_ticket, ws_demo_client, load_test, eval_speaker, gen_speaker_fixture
+prompts/           새 Agent 의 프롬프트 파일(작업별 폴더. app/dsagent 가 읽는다)
+scripts/           make_ticket, ws_demo_client, load_test, eval_speaker, gen_speaker_fixture, sync_dsagent
 tests/             pytest (fixtures/ 에 화자 평가용 합성 대화)
 docs/              설계·운영 문서, contract/ 에 API 명세 복사본
 .opencode/skills/  OpenCode용 작업 절차
