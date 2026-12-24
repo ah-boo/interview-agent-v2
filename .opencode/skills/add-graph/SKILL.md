@@ -31,7 +31,7 @@ description: 새 AI 작업(LLM을 쓰는 기능)을 더할 때 쓴다. 프롬프
 - LLM 호출은 `call_structured(llm, messages, 스키마)`(JSON 검증, 실패 시 1회 재시도) 또는 `llm.complete(messages)`(글만 받을 때). **httpx·SDK로 직접 부르지 않는다.**
 - 노드 구성의 기본형: `준비(입력 필터) → 생성 → 검증(범위·근거·금지 항목) → 마무리`.
   - 지원자 자료가 들어가면 첫 노드에서 `blind.filter_profile(...)`.
-  - 내보내기 전에 `blind.check_obj(...)`로 검사하고, 걸리면 (a) 한 번 다시 만들거나(`app/graphs/briefing.py`의 `route`), (b) 문장을 가리거나(`blind.scrub`), (c) 항목을 뺀다. 최소한 (b)나 (c)는 있어야 한다.
+  - 내보내기 전에 `blind.check_obj(...)`로 검사하고, 걸리면 (a) 한 번 다시 만들거나, (b) 문장을 가리거나(`blind.scrub`), (c) 항목을 뺀다. 최소한 (b)나 (c)는 있어야 한다.
   - 전사의 seq를 인용하는 출력은 실제로 있는 seq만 남긴다(`app/graphs/evaluation.py`의 `validate`).
 - 근거 없이 채우지 않게 한다: 입력이 비면 모델을 부르지 않고 빈 결과를 낸다.
 

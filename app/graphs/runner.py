@@ -5,56 +5,31 @@ from __future__ import annotations
 from typing import Any
 
 from app.blind.filter import BlindFilter
-from app.graphs.briefing import build_briefing_graph
 from app.graphs.evaluation import build_evaluation_graph
-from app.graphs.follow_ups_again import build_follow_ups_again_graph
 from app.graphs.followup import FollowUpCandidate, build_followup_graph, build_followup_test_graph
 from app.graphs.refine import build_refine_graph
 from app.graphs.report import build_report_graph
-from app.graphs.restyle import build_restyle_graph
 from app.providers.registry import ProviderSet
 from app.schemas.internal import (
-    BriefingRequest,
-    BriefingResponse,
     EvaluationRequest,
     EvaluationResponse,
-    FollowUpRedoRequest,
-    FollowUpRedoResponse,
     FollowUpTestRequest,
     FollowUpTestResponse,
     ReportRequest,
     ReportResponse,
-    RestyleRequest,
-    RestyleResponse,
 )
 
 
 class GraphRunner:
     def __init__(self, providers: ProviderSet, blind: BlindFilter, *, dedupe_threshold: float = 0.7) -> None:
         self.providers = providers
-        # 면접 전후(품질 우선)는 llm.quality, 면접 중(속도 우선)은 llm.fast
-        self._briefing = build_briefing_graph(providers.llm_quality, blind)
-        # 고른 예상 꼬리질문만 다시 만들기: 사전 리포트의 예상 꼬리질문과 같은 모델(2026-12-09)
-        self._follow_ups_again = build_follow_ups_again_graph(providers.llm_quality, blind)
-        # 말투만 바꾸기: 짧은 일이라 빠른 모델(2026-12-15)
-        self._restyle = build_restyle_graph(providers.llm_fast, blind)
+        # 면접 뒤(품질 우선)는 llm.quality, 면접 중(속도 우선)은 llm.fast. 면접 전(사전 리포트 · 질문)은 app/dsagent 가 만든다
         self._evaluation = build_evaluation_graph(providers.llm_quality, blind)
         self._report = build_report_graph(providers.llm_quality, blind)
         self._refine = build_refine_graph(providers.llm_fast)
         self._followup = build_followup_graph(providers.llm_fast, blind, dedupe_threshold)
         # 테스트는 실시간 꼬리 질문과 같은 모델(llm.fast)로 만들어야 면접 중의 결과와 가깝다
         self._followup_test = build_followup_test_graph(providers.llm_fast, blind, dedupe_threshold)
-
-    async def briefing(self, request: BriefingRequest) -> BriefingResponse:
-        return (await self._briefing.ainvoke({"request": request}))["response"]
-
-    async def follow_ups_again(self, request: FollowUpRedoRequest) -> FollowUpRedoResponse:
-        """고른 예상 꼬리질문만 다시 만든다(질문 · 요약은 만들지 않는다). 아무것도 남기지 않는다."""
-        return (await self._follow_ups_again.ainvoke({"request": request}))["response"]
-
-    async def restyle(self, request: RestyleRequest) -> RestyleResponse:
-        """만든 질문의 말투만 페르소나에 맞게 바꾼다(API 명세 4.1.2)."""
-        return (await self._restyle.ainvoke({"request": request}))["response"]
 
     async def evaluation(self, request: EvaluationRequest) -> EvaluationResponse:
         return (await self._evaluation.ainvoke({"request": request}))["response"]

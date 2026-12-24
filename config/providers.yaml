@@ -16,7 +16,7 @@ llm:
     max_retries: 1
     options:
       latency_ms: 0
-  # 브리핑·평가·보고서 (면접 전후, 품질 우선)
+  # 사전 리포트·질문·평가·보고서 (면접 전후, 품질 우선)
   quality:
     impl: fake
     model: fake-llm

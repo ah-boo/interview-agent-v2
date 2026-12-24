@@ -8,28 +8,21 @@ from fastapi import APIRouter, Depends, Request
 
 from app.api.errors import ApiError
 from app.container import Container
-from app.graphs.restyle import RestyleFailed
 from app.schemas.internal import (
     BlindCheckItem,
     BlindCheckRequest,
     BlindCheckResponse,
     BlindViolationOut,
-    BriefingRequest,
-    BriefingResponse,
     EvaluationRequest,
     EvaluationResponse,
     FinalizeRequest,
     FinalizeResponse,
-    FollowUpRedoRequest,
-    FollowUpRedoResponse,
     FollowUpTestRequest,
     FollowUpTestResponse,
     HealthModel,
     HealthResponse,
     ReportRequest,
     ReportResponse,
-    RestyleRequest,
-    RestyleResponse,
 )
 
 health_router = APIRouter()
@@ -68,26 +61,6 @@ _SEVERITY = {"OK": 0, "DEGRADED": 1, "DOWN": 2}
 def _worst(*states: str) -> str:
     """OK < DEGRADED < DOWN 가운데 가장 나쁜 것. 모르는 값은 DEGRADED 로 본다."""
     return max((s if s in _SEVERITY else "DEGRADED" for s in states), key=_SEVERITY.__getitem__)
-
-
-@router.post("/briefings", response_model=BriefingResponse)
-async def briefings(body: BriefingRequest, c: Container = Depends(get_container)) -> BriefingResponse:
-    return await c.graphs.briefing(body)
-
-
-@router.post("/briefings/follow-ups", response_model=FollowUpRedoResponse)
-async def briefings_follow_ups(body: FollowUpRedoRequest, c: Container = Depends(get_container)) -> FollowUpRedoResponse:
-    """관리자 지원자 팝업에서 고른 예상 꼬리질문만 다시 만든다(API 명세 4.1.1. 2026-12-09)."""
-    return await c.graphs.follow_ups_again(body)
-
-
-@router.post("/briefings/restyle", response_model=RestyleResponse)
-async def briefings_restyle(body: RestyleRequest, c: Container = Depends(get_container)) -> RestyleResponse:
-    """경력 페르소나 묶음: 만든 질문의 말투만 바꾼다(API 명세 4.1.2. 2026-12-15). 수를 맞추지 못하면 502 RESTYLE_FAILED."""
-    try:
-        return await c.graphs.restyle(body)
-    except RestyleFailed as e:
-        raise ApiError(502, "RESTYLE_FAILED", "질문의 말투를 바꾸지 못했습니다.", {"reason": str(e)}) from e
 
 
 @router.post("/evaluations", response_model=EvaluationResponse)
