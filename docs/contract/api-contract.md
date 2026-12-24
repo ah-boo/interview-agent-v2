@@ -392,10 +392,10 @@
 
 `persona`(선택)는 이 면접에 적용되는 페르소나다. Agent는 면접 중에 추천하는 꼬리질문의 묻는 방식에 반영한다(2026-12-06 반영. 실제 모델로 확인한 것은 아니다): `followUpGuide` 와 `interviewStyle` 을 따르고 `guard` 를 넘지 않는다. 한 질문은 한 문장으로 두고(`questionLength` 는 따르지 않는다), 관리자가 정한 `followUp` 의 지침 · 금지 질문과 어긋나면 그것을 따른다. 모양이 어긋난 `persona` 는 없는 것으로 본다.
 
-2026-12-24 에 방 정보에 더한 값이다(경력 면접 중에 내용을 얹는 일. 18.6). 모두 선택이고, 없으면 앞과 똑같이 돈다. 백엔드는 싣는다(2026-12-24). Agent 는 `questions[].followUps` 만 쓰고(2026-12-24), `checkPoints` · `lastSeq` · `lastEndMs` 는 아직 쓰지 않는다.
+2026-12-24 에 방 정보에 더한 값이다(경력 면접 중에 내용을 얹는 일. 18.6). 모두 선택이고, 없으면 앞과 똑같이 돈다. 백엔드는 싣는다(2026-12-24). Agent 는 `questions[].followUps` · `checkPoints` 를 쓰고(2026-12-24), `lastSeq` · `lastEndMs` 는 아직 쓰지 않는다.
 
 - `questions[].followUps`: 그 준비된 질문에 딸린 예상 꼬리 질문 가운데 메인 면접위원의 목록에서 아직 숨겨 둔 것(17.3). `id` 는 그 예상 꼬리 질문의 질문 id(`EQI…`), `text` 는 기본 글이다(질문 스타일의 글이 아니다). 없거나 비면 미리 만든 추천을 하지 않는다. 이미 채택해 보이는 예상 꼬리 질문은 앞과 같이 `questions` 에 따로 온다(`source: FOLLOW_UP`). Agent 는 `followUps` 를 `PREPARED` 추천으로 보낸다(3.2).
-- `checkPoints`: 면접 전에 만든 그 면접 종류의 확인할 점. 리포트 요청(4.3)의 `checkPoints` 와 같은 값 · 같은 모양이다. 없으면 빈 배열. Agent 는 답을 듣고 만드는 꼬리 질문(`ANSWER`)의 입력에 넣는다.
+- `checkPoints`: 면접 전에 만든 그 면접 종류의 확인할 점. 리포트 요청(4.3)의 `checkPoints` 와 같은 값 · 같은 모양이다. 없으면 빈 배열. Agent 는 답을 듣고 만드는 꼬리 질문(`ANSWER`)의 입력에 넣는다: 면접위원이 지금 묻고 있는 질문이 준비된 질문이면 `questionTypeName` 이 그 질문의 `category` 와 같은 것만, 아니거나 같은 것이 없으면 모두 넣는다.
 - `lastSeq` · `lastEndMs`: 그 방에 저장된 실시간 전사의 마지막 `seq` 와 그 말의 `endMs`. 없으면 0. 면접 도중 Agent 가 다시 켜졌을 때 그 뒤 번호부터 이어 가려는 값이다(번호가 1부터 다시 시작해 앞 대화를 덮지 않게). 이번에는 백엔드가 싣기만 하고, Agent 가 이어 가는 것은 따로 한다.
 
 - 2026-12-06 부터 `roomId` · `interviewId` · `questions[].id` · `matchedQuestionId` 는 글자다(17장). `questions` 는 그 방의 메인 면접위원(17.2)에게 보이는 질문 가운데 숨기지 않은 것이다. 저장 응답은 utterances · follow-ups `{ saved }`, refined-transcript `{ saved, jobId }`(`jobId` 는 늘 null), events `{ ok }`. follow-ups 는 방 안에서 이미 받은 `clientId` 를 다시 받으면 새로 저장하지 않고 `saved` 에 세지 않는다(2026-12-06). 받아 적은 말의 `matchedQuestionId` 가 준비된 질문(`EQI…`)이 아니면(채택한 추천 `EFR…` 등) 말에는 남기지 않는다. 메인 면접위원의 물었음 표시는 준비된 질문과 그 방의 꼬리 질문 추천(`EFR…`)에만 남기고, 모르는 ID 는 버린다(2026-12-06). 받아 적은 말은 표가 받는 값으로 맞춰 저장한다(2026-12-07): 모르는 `speaker` 는 `UNKNOWN`, 모르는 `speakerMethod` 와 `NONE` 은 비운다. `rawText` 가 비어 있으면 `refinedText` 를 원문으로 두고, 둘 다 비어 있는 줄은 저장하지 않으며 `saved` 에 세지 않는다(요청은 200 이다). 다만 refined-transcript 에 말이 있는 줄이 하나도 없으면 400 `VALIDATION_FAILED` 로 거절하고 있던 전사를 그대로 둔다(2026-12-24).
@@ -2019,7 +2019,7 @@ Agent 가 만드는 동안 읽는 조회다. 모두 GET 이고 10초 안에 답�
 ### 18.6 아직 적지 않은 것
 
 - **경력의 면접 중**: 새 Agent 의 경로(`WS /experienced/live/…`)를 통째로 옮기지 않는다(2026-12-24). 우리 면접 방(3장 · 5장 · 17장)의 흐름을 그대로 두고 없는 내용만 얹는다.
-  - 얹는 것(2026-12-24. 백엔드는 모두 싣고 받는다. Agent 는 미리 만든 추천까지 됐고 `checkPoints` · `lastSeq` · `lastEndMs` 를 쓰는 것은 아직, 화면은 아직): 방 정보의 `checkPoints` · `questions[].followUps` · `lastSeq` · `lastEndMs`(5장), 미리 만든 예상 꼬리 질문의 `PREPARED` 추천과 `preparedQuestionId`(3.2 · 5장 · 17.1).
+  - 얹는 것(2026-12-24. 백엔드는 모두 싣고 받는다. Agent 는 미리 만든 추천과 `checkPoints` 까지 됐고 `lastSeq` · `lastEndMs` 를 쓰는 것은 아직, 화면은 아직): 방 정보의 `checkPoints` · `questions[].followUps` · `lastSeq` · `lastEndMs`(5장), 미리 만든 예상 꼬리 질문의 `PREPARED` 추천과 `preparedQuestionId`(3.2 · 5장 · 17.1).
   - 옮기지 않는 것: 새 Agent 의 면접 중 경로와 그때 읽고 쓰는 백엔드 경로(꼬리 질문 지침, 저장된 사전 리포트, 방 정보, 입장권 확인, 발화 · 꼬리 질문 저장, 페르소나 하나). 같은 값은 우리 방 정보와 저장 경로(5장)로 오간다.
 - **경력의 면접 뒤 리포트**(`/experienced/evaluation_report`)와 그 조회(리포트 지침 등)는 아직 정하지 않았다. 그때까지 4.2 ~ 4.4 가 그대로 돈다.
 - 화면이 받는 경력 응답은 11.2 에 적었다(2026-12-24. 사전 리포트의 `keyCareers` · `verificationItems`, 질문의 `rationale`). 질문 선정 근거는 저장하고(`ITV_EXP_QST_DTL.RATNL`), 첫 질문 지수의 까닭(`reason`)은 저장하지 않는다(2026-12-24 정함).
