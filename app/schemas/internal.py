@@ -16,7 +16,7 @@ from app.schemas.common import (
     Speaker,
     Track,
 )
-from app.schemas.report import CheckResult
+from app.schemas.report import AskedQuestion, CheckResult, ReportSetting
 
 
 # ---------- 공통 조각 ----------
@@ -100,6 +100,10 @@ class ReportRequest(CamelModel):
     ai_evaluation: AiEvaluationInput | None = None
     previous_rounds: list[PreviousRound] = Field(default_factory=list)
     check_points: list[CheckPoint] = Field(default_factory=list)  # 면접 전에 만든 확인할 점. 있으면 checkResults 를 만든다
+    # 아래 셋은 2026-12-25 더함(모두 선택). 관리자가 정한 리포트 작성대로 쓴다
+    applicant_detail_type: str = ""  # 그 면접의 에이전트의 상세 유형. 프롬프트를 고를 때만 쓴다
+    report_setting: ReportSetting | None = None
+    asked_questions: list[AskedQuestion] = Field(default_factory=list)  # 면접위원이 물었음으로 표시한 질문
 
 
 class QaHighlight(CamelModel):
@@ -109,9 +113,15 @@ class QaHighlight(CamelModel):
 
 
 class Competency(CamelModel):
+    """리포트 항목 하나. item_id · name · description 은 요청의 리포트 항목 그대로다(2026-12-25)."""
+
+    item_id: str = ""
     name: str = ""
-    assessment: str = ""
-    evidence: list[str] = Field(default_factory=list)
+    description: str = ""
+    assessment: str = ""  # 잘 드러난 부분
+    weakness: str = ""  # 미흡했던 부분
+    undetermined: str = ""  # 판단할 수 없는 까닭
+    evidence: list[str] = Field(default_factory=list)  # 지원자가 실제로 한 말
 
 
 class CareerCheck(CamelModel):

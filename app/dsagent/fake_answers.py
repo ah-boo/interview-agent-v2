@@ -5,7 +5,10 @@
 작업을 더 들여오면 원본에서 그 작업의 함수를 옮기고 ANSWER_MAKERS 에 더한다.
 """
 
+from app.dsagent.schemas.api import ReportSection
 from app.dsagent.schemas.common import Evidence, KeyCareer, VerificationItem
+from app.providers.fake_responses import _keywords, _short
+from app.schemas.report import ReportBody, ReportCheck, ReportOverview
 from app.dsagent.schemas.llm_output import (
     FirstQuestionIndexItem,
     FirstQuestionIndexOutput,
@@ -90,6 +93,49 @@ def persona_question(v: dict) -> PersonaOutput:
     )
 
 
+def _answers(variables: dict) -> list[dict]:
+    return [line for line in variables["dialogue"] if line["speaker"] == "CANDIDATE"]
+
+
+def evaluation_overview(variables: dict) -> ReportOverview:
+    """면접 뒤 리포트의 총평. 대화 수를 적어, 어떤 대화로 만들었는지 가짜 답에서도 보이게 한다."""
+    lines, answers = variables["dialogue"], _answers(variables)
+    return ReportOverview(
+        headline=f"면접 요약 (대화 {len(lines)}건)",
+        overall_comment=f"면접 대화 {len(lines)}건(지원자 발화 {len(answers)}건)을 바탕으로 한 리포트입니다. "
+        "지원자는 질문에 자신의 경험을 들어 답했습니다. 리포트 항목마다의 정리와 근거를 함께 확인해 주세요.",
+        strengths=[f"경험을 구체적으로 설명함: \"{_short(a['text'], 40)}\"" for a in answers[:2]] or ["확인된 강점 없음"],
+        concerns=["답이 짧았던 질문은 추가 확인이 필요합니다."],
+        next_round_checks=["답이 얕았던 주제를 사례 중심으로 다시 확인"],
+    )
+
+
+def evaluation_report(variables: dict) -> ReportBody:
+    """리포트 항목마다 지원자의 말을 하나씩 근거로 삼고, 확인할 점은 그 낱말이 지원자의 말에 나오는지로 정한다."""
+    answers = _answers(variables)
+    sections = []
+    for n, item in enumerate(variables["guideline"]["items"]):
+        said = answers[n % len(answers)] if answers else None
+        sections.append(ReportSection(
+            item_name=item["name"],
+            strengths=f"{item['name']}: 경험을 사례로 설명했습니다." if said else "",
+            weaknesses="본인이 맡은 범위는 더 확인이 필요합니다." if said else "",
+            quotes=[_short(said["text"], 60).rstrip("…")] if said else [],
+            undetermined="" if said else "면접에서 이 항목을 다룬 답변이 없었습니다.",
+        ))
+    checks = []
+    for point in variables["pre_report"]["verification_items"]:
+        words = _keywords(f"{point['issue']} {point['reason']}", 6)
+        best = max(answers, key=lambda a: sum(w in a["text"] for w in words), default=None)
+        hits = sum(w in best["text"] for w in words) if best else 0
+        check = ReportCheck(order=point["order"], status="NOT_CONFIRMED")
+        if hits:
+            check = ReportCheck(order=point["order"], status="CONFIRMED" if hits > 1 else "PARTIAL",
+                                finding="면접에서 관련 경험을 설명했습니다.", seqs=[best["seq"]], quote=best["text"][:60])
+        checks.append(check)
+    return ReportBody(sections=sections, verification_results=checks)
+
+
 ANSWER_MAKERS = {
     "key_career": key_career,
     "verification": verification,
@@ -98,4 +144,6 @@ ANSWER_MAKERS = {
     "follow_up_regenerate": follow_up_regenerate,
     "first_question_index": first_question_index,
     "persona_question": persona_question,
+    "evaluation_overview": evaluation_overview,
+    "evaluation_report": evaluation_report,
 }

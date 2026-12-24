@@ -89,7 +89,6 @@ def test_prompts_tell_model_to_leave_small_talk_out():
     for kind in ("JOB",):
         assert SMALL_TALK in evaluation_system(kind)
         assert SMALL_TALK in report.build_brief({"interview_type": kind})[0].content
-        assert SMALL_TALK in report.build_next({"interview_type": kind}, {})[0].content
     assert SMALL_TALK not in evaluation_system("PERSONALITY") and PERSONALITY_SMALL_TALK in evaluation_system("PERSONALITY")
-    personality = report.build_overview({"interview_type": "PERSONALITY"})[0].content
+    personality = report.build_brief({"interview_type": "PERSONALITY"})[0].content
     assert SMALL_TALK not in personality and PERSONALITY_SMALL_TALK in personality

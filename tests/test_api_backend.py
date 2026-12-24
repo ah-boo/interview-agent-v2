@@ -97,10 +97,18 @@ def test_report_contract_shape(client):
     assert set(brief) == {"content", "model"} and set(brief["content"]) == keys
     assert set(brief["content"]["qaHighlights"][0]) == {"question", "answerSummary", "seqs"}
     assert brief["content"]["competencies"] == [] and brief["content"]["nextRoundChecks"] == []
-    detailed = client.post("/internal/v1/reports", headers=INTERNAL, json=base | {"detail": "DETAILED"}).json()
-    assert set(detailed["content"]["competencies"][0]) == {"name", "assessment", "evidence"}
-    assert detailed["content"]["nextRoundChecks"] and detailed["content"]["risks"]
+    setting = {"items": [{"id": "RPI1", "name": "직무 전문성", "description": "맡은 일을 설명하는가"}],
+               "include": {"good": True, "bad": True, "quote": True, "unknown": False}, "prompt": "점수는 매기지 않는다."}
+    asked = [{"kind": "PREPARED", "text": "맡은 역할은 무엇이었나요?"}]
+    detailed = client.post("/internal/v1/reports", headers=INTERNAL, json=base | {
+        "detail": "DETAILED", "applicantDetailType": "CORP_CAREER", "reportSetting": setting, "askedQuestions": asked}).json()
+    assert [set(c) for c in detailed["content"]["competencies"]] == [
+        {"itemId", "name", "description", "assessment", "weakness", "undetermined", "evidence"}]
+    assert detailed["content"]["nextRoundChecks"]
+    assert detailed["content"]["qaHighlights"] == detailed["content"]["careerChecks"] == detailed["content"]["risks"] == []
     assert detailed["content"]["checkResults"] == []  # 확인할 점을 보내지 않으면 빈 배열
+    bare = client.post("/internal/v1/reports", headers=INTERNAL, json=base | {"detail": "DETAILED"}).json()
+    assert bare["content"]["headline"] and bare["content"]["competencies"] == []  # 리포트 설정을 안 보내면 항목이 없다
     points = [{"questionTypeName": "역할", "title": "맡은 역할", "detail": "본인이 맡은 범위를 확인"}]
     checked = client.post("/internal/v1/reports", headers=INTERNAL, json=base | {"detail": "DETAILED", "checkPoints": points}).json()
     assert [set(c) for c in checked["content"]["checkResults"]] == [{"questionTypeName", "title", "status", "finding", "quote", "seqs"}]

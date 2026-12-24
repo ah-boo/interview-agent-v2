@@ -34,6 +34,7 @@ PROMPTS = [
     "key_career/EXPERIENCED/JOB.md", "key_career/EXPERIENCED/PERSONALITY.md", "first_question_index/default.md",
     "verification/default.md", "question/default.md", "question_regenerate/default.md",
     "follow_up_regenerate/default.md", "persona_question/default.md",
+    "evaluation_report/default.md",  # 면접 뒤 리포트의 항목 · 확인할 점(app/graphs/report.py 가 쓴다. 2026-12-25)
 ]
 _IMPORT = re.compile(r"^(\s*from app)(\.| import )", re.MULTILINE)
 

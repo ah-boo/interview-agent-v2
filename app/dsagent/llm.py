@@ -57,6 +57,7 @@ async def generate(
     *,
     key: GenerationKey | None = None,
     live: bool = False,
+    mask: bool = False,
     **variables: Any,
 ) -> T:
     """프롬프트를 골라 값을 채운 뒤 LLM을 한 번 호출한다.
@@ -65,6 +66,7 @@ async def generate(
     output_schema : LLM 답의 모양 (app/dsagent/schemas/llm_output.py)
     key           : 생성 기준 키. 이 값으로 프롬프트를 고른다
     live          : 면접 중 실시간 호출이면 True
+    mask          : True 면 결과에서 금지 항목이 든 문장만 가린다(면접 뒤 리포트: 지원자의 말을 옮기는 글이라 항목째 빼면 리포트가 빈다)
     variables     : 프롬프트의 {{ 변수 }} 자리에 들어갈 값들
     """
     if _providers is None or _blind is None:
@@ -92,6 +94,8 @@ async def generate(
         except (StructuredOutputError, ProviderError) as error:
             logger.warning("LLM 호출 실패 (작업=%s): %s", task, type(error).__name__)
             raise GenerationError(f"AI 호출에 실패했습니다({type(error).__name__}).") from None
+    if mask:
+        return output_schema.model_validate(_blind.scrub(output.model_dump())[0])
     try:
         return output_schema.model_validate(_without_banned(task, output.model_dump()))
     except _Banned:

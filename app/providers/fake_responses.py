@@ -184,7 +184,7 @@ def _qa_pairs(lines: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
     return pairs[:limit]
 
 
-def _overview(tags: dict[str, str], detailed: bool) -> str:
+def _overview(tags: dict[str, str]) -> str:
     lines = _lines(tags.get("transcript", ""))
     answers = [ln for ln in lines if ln["speaker"] == "CANDIDATE"]
     job = tags.get("job_title", "").strip() or "해당 직무"
@@ -193,55 +193,15 @@ def _overview(tags: dict[str, str], detailed: bool) -> str:
     sentences = [f"{interview} 대화 {len(lines)}건(지원자 발화 {len(answers)}건)을 바탕으로 한 보고서입니다.",
                  "지원자는 질문에 자신의 경험을 들어 답했습니다.",
                  "아래 문답과 근거 발화 번호를 함께 확인해 주세요."]
-    if detailed:
-        sentences += ["역량별 분석과 이력 검증은 별도 항목에 정리했습니다.", "평가는 면접관의 판단을 돕는 참고 자료입니다.",
-                      "근거가 부족한 항목은 다음 차수 확인점으로 넘겼습니다."]
     return _json({
         "headline": f"{interview} 요약 (전사 기준: {tags.get('basis', 'LIVE')})",
         "overallComment": " ".join(sentences),
         "strengths": [f"경험을 구체적으로 설명함: \"{_short(a['text'], 40)}\"" for a in answers[:2]] or ["확인된 강점 없음"],
         "concerns": ["답이 짧았던 질문은 추가 확인이 필요합니다."],
-        "qaHighlights": _qa_pairs(lines, 8 if detailed else 5),
+        "qaHighlights": _qa_pairs(lines, 5),
     })
 
 
 @responder("report.brief")
 def _report_brief(tags: dict[str, str]) -> str:
-    return _overview(tags, detailed=False)
-
-
-@responder("report.detailed.overview")
-def _report_overview(tags: dict[str, str]) -> str:
-    return _overview(tags, detailed=True)
-
-
-@responder("report.detailed.competencies")
-def _report_competencies(tags: dict[str, str]) -> str:
-    answers = [ln for ln in _lines(tags.get("transcript", "")) if ln["speaker"] == "CANDIDATE"]
-    scores = (_load(tags, "ai_evaluation", {}) or {}).get("scores") or [{"criterionCode": "직무 역량"}]
-    out = []
-    for i, s in enumerate(scores[:6]):
-        ev = [f"[{a['seq']}] {_short(a['text'], 60)}" for a in answers[i:i + 2]]
-        out.append({"name": s.get("criterionName") or s.get("criterionCode", "역량"),
-                    "assessment": s.get("rationale") or "면접 답변에서 관찰한 내용을 근거와 함께 정리했습니다.",
-                    "evidence": ev})
-    return _json({"competencies": out})
-
-
-@responder("report.detailed.career")
-def _report_career(tags: dict[str, str]) -> str:
-    summary = _load(tags, "briefing_summary", {})
-    transcript = tags.get("transcript", "")
-    checks = []
-    for claim in (summary.get("keyPoints") or [])[:5]:
-        hit = any(k in transcript for k in _keywords(claim, 2))
-        checks.append({"claim": claim, "finding": "면접에서 관련 답변이 있었음" if hit else "면접에서 다루지 않음"})
-    return _json({"careerChecks": checks})
-
-
-@responder("report.detailed.next")
-def _report_next(tags: dict[str, str]) -> str:
-    prev = _load(tags, "previous_rounds", [])
-    checks = [f"이전 차수({r.get('type', '')}) 확인점 재확인: {cp}" for r in prev for cp in (r.get("checkPoints") or [])[:2]]
-    checks.append("답이 얕았던 주제를 사례 중심으로 다시 확인")
-    return _json({"nextRoundChecks": checks, "risks": ["전사 기반 자동 분석이므로 면접관 확인이 필요합니다."]})
+    return _overview(tags)
