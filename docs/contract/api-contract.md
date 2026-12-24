@@ -252,7 +252,7 @@
 - `status`의 `stt`·`llm` 값: `OK` | `DEGRADED`(직전 호출 실패) | `DOWN`(연속 실패). `queueDepth`는 그 방에서 아직 끝나지 않은 발화 조각 수.
 - `OVERLOADED` 오류는 방의 큐가 밀려 청크를 건너뛸 때 온다(연결은 유지된다). 건너뛴 구간은 사후 STT가 채운다.
 - `followup.suggested`의 `items[].id`는 `f-<기준 seq>-<번호>` 형식이고, 백엔드 follow-ups의 `clientId`와 같다. `origin` 은 15.2 에 있다.
-- **미리 만든 예상 꼬리 질문의 추천**(`origin: PREPARED`. 2026-12-24 더함. 백엔드 · Agent 는 됐고, 화면이 id 로 맞추는 것은 아직): 준비된 질문을 물은 것으로 잡히면(`question.matched`, 또는 마이크 단말이 보낸 `question.asked`) Agent 가 모델을 부르지 않고 그 질문의 숨겨 둔 예상 꼬리 질문(5장 방 정보의 `questions[].followUps`)을 한 묶음으로 보낸다.
+- **미리 만든 예상 꼬리 질문의 추천**(`origin: PREPARED`. 2026-12-24 더함): 준비된 질문을 물은 것으로 잡히면(`question.matched`, 또는 마이크 단말이 보낸 `question.asked`) Agent 가 모델을 부르지 않고 그 질문의 숨겨 둔 예상 꼬리 질문(5장 방 정보의 `questions[].followUps`)을 한 묶음으로 보낸다.
   - 항목의 `id` 는 `p-<예상 꼬리 질문 id>` 다. 같은 예상 꼬리 질문은 늘 같은 id 라, Agent 가 다시 켜져 한 번 더 보내도 받는 쪽은 같은 것으로 안다(화면은 이미 가진 id 면 바꿔 끼우고, 백엔드는 이미 받은 `clientId` 를 다시 저장하지 않는다).
   - `preparedQuestionId` 는 그 예상 꼬리 질문의 질문 id(17.1 Question 의 `id`)다. `ANSWER` 항목에는 없다.
   - `basedOnSeq` 는 그 질문을 물은 말의 `seq`(`question.matched` 의 `seq`)다. 화면에서 눌렀으면(`question.asked`) 그때까지의 마지막 `seq` 이고, 아직 받아 적은 말이 없으면 0 이다.
@@ -1633,7 +1633,7 @@ Agent `/health` 응답에 더한 값(4장):
 { "basedOnSeq": 13, "items": [ { "clientId": "f-13-1", "text": "...", "rationale": "...", "origin": "ANSWER" } ] }
 ```
 
-- Agent 는 `ANSWER` 와 `PREPARED` 를 보낸다(2026-12-24. 앞에는 `ANSWER` 만 보냈다). `PREPARED` 로 추천하는 길: 방 정보의 `questions[].followUps`(5장), 추천 항목의 `preparedQuestionId` 와 id `p-<예상 꼬리 질문 id>`(3.2 · 5장). 백엔드 · Agent 는 됐고, 화면이 `preparedQuestionId` 로 맞추는 것은 아직이다.
+- Agent 는 `ANSWER` 와 `PREPARED` 를 보낸다(2026-12-24. 앞에는 `ANSWER` 만 보냈다). `PREPARED` 로 추천하는 길: 방 정보의 `questions[].followUps`(5장), 추천 항목의 `preparedQuestionId` 와 id `p-<예상 꼬리 질문 id>`(3.2 · 5장). 화면은 그 추천을 `preparedQuestionId` 로 내 목록의 예상 꼬리 질문과 잇는다(17.1). 백엔드 · Agent · 화면을 붙여 방 하나를 돌려 봤다(2026-12-24. 모델은 실제, 받아 적기는 가짜 대본).
 - 화면의 가짜 소켓이 `items[]`에 함께 싣는 `questionId`는 Agent가 보내지 않는다. Agent 가 보낼 이름은 `preparedQuestionId` 다(화면을 고칠 때 가짜 소켓도 이 이름으로 맞춘다).
 
 ### 15.3 방 정보의 `followUp` (Agent → 백엔드 `GET /internal/v1/rooms/{roomId}/context` 응답)
@@ -1734,7 +1734,7 @@ Agent `/health` 응답에 더한 값(4장):
 - Utterance 의 `source`: `LIVE`(면접 중 실시간으로 받아 적은 말) · `POST`(면접 뒤 보정 전사. 5.3 의 콜백이 오면 방의 `refined` 가 `true` 가 되고, 그 뒤로 받아 적은 말 목록은 `POST` 만 준다).
 - `startedBy` · `endedBy`: 방을 시작한 · 끝낸 사람의 이름(9.1). DB 에는 녹스아이디로 저장하고 응답에서 이름으로 바꾼다. 시작 · 끝나기 전, 그 녹스아이디의 사용자를 찾을 수 없을 때, 시간이 지나 서버가 끝냈을 때는 `null`. `refined`: 보정 전사가 들어왔는가.
 - FollowUp 의 `origin`: `ANSWER`(답을 듣고 Agent 가 추천) · `PREPARED`(준비된 질문의 예상 꼬리 질문을 Agent 가 골라 추천. 15.2). `used` · `questionId` 는 **나의** 채택이다: 채택했으면 `true` 와, 질문 목록에 나오는 id(`PREPARED` 는 그 예상 꼬리 질문의 `EQI`, `ANSWER` 는 추천 자체의 `EFR`).
-- FollowUp 의 `preparedQuestionId`(2026-12-24 더함. 화면이 쓰는 것은 아직): `PREPARED` 추천이 가리키는 예상 꼬리 질문의 id(`EQI…`). 채택하기 전에도 온다. `ANSWER` 면 `null` 이다. 화면은 추천과 내 목록의 예상 꼬리 질문을 글이 아니라 이 id 로 맞춘다(질문 스타일을 고르면 글이 다르다).
+- FollowUp 의 `preparedQuestionId`(2026-12-24 더함): `PREPARED` 추천이 가리키는 예상 꼬리 질문의 id(`EQI…`). 채택하기 전에도 온다. `ANSWER` 면 `null` 이다. 화면은 추천과 내 목록의 예상 꼬리 질문을 글이 아니라 이 id 로 맞춘다(질문 스타일을 고르면 글이 다르다): 아직 숨겨 둔 것이면 그 질문의 부모 아래에 내가 고른 질문 스타일의 글로 추천을 그리고, 채택해 보이게 됐으면 추천을 한 번 더 그리지 않는다.
 - Question 의 `source`: `QUESTION_TYPE`(준비된 질문) · `FOLLOW_UP`(예상 꼬리 질문, 또는 채택한 `ANSWER` 추천). `parentQuestionId`: 예상 꼬리 질문은 부모 질문 id, 채택한 `ANSWER` 추천은 `null` 이다(화면은 그 추천의 `basedOnSeq` 바로 전에 물은 질문 아래에 붙인다. 손으로 표시한 물었음과 꼬리의 꼬리까지 따르려고 부모를 굳혀 주지 않는다. 2026-12-06 에 앞의 "둘 다 부모 질문 id"를 바로잡음). `expected`: 준비된 예상 꼬리 질문인가. `hidden`: 화면에 보이지 않는 것(아래).
 
 ### 17.2 메인 면접위원
@@ -2019,7 +2019,7 @@ Agent 가 만드는 동안 읽는 조회다. 모두 GET 이고 10초 안에 답�
 ### 18.6 아직 적지 않은 것
 
 - **경력의 면접 중**: 새 Agent 의 경로(`WS /experienced/live/…`)를 통째로 옮기지 않는다(2026-12-24). 우리 면접 방(3장 · 5장 · 17장)의 흐름을 그대로 두고 없는 내용만 얹는다.
-  - 얹는 것(2026-12-24. 백엔드는 모두 싣고 받는다. Agent 는 미리 만든 추천과 `checkPoints` 까지 됐고 `lastSeq` · `lastEndMs` 를 쓰는 것은 아직, 화면은 아직): 방 정보의 `checkPoints` · `questions[].followUps` · `lastSeq` · `lastEndMs`(5장), 미리 만든 예상 꼬리 질문의 `PREPARED` 추천과 `preparedQuestionId`(3.2 · 5장 · 17.1).
+  - 얹는 것(2026-12-24. 백엔드는 모두 싣고 받는다. Agent 는 미리 만든 추천과 `checkPoints` 까지 됐고 `lastSeq` · `lastEndMs` 를 쓰는 것은 아직. 화면은 미리 만든 추천을 id 로 잇는다. 셋을 붙여 방 하나를 돌려 봤다: 모델은 실제, 받아 적기는 가짜 대본): 방 정보의 `checkPoints` · `questions[].followUps` · `lastSeq` · `lastEndMs`(5장), 미리 만든 예상 꼬리 질문의 `PREPARED` 추천과 `preparedQuestionId`(3.2 · 5장 · 17.1).
   - 옮기지 않는 것: 새 Agent 의 면접 중 경로와 그때 읽고 쓰는 백엔드 경로(꼬리 질문 지침, 저장된 사전 리포트, 방 정보, 입장권 확인, 발화 · 꼬리 질문 저장, 페르소나 하나). 같은 값은 우리 방 정보와 저장 경로(5장)로 오간다.
 - **경력의 면접 뒤 리포트**(`/experienced/evaluation_report`)와 그 조회(리포트 지침 등)는 아직 정하지 않았다. 그때까지 4.2 ~ 4.4 가 그대로 돈다.
 - 화면이 받는 경력 응답은 11.2 에 적었다(2026-12-24. 사전 리포트의 `keyCareers` · `verificationItems`, 질문의 `rationale`). 질문 선정 근거는 저장하고(`ITV_EXP_QST_DTL.RATNL`), 첫 질문 지수의 까닭(`reason`)은 저장하지 않는다(2026-12-24 정함).
