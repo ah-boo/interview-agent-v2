@@ -210,6 +210,13 @@ async def test_outbox_retries_until_backend_recovers():
     await outbox.stop()
 
 
+async def test_shutdown_sends_what_is_still_queued(container):
+    """서버를 정상으로 끌 때 큐에 남은 저장을 버리지 않고 보낸 뒤에 끈다(큐는 메모리에만 있다)."""
+    container.outbox.post_event(9001, BackendEvent(type="AUDIO_DROPPED"))
+    await container.shutdown()
+    assert len(container.backend.of("events", 9001)) == 1
+
+
 async def test_outbox_gives_up_after_max_attempts():
     backend = FakeBackendClient()
     backend.fail = True

@@ -9,7 +9,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import time
 from typing import Any
 
 from fastapi import APIRouter, WebSocket
@@ -84,6 +83,7 @@ async def room_socket(ws: WebSocket, room_id: str) -> None:
             return
 
     await c.hub.join(room_id, conn)
+    keeper = asyncio.create_task(_keep_audio_lock(c, room_id, holder, lock_ttl)) if ticket.audio else None
     try:
         await conn.send(events.ready(ticket.room_id, ticket.audio, c.providers.stt_live.model, c.providers.llm_fast.model,
                                      await c.state.last_seq(room_id)))
@@ -96,12 +96,17 @@ async def room_socket(ws: WebSocket, room_id: str) -> None:
             local = c.rooms.sessions.get(room_id)
             if local is not None:
                 await conn.send(local.status_event())
-        await _receive_loop(ws, c, conn, room_id, session, holder, lock_ttl)
+            elif await c.state.audio_holder(room_id) is None:
+                # 마이크 단말이 붙은 적이 없는 방: 마이크가 없다고 알려야 화면이 "이어 받기"를 보여 준다
+                await conn.send(events.status(c.providers.stt_live.health, c.providers.llm_fast.health, 0, False))
+        await _receive_loop(ws, c, conn, room_id, session)
     except WebSocketDisconnect:
         pass
     except Exception:  # noqa: BLE001
         log.exception("room %s WebSocket 오류", room_id)
     finally:
+        if keeper is not None:
+            keeper.cancel()
         await c.hub.leave(room_id, conn)
         if ticket.audio:
             try:
@@ -112,9 +117,20 @@ async def room_socket(ws: WebSocket, room_id: str) -> None:
                 await session.set_audio_connected(False)
 
 
-async def _receive_loop(ws: WebSocket, c: Container, conn: Connection, room_id: str,
-                        session: RoomSession | None, holder: str, lock_ttl: int) -> None:
-    last_refresh = time.monotonic()
+async def _keep_audio_lock(c: Container, room_id: str, holder: str, lock_ttl: int) -> None:
+    """연결이 살아 있는 동안 마이크 잠금을 연장한다. 소리가 올 때만 연장하면 30초 넘게 음소거한 사이 다른 단말이 마이크를 가져간다.
+
+    연결이 끊기면 이 작업도 멈추고 잠금을 푼다(풀지 못해도 TTL 이 지나면 풀린다).
+    """
+    while True:
+        await asyncio.sleep(lock_ttl / 3)
+        try:
+            await c.state.refresh_audio(room_id, holder, lock_ttl)
+        except Exception:  # noqa: BLE001 - 상태 저장소가 잠깐 끊겨도 오디오는 계속 받는다
+            log.warning("room %s 마이크 잠금 갱신 실패", room_id)
+
+
+async def _receive_loop(ws: WebSocket, c: Container, conn: Connection, room_id: str, session: RoomSession | None) -> None:
     while True:
         message = await ws.receive()
         if message["type"] == "websocket.disconnect":
@@ -123,13 +139,6 @@ async def _receive_loop(ws: WebSocket, c: Container, conn: Connection, room_id: 
         if data is not None:
             if session is None or session.closed:
                 continue  # 마이크 단말이 아니면 오디오를 받지 않는다
-            now = time.monotonic()
-            if now - last_refresh > lock_ttl / 3:
-                last_refresh = now
-                try:
-                    await c.state.refresh_audio(room_id, holder, lock_ttl)
-                except Exception:  # noqa: BLE001 - 상태 저장소가 잠깐 끊겨도 오디오는 계속 받는다
-                    log.warning("room %s 마이크 잠금 갱신 실패", room_id)
             if await session.accepting_audio():
                 await session.feed(data)
             continue

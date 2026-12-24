@@ -61,6 +61,13 @@ def extract_json(text: str) -> object:
     raise ValueError(f"JSON이 깨졌거나 중간에 잘렸다: {broken}" if broken else "JSON을 찾지 못했다.")
 
 
+def _safe(exc: Exception) -> str:
+    """로그 · 오류 글에 남길 설명. 검증 오류의 글에는 모델이 쓴 값이 들어 있어(지원자 내용이 섞일 수 있다) 어느 칸이 어떤 오류인지만 남긴다."""
+    if isinstance(exc, ValidationError):
+        return "; ".join(f"{'.'.join(str(p) for p in e['loc'])}: {e['type']}" for e in exc.errors()[:10])
+    return str(exc)[:200]  # extract_json 의 글: 자리(줄 · 칸)만 있고 내용은 없다
+
+
 async def call_structured(llm: LLMProvider, messages: list[BaseMessage], schema: type[M], *,
                           retries: int = 1, timeout_s: float | None = None) -> M:
     convo = list(messages)
@@ -71,9 +78,9 @@ async def call_structured(llm: LLMProvider, messages: list[BaseMessage], schema:
             return schema.model_validate(extract_json(text))
         except (ValidationError, ValueError) as exc:
             last_error = exc
-            log.warning("구조화 출력 검증 실패 (%s, %d번째): %s", schema.__name__, attempt + 1, str(exc)[:200])
+            log.warning("구조화 출력 검증 실패 (%s, %d번째): %s", schema.__name__, attempt + 1, _safe(exc))
             convo = list(messages) + [
                 AIMessage(content=text),
                 HumanMessage(content=f"앞의 출력은 형식에 맞지 않았다({str(exc)[:300]}). 지정한 형식의 JSON 하나만 다시 써라."),
             ]
-    raise StructuredOutputError(f"{schema.__name__} 형식 검증 실패: {last_error}")
+    raise StructuredOutputError(f"{schema.__name__} 형식 검증 실패: {_safe(last_error)}")

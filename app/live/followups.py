@@ -56,12 +56,14 @@ def answer_chars(utterances: dict[int, "Utterance"], seq: int) -> int:
     return total
 
 
-def followup_inputs(utterances: dict[int, "Utterance"], seq: int, context: RoomContext, asked_ids: set,
+def followup_inputs(utterances: dict[int, "Utterance"], seq: int, context: RoomContext,
                     limit: int, current: CurrentQuestion | None = None) -> dict[str, Any]:
     """seq 까지의 대화로 꼬리 질문 그래프에 넣을 값을 만든다. 면접 방과 scripts/eval_followup.py 가 함께 쓴다."""
     seqs = sorted(q for q in utterances if q <= seq)[-limit:]
     qa = [{"seq": q, "speaker": utterances[q].speaker, "text": utterances[q].refined_text} for q in seqs]
-    asked = [q.text for q in context.questions if q.id in asked_ids]
+    # 다시 내지 않을 질문: 면접위원 목록의 질문은 아직 묻지 않은 것도 넣는다(숨겨 둔 예상 꼬리 질문까지).
+    # 물은 것만 넣었더니 곧 물을 준비된 질문과 같은 추천이 나왔다(2026-12-24 방 하나를 돌려 본 결과)
+    asked = [t for q in context.questions for t in (q.text, *(f.text for f in q.follow_ups))]
     asked += [u.refined_text for u in utterances.values() if u.speaker == Speaker.INTERVIEWER.value][-20:]
     # 관리자가 정한 지침·금지 질문·한 번에 추천하는 수(방 정보의 followUp). 없으면 설정 없이 만든다
     config = context.follow_up
@@ -184,8 +186,7 @@ class FollowUpScheduler:
         s = self.s
         if not explicit and answer_chars(s.utterances, seq) < s.live.followup_min_chars:
             return
-        inputs = followup_inputs(s.utterances, seq, s.context, s.asked_question_ids,
-                                 s.live.followup_context_utterances, self.question_for(seq))
+        inputs = followup_inputs(s.utterances, seq, s.context, s.live.followup_context_utterances, self.question_for(seq))
         try:
             # 바깥 제한: 자리 · LLM 문(LLM_SERIAL)에서 줄 선 시간까지 넣어 끊는다(몇 분 뒤의 꼬리 질문은 쓸모가 없다)
             items = await asyncio.wait_for(

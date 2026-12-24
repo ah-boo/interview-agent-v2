@@ -60,20 +60,17 @@ async def run(data: dict, graphs: GraphRunner, settings: Settings, *, limit: int
     current = None  # 지금 질문(면접 방의 FollowUpScheduler.current 와 같은 규칙)
     items = data["utterances"]
     utterances: dict[int, Utterance] = {}
-    asked_ids: set = set()
     suggested: dict[str, list[str]] = {name: [] for name in variants}  # 방식마다 따로 쌓는다(이미 추천한 것)
     rows: list[dict] = []
     for seq, u in enumerate(items, 1):
         utterances[seq] = Utterance(seq, u["speaker"], SpeakerMethod.MANUAL, u["text"], u["text"], 0, 0)
         question = questions.get(str(u.get("questionId")))
-        if question is not None:
-            asked_ids.add(question.id)
         if u["speaker"] == INTERVIEWER:
             current = current_after(current, u["text"], question)
         answer_goes_on = seq < len(items) and items[seq]["speaker"] == CANDIDATE
         if u["speaker"] != CANDIDATE or answer_goes_on or answer_chars(utterances, seq) < live.followup_min_chars:
             continue
-        base = followup_inputs(utterances, seq, context, asked_ids, live.followup_context_utterances, current)
+        base = followup_inputs(utterances, seq, context, live.followup_context_utterances, current)
         asked_now = [x for x in items[:seq] if x["speaker"] == INTERVIEWER]
         row = {"seq": seq, "question": asked_now[-1]["text"] if asked_now else "", "answer": _answer(items, seq),
                "results": {}}

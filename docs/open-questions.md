@@ -44,7 +44,7 @@
 | 블라인드 기준은 임시(일반 원칙) | `config/blind_rules.yaml` ([blind-rules.md](blind-rules.md)) |
 | 실시간·보정 전사는 블라인드로 가리지 않는다(기록이므로) | 가려야 하면 `app/live/session.py`, `post_stt.py`에 단계 추가 |
 | 방의 음성과 대화 문맥은 주인 인스턴스의 메모리에만 둔다(인스턴스가 죽으면 그 방의 사후 STT는 못 한다) | 견뎌야 하면 `AudioStore`를 공유 저장소 구현으로, 문맥은 백엔드의 `/rooms/{id}/utterances`에서 복구 |
-| 백엔드 저장 재시도 큐는 메모리에 있다(6회, 최대 2000건) | `app/backend/outbox.py`, `BACKEND_RETRY_*` |
+| 백엔드 저장 재시도 큐는 메모리에 있다(6회, 최대 2000건). 서버를 정상으로 끌 때는 남은 것을 10초까지 기다려 보낸다(2026-12-24. `Container.shutdown`). 그 안에 못 보냈거나 서버가 죽으면 사라진다 | `app/backend/outbox.py`, `BACKEND_RETRY_*` |
 | 녹음은 저장하지 않는다 | [audio-pipeline.md](audio-pipeline.md) 7장 |
 
 ## 3. API 명세에 없어 이 레포가 정한 것
