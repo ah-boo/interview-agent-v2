@@ -188,6 +188,40 @@ def test_blind_filters_input_and_drops_banned_output(settings, providers, blind,
     assert "가린 자리다" in system and '"title": "QuestionsOutput"' in system
 
 
+def test_applicant_pk_in_jd_does_not_reach_the_model(settings, providers, monkeypatch):
+    # 신입은 JD 의 job_id 가 지원자 pk 와 같은 값이다(API 명세 18.1): 직무면접 지시문에 pk 가 실리면 안 된다
+    monkeypatch.setitem(mock_backend.GET_RESPONSES[f"/applicants/{NEW_GRAD}"], "job_id", NEW_GRAD)
+    monkeypatch.setitem(mock_backend.GET_RESPONSES, f"/jobs/{NEW_GRAD}/jd",
+                        {**mock_backend.GET_RESPONSES["/jobs/JOB-SW/jd"], "job_id": NEW_GRAD})
+    llm = _ByTask({
+        "QuestionsOutput": {"questions": [{"question": "어떤 도구를 만들었나요?", "rationale": "대내외활동", "follow_ups": []}]},
+        "PersonaOutput": {"items": [{"question_id": "1", "question": "만든 도구를 설명해 주세요.", "follow_ups": []}]},
+    })
+    with _client_with(settings, providers, llm) as c:
+        r = c.post("/new_grad/pre_questions", json=_body(interview_type="JOB"), headers=KEY)
+    assert r.status_code == 200, r.text
+    assert f"GET /jobs/{NEW_GRAD}/jd" in mock_backend.calls
+    users = [str(m.content) for seen in llm.chat.seen for m in seen]
+    assert any("[지원 직무 JD]" in u for u in users)  # JD 는 실제로 들어갔다
+    assert all(NEW_GRAD not in u for u in users)
+
+
+def test_backend_answer_in_wrong_shape_is_502_without_values(client, monkeypatch, caplog):
+    # 백엔드가 준 값의 모양이 어긋나면 500 이 아니라 502 로 답하고, 받은 값(지원자 글)은 답에도 로그에도 싣지 않는다
+    monkeypatch.setitem(mock_backend.GET_RESPONSES[f"/applicants/{NEW_GRAD}"], "attachments", [{"text": "자기소개서 비밀 글"}])
+    with caplog.at_level("WARNING"):
+        r = client.post("/new_grad/pre_report", json={"applicant_id": NEW_GRAD, "detail_type": "OPEN_RECRUIT"}, headers=KEY)
+    assert (r.status_code, r.json()["code"]) == (502, "BACKEND_REJECTED")
+    assert "비밀" not in r.text and "비밀" not in caplog.text
+
+
+def test_empty_internal_key_lets_nobody_in(settings, providers):
+    settings.security = settings.security.model_copy(update={"internal_api_key": ""})
+    with TestClient(create_app(container=Container(settings, providers=providers))) as c:
+        for headers in ({}, {"X-API-Key": ""}):
+            assert c.post("/new_grad/pre_report", json=_body(), headers=headers).status_code == 401
+
+
 def test_error_message_has_no_model_text(settings, providers):
     with _client_with(settings, providers, _ByTask({"KeyCareerOutput": "지원자의 비밀 이야기(JSON 아님)",
                                                    "VerificationOutput": {"items": []}})) as c:

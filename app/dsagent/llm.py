@@ -71,6 +71,7 @@ async def generate(
         raise GenerationError("LLM 이 연결되지 않았습니다.", code="LLM_NOT_CONFIGURED")
 
     applicant = variables.get("applicant")
+    pk = applicant.applicant_id if isinstance(applicant, Applicant) else ""
     # 넣기 전에: 금지 키를 지우고 금지 항목이 든 문장을 가린다. 프롬프트가 지원자를 통째로 넣으므로 pk(접수번호가 들어 있다)도 뺀다
     if isinstance(applicant, Applicant):
         data = applicant.model_dump()
@@ -78,6 +79,8 @@ async def generate(
         variables["applicant"] = Applicant.model_validate({**data, **filtered, "applicant_id": "", "job_id": None})
 
     system, user = await prompts.render(task, key, **variables)
+    if pk:  # 지원자 밖의 값에 같은 pk 가 있어도(신입은 JD 의 job_id 가 pk 다) AI 에는 보내지 않는다
+        system, user = system.replace(pk, ""), user.replace(pk, "")
     provider = _providers.llm("fast" if live else "quality")
     if isinstance(provider, FakeLLMProvider):
         output = fake_answers.ANSWER_MAKERS[task](variables)

@@ -37,7 +37,8 @@
 - **키 검사**: 키가 비어 있어도 건너뛰지 않는다. `X-API-Key` 와 `X-Internal-Key` 를 모두 받는다.
 - **오류 모양**: 이 서버의 형식 `{code, message, details}` 다. 요청 모양이 틀리면 422 가 아니라 400 `VALIDATION_FAILED` 다.
 - **설정**: `config.py` 의 값을 따로 채우지 않는다. 백엔드 주소 · 키 · mock 여부는 이 서버의 값(`BACKEND_BASE_URL`, `INTERNAL_API_KEY`, `BACKEND_MODE`)에 맞춘다. `BACKEND_MODE=fake` 면 `mock_backend.py` 의 예시 자료(지원자 `A-NEW-001`)를 쓴다. `config.py` 의 `LLM_*` · `STT_*` · `SERVICE_API_KEY` · `USE_MOCK_BACKEND` 는 쓰이지 않는다.
-- **프롬프트 조회**: 원본대로 백엔드의 `GET /internal/v1/prompts/{작업}` 을 먼저 묻고(60초 기억), 없으면(404) 파일을 쓴다. 백엔드에 이 조회가 아직 없어 지금은 늘 파일이다.
+- **프롬프트 조회**: 원본은 백엔드의 `GET /internal/v1/prompts/{작업}` 을 먼저 묻지만, 백엔드에 이 조회가 아직 없어 `connect()` 가 파일만 쓰게 해 둔다(`prompt_source = "file"`). DB 프롬프트를 쓰게 되면 원본의 채우기(`prompts.fill`)가 샌드박스 없는 Jinja 라는 것부터 고친 뒤에 연다.
+- **지원자 pk**: `llm.generate()` 가 지원자의 pk 를 비우고, 채운 지시문에 같은 값이 남아 있으면(신입은 JD 의 `job_id` 가 pk 다) 지운다.
 
 ## 새 판을 받을 때
 

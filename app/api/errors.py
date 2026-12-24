@@ -7,6 +7,7 @@ import logging
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.dsagent.errors import AgentError
@@ -35,6 +36,13 @@ def install_error_handlers(app: FastAPI) -> None:
     async def _agent_error(_: Request, exc: AgentError) -> JSONResponse:
         # 들여온 새 Agent 코드의 오류(API 명세 18.4). 메시지에 지원자 내용은 없다(app/dsagent/llm.py)
         return JSONResponse(_body(exc.code, exc.message), status_code=exc.status_code)
+
+    @app.exception_handler(ValidationError)
+    async def _backend_shape(_: Request, exc: ValidationError) -> JSONResponse:
+        # 백엔드 조회가 준 값의 모양이 어긋났다(app/dsagent/backend.py). 어느 칸인지만 남긴다: 받은 값에는 지원자 자료가 있다
+        fields = ", ".join(".".join(str(p) for p in e["loc"]) for e in exc.errors(include_input=False))[:300]
+        log.warning("백엔드 응답 형식 오류 %s: %s", _.url.path, fields)
+        return JSONResponse(_body("BACKEND_REJECTED", f"백엔드가 준 값의 모양이 맞지 않습니다({fields})."), status_code=502)
 
     @app.exception_handler(RequestValidationError)
     async def _validation(_: Request, exc: RequestValidationError) -> JSONResponse:

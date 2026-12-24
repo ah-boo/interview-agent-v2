@@ -26,4 +26,7 @@ def connect(settings: Settings, providers: ProviderSet, blind: BlindFilter) -> N
     config.backend_base_url = settings.backend.base_url
     config.backend_api_key = settings.security.internal_api_key
     config.prompt_dir = _PROMPT_DIR
+    # 백엔드에 프롬프트 조회가 아직 없다: 없는 경로를 작업마다 묻지 않게 파일만 쓴다.
+    # DB 프롬프트를 쓰게 되면 원본의 채우기(prompts.fill)를 샌드박스로 바꾼 뒤에 연다
+    config.prompt_source = "file"
     llm.connect(providers, blind)

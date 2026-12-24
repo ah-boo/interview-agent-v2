@@ -40,7 +40,7 @@ def main(source: Path) -> None:
         text = (source / "app" / name).read_text(encoding="utf-8")
         target = ROOT / "app" / "dsagent" / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        text = text.replace("http://10.0.0.5:8000/v1", "http://llm.example:8000/v1")
+        text = re.sub(r"http://\d+\.\d+\.\d+\.\d+:\d+/v1", "http://llm.example:8000/v1", text)
         target.write_text(_IMPORT.sub(r"\1.dsagent\2", text), encoding="utf-8", newline="\n")
     for name in PROMPTS:
         target = ROOT / "prompts" / name
