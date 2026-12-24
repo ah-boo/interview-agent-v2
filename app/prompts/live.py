@@ -15,7 +15,8 @@ SPEAKER_VERSION = "v1"
 FOLLOWUP_TASK = "followup"
 # v2: 사담이면 제안하지 않는다. v3: 방 정보에 관리자 설정이 있으면 지침·금지 질문·개수를 따른다.
 # v4: 방 정보에 페르소나가 있으면 묻는 방식을 맞춘다(없는 방은 지시문이 v3 과 같다)
-FOLLOWUP_VERSION = "v4"
+# v5: 지금 질문 · 확인할 점이 오면 그것을 따른다(오지 않으면 지시문과 자료가 v4 와 같다)
+FOLLOWUP_VERSION = "v5"
 FOLLOWUP_TEST_TASK = "followup.test"
 FOLLOWUP_TEST_VERSION = "v1"
 
@@ -54,6 +55,27 @@ _PERSONA_RULE = """
 """
 # 관리자 설정도 함께 왔을 때 덧붙이는 줄: 관리자가 정한 것이 페르소나보다 앞선다
 _PERSONA_UNDER_ADMIN = "- <persona>가 <guideline>이나 <ban>과 어긋나면 <guideline>과 <ban>을 따른다.\n"
+
+
+# 지금 질문 · 확인할 점이 왔을 때만 지시문에 붙이는 줄(온 것의 줄만 붙인다). 2026-12-24
+_CURRENT_RULE = ("- <current_question>은 면접위원이 지금 묻고 있는 질문이다. 꼬리질문은 이 질문과 그 답을 더 파고든다. "
+                 "<qa>의 마지막 문답이 이 질문과 다른 이야기로 넘어갔으면 <qa>를 따른다.\n")
+_CHECK_RULE = ("- <check_points>는 면접 전에 정해 둔, 이 지원자에게서 확인할 점이다. 마지막 답과 이어지는 것 가운데 "
+               "<qa>에서 아직 확인되지 않은 것이 있으면 그것을 확인하는 질문을 앞에 둔다. 이어지는 것이 없으면 억지로 넣지 않는다.\n"
+               "- 확인할 점의 글을 그대로 옮겨 묻지 않는다. 지원자가 한 말에 이어서 묻는다. 답에 없는 내용을 전제로 하지 않는다는 규칙은 그대로다.\n"
+               "- rationale은 면접위원이 읽는다. 왜 묻는지만 적고, 태그 이름이나 '확인할 점'이라는 말, 다른 질문을 뺀 까닭은 적지 않는다.\n")
+
+
+def _focus_parts(current_question: str, check_points: list[dict[str, Any]] | None) -> tuple[str, list[str]]:
+    """지금 질문 · 확인할 점이 왔으면 (지시문에 붙일 글, 자료 태그). 둘 다 없으면 ("", [])."""
+    current_question = current_question.strip()
+    lines = [f"- [{p.get('questionTypeName', '')}] {p.get('title', '')}: {p.get('detail', '')}" for p in check_points or []]
+    if not current_question and not lines:
+        return "", []
+    rule = "추가 규칙(지금 질문 · 확인할 점):\n" + (_CURRENT_RULE if current_question else "") + (_CHECK_RULE if lines else "")
+    tags = ([tag("current_question", current_question)] if current_question else []) \
+        + ([tag("check_points", "\n".join(lines))] if lines else [])
+    return rule, tags
 
 
 def admin_parts(*, guideline: str, ban: str, count: int) -> list[str]:
@@ -102,18 +124,22 @@ def build_speaker(*, utterance: str, recent: list[dict[str, Any]]) -> list[BaseM
 
 def build_followup(*, qa: list[dict[str, Any]], candidate_brief: str, asked: list[str],
                    job_title: str = "", admin: dict[str, Any] | None = None,
-                   persona: dict[str, Any] | None = None) -> list[BaseMessage]:
+                   persona: dict[str, Any] | None = None, current_question: str = "",
+                   check_points: list[dict[str, Any]] | None = None) -> list[BaseMessage]:
     """admin 은 방 정보에 실려 온 관리자 설정 {guideline, ban, count}. None 이면 관리자 설정 없이 만든다.
 
     persona 는 방 정보에 실려 온 페르소나(API 명세 5장). 없거나 빈 값뿐이면 지시문과 자료가 페르소나 없는 때와 같다.
+    current_question 은 면접위원이 지금 묻고 있는 질문, check_points 는 방 정보의 확인할 점({questionTypeName, title, detail}).
+    둘 다 없으면 지시문과 자료가 없는 때와 같다.
     """
+    focus_rule, focus_tags = _focus_parts(current_question, check_points)
     extra = admin_parts(guideline=admin["guideline"], ban=admin["ban"], count=admin["count"]) if admin else []
     persona_rule, persona_tags = persona_parts(persona, _PERSONA_RULE)
     if persona_rule and admin:
         persona_rule = persona_rule.rstrip() + "\n" + _PERSONA_UNDER_ADMIN
     return build_messages(
-        FOLLOWUP_TASK, FOLLOWUP_VERSION, _followup_instructions(admin is not None) + persona_rule,
-        tag("job_title", job_title), tag("candidate_brief", candidate_brief), *extra, *persona_tags,
+        FOLLOWUP_TASK, FOLLOWUP_VERSION, _followup_instructions(admin is not None) + focus_rule + persona_rule,
+        tag("job_title", job_title), tag("candidate_brief", candidate_brief), *extra, *persona_tags, *focus_tags,
         tag("asked", "\n".join(f"- {q}" for q in asked)), tag("qa", transcript_block(qa)),
     )
 

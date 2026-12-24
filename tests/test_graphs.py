@@ -70,7 +70,7 @@ def test_prompts_tell_model_to_leave_small_talk_out():
     from app.prompts.common import PERSONALITY_SMALL_TALK, SMALL_TALK
 
     followup = live.build_followup(qa=[], candidate_brief="", asked=[])[0].content
-    assert SMALL_TALK in followup and "빈 배열" in followup and "<prompt_version>v4</prompt_version>" in followup
+    assert SMALL_TALK in followup and "빈 배열" in followup and "<prompt_version>v5</prompt_version>" in followup
 
     def evaluation_system(kind: str) -> str:
         return evaluation.build(track="NEW_GRAD", interview_type=kind, job_title="", jd_text="", criteria=[],

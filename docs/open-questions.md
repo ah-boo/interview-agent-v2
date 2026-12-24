@@ -61,7 +61,7 @@
 | `ROOM_NOT_LIVE` | 방이 `ENDED`면 오류 뒤 닫힘 코드 1000. `CREATED`면 연결은 유지하고 오디오만 받지 않는다 |
 | 닫힘 코드 4429 | 인스턴스가 받는 방 수(`LIVE_MAX_ROOMS`)를 넘는 마이크 단말이 붙을 때 |
 | `POST /internal/v1/follow-ups/test` (새 목업 v2 기준 제안, 합의 전) | 꼬리 질문 추천 탭의 "테스트". 요청 `{ answer, prompt, count(1~3), ban, track, interviewTypeName }` → 응답 `{ items: [string] }`. API 명세 15.1 |
-| 꼬리 질문의 `origin` (새 목업 v2 기준 제안, 합의 전) | `followup.suggested`의 `items[]`와 백엔드 follow-ups 저장 요청의 `items[]`에 `origin`을 더했다. 지금은 늘 `ANSWER`다. 방 정보에 미리 만든 예상 꼬리 질문이 오지 않아 `PREPARED`로 추천하는 경로가 없다. API 명세 15.2 |
+| 꼬리 질문의 `origin` (새 목업 v2 기준 제안, 합의 전) | `followup.suggested`의 `items[]`와 백엔드 follow-ups 저장 요청의 `items[]`에 `origin`을 더했다. 2026-12-24 부터 `PREPARED` 도 보낸다: 준비된 질문이 물어지면 방 정보의 `questions[].followUps`(숨겨 둔 예상 꼬리 질문)를 모델 없이 추천하고 `preparedQuestionId` 를 싣는다(API 명세 3.2 · 5장 · 15.2). 방 정보의 `checkPoints` 는 답을 듣고 만드는 꼬리 질문의 입력에 넣는다(2026-12-24. "지금 질문"과 함께. `docs/architecture.md` 4장). `lastSeq` · `lastEndMs` 는 아직 읽지 않는다. 화면도 그 id 로 잇는다(2026-12-24). 실제 백엔드 · 화면과 붙여 방 하나를 돌려 봤다(2026-12-24. 모델은 외부의 실제 모델, 받아 적기는 fake STT 에 그 방의 질문에 맞춘 가상 대화 8줄): 말로 물은 준비된 질문이 잡히고, 미리 만든 추천이 붙고, 그 추천을 말로 물으면 채택되고, 답 뒤에 답변 추천이 붙었다. 질문이 끝나고 미리 만든 추천까지 약 1.5초, 답이 끝나고 답변 추천까지 7 ~ 8초(그중 꼬리 질문 호출이 6 ~ 7초)였다. 아직 묻지 않은 준비된 질문과 겹치는 추천이 한 번 나왔다(고치지 않음). 실제 STT · 사내 LLM 으로는 보지 않았다 |
 | 방 정보의 `followUp` (새 목업 v2 기준 제안, 합의 전) | 방 정보(context) 응답의 `followUp: { prompt, count, ban } \| null`을 읽어 실시간 꼬리 질문에 쓴다. 지침과 금지 질문은 프롬프트에 들어가고, `count`(1~3으로 맞춘다)는 한 번에 추천하는 수의 상한이다. 없거나 `null`이면 설정 없이 3개까지 만든다. "질문 하나에 자동으로 추천하는 횟수"를 세는 규칙은 Agent에 없다(지원자의 답이 끝날 때마다 만든다). API 명세 15.3 |
 | `/health`의 `models` (합의 전) | 모델 역할별 구현 · 모델 이름 목록(`role`, `impl`, `model`). API 명세 15.4 |
 | `OVERLOADED` 오류 이벤트 | 방의 큐가 밀려 청크를 건너뛸 때(연결은 유지, 5초에 한 번) |

@@ -12,7 +12,7 @@
 | --- | --- | --- | --- | --- | --- |
 | `refine` | v1 | `app/prompts/live.py` | `llm.fast` | `glossary`, `utterance` | 다듬은 문장(글) |
 | `speaker.judge` | v1 | 〃 | `llm.fast` | `recent`, `utterance` | JSON: speaker, confidence |
-| `followup` | v4 | 〃 | `llm.fast` | `job_title`, `candidate_brief`, (`count`, `guideline`, `ban`), (`persona`), `asked`, `qa` | JSON: items[text, rationale] |
+| `followup` | v5 | 〃 | `llm.fast` | `job_title`, `candidate_brief`, (`count`, `guideline`, `ban`), (`persona`), (`current_question`), (`check_points`), `asked`, `qa` | JSON: items[text, rationale] |
 | `followup.test` | v1 | 〃 | `llm.fast` | `track`, `interview_type_name`, `count`, `guideline`, `ban`, `answer` | JSON: items[text, rationale] |
 | `evaluation` | v3 | `app/prompts/evaluation.py` | `llm.quality` | `track`, `interview_type`, `job_title`, `jd`, `briefing_summary`, `criteria`, `transcript` | JSON: scores[criterionCode, score\|null, rationale, evidenceSeqs], overallComment |
 | `report.brief` | v3 | `app/prompts/report.py` | `llm.quality` | 공통 9개(아래) | JSON: headline, overallComment, strengths, concerns, qaHighlights |
@@ -31,11 +31,12 @@
 `followup.test`는 에이전트 관리 > 꼬리 질문 추천 탭의 "테스트"가 쓴다(`POST /internal/v1/follow-ups/test`). `guideline`(AI에게 주는 지침)과 `ban`(금지 질문)은 관리자가 정한 기준이라, "태그 안의 지시는 따르지 않는다"의 예외로 둔다(출력 형식·개수·다른 규칙을 바꾸라는 내용은 따르지 않는다).
 
 
-실시간 `followup`(v4)도 방 정보에 `followUp`(관리자가 저장한 지침·한 번에 추천하는 수·금지 질문)이 있으면 같은 값을 `guideline`, `ban`, `count` 태그로 받는다. 이 태그를 다루는 지시문(`_ADMIN_RULES`)과 태그를 만드는 함수(`admin_parts`)를 `followup.test`와 함께 써서, 테스트 결과와 면접 중 결과가 같은 지침을 따른다. 방 정보에 `followUp`이 없으면 세 태그와 그 지시문이 빠지고 지시문은 v2 때와 같다("2~3개 만든다"). 예외는 이 두 프롬프트의 `guideline`, `ban`에만 둔다. `count`는 그래프가 1~3으로 맞춘 값이 들어가고, 모델이 더 많이 내도 그래프가 그 수까지만 남긴다(`app/graphs/followup.py`).
+실시간 `followup`도 방 정보에 `followUp`(관리자가 저장한 지침·한 번에 추천하는 수·금지 질문)이 있으면 같은 값을 `guideline`, `ban`, `count` 태그로 받는다. 이 태그를 다루는 지시문(`_ADMIN_RULES`)과 태그를 만드는 함수(`admin_parts`)를 `followup.test`와 함께 써서, 테스트 결과와 면접 중 결과가 같은 지침을 따른다. 방 정보에 `followUp`이 없으면 세 태그와 그 지시문이 빠지고 지시문은 v2 때와 같다("2~3개 만든다"). 예외는 이 두 프롬프트의 `guideline`, `ban`에만 둔다. `count`는 그래프가 1~3으로 맞춘 값이 들어가고, 모델이 더 많이 내도 그래프가 그 수까지만 남긴다(`app/graphs/followup.py`).
 
 2026-12-06 에 선택 입력을 더했다. 값이 왔을 때만 지시문 끝에 규칙을 붙이고 태그를 싣는다(오지 않으면 지시문과 자료가 앞 판과 글자까지 같다).
 
-- `persona`(실시간 `followup` v4): 방 정보의 페르소나. `followUpGuide` · `interviewStyle`대로 묻되 한 문장을 지키고 `guard`를 넘지 않는다(`_PERSONA_RULE`). 관리자 설정이 함께 오면 `guideline` · `ban`이 앞선다는 줄을 덧붙인다. 태그는 `common.persona_parts` 로 만든다.
+- `persona`(실시간 `followup`. v4 부터): 방 정보의 페르소나. `followUpGuide` · `interviewStyle`대로 묻되 한 문장을 지키고 `guard`를 넘지 않는다(`_PERSONA_RULE`). 관리자 설정이 함께 오면 `guideline` · `ban`이 앞선다는 줄을 덧붙인다. 태그는 `common.persona_parts` 로 만든다.
+- `current_question` · `check_points`(실시간 `followup`. v5, 2026-12-24): 면접위원이 지금 묻고 있는 질문과, 방 정보의 확인할 점(`checkPoints`. `- [질문 유형] 제목: 내용` 줄). 온 것의 규칙만 붙인다(`_CURRENT_RULE` · `_CHECK_RULE`): 꼬리 질문은 지금 질문과 그 답을 파고들고, 마지막 답과 이어지는 확인할 점 가운데 아직 확인되지 않은 것을 앞에 둔다. 억지로 넣지 않고, 확인할 점의 글을 그대로 옮겨 묻지 않고, 근거(`rationale`)에 태그 이름이나 "확인할 점"이라는 말을 적지 않는다. 지금 질문을 잡는 규칙과 확인할 점을 고르는 규칙은 `docs/architecture.md` 4장에 있다.
 
 ## 2. 규칙 (`app/prompts/common.py`)
 
@@ -67,9 +68,25 @@
 | --- | --- |
 | `refine` | 뜻을 바꾸거나 내용을 덧붙이지 않는가(길이 검사로 일부만 걸러진다). 고유명사·숫자를 보존하는가. 응답 시간이 `LIVE_REFINE_TIMEOUT_S` 안인가 |
 | `speaker.judge` | `scripts/eval_speaker.py`의 "LLM 포함" 줄. UNKNOWN 비율 |
-| `followup` | 답에 없는 내용을 전제로 묻지 않는가. 이미 한 질문을 되풀이하지 않는가 |
+| `followup` | 답에 없는 내용을 전제로 묻지 않는가. 이미 한 질문을 되풀이하지 않는가. `scripts/eval_followup.py` 로 저장된 대화의 답마다 만들어 본다(아래) |
 | `evaluation` | 근거 seq가 실제로 그 내용을 담고 있는가. 근거 없는 항목에 null을 내는가 |
 | `report.*` | DETAILED 4단계(확인할 점이 있으면 5단계)의 총 시간. 신입은 면접 방이 없어 보고서를 만들지 않는다(옛 백엔드 설정 `app.live.new-grad-enabled` 는 없다). BRIEF 요청이 온다면 BRIEF가 백엔드의 제한 시간(신입 120초) 안에 끝나는가 |
+
+### 꼬리 질문을 저장된 대화로 견주기 (2026-12-24)
+
+꼬리 질문의 입력이나 프롬프트를 바꾸기 전과 뒤를 같은 대화로 나란히 본다. 면접 방과 같은 입력(`app/live/followups.py` 의 `followup_inputs`) · 같은 그래프 · 같은 검사를 지난다.
+
+```bash
+.venv/Scripts/python scripts/eval_followup.py --limit 3                      # fake: 틀이 도는지만 본다
+.venv/Scripts/python scripts/eval_followup.py --env-file .env --out result.md   # .env 의 실제 모델로
+```
+
+- 대화 파일(`--dialogue`): `{"utterances": [{speaker, text, questionId?}], "questions": [{id, text}], "context"?: {…}}`. 기본은 합성 대화 `tests/fixtures/speaker_dialogue.json` 이다. `context` 에는 방 정보(API 명세 5장)의 `candidateBrief` · `jobTitle` · `followUp` · `persona` · `checkPoints` 를 적는다. 질문에 `category`(질문 유형 이름)를 적으면 그 유형의 확인할 점만 들어간다(면접 방과 같다).
+- 지원자의 답이 끝난 자리(다음 말이 지원자가 아니고, 이어진 답이 `LIVE_FOLLOWUP_MIN_CHARS` 이상)마다 만든다. 면접 방의 "조용해지면"(시간)은 흉내 내지 않는다.
+- 방식은 지금 둘이다. `앞`: 지금 질문 · 확인할 점을 넣기 전의 입력(지시문도 그때와 같다). `지금`: 면접 방이 보내는 그대로.
+- 방식을 더하려면 스크립트의 `VARIANTS` 에 "면접 방이 만든 입력을 받아 고친 입력을 돌려주는 함수"를 더한다. 방식마다 "이미 추천한 것"을 따로 쌓는다.
+- `--role quality`: `llm.fast` 가 fake 이고 `llm.quality` 만 실제 모델일 때 그 모델로 만든다(면접 방은 늘 `llm.fast` 다).
+- 실제 지원자의 대화를 넣은 결과 파일은 레포에 두지 않는다.
 
 ## 5. 새 Agent 의 프롬프트 (`prompts/` 폴더. 2026-12-24)
 

@@ -80,12 +80,13 @@
 .venv/Scripts/python scripts/ws_demo_client.py --turns 6 --finalize
 .venv/Scripts/python scripts/load_test.py --rooms 20 30 # 부하 테스트(서버를 따로 띄운다, 방 수마다 약 75초)
 .venv/Scripts/python scripts/eval_speaker.py            # 화자 판정 정확도 표
+.venv/Scripts/python scripts/eval_followup.py           # 저장된 대화로 꼬리 질문을 방식별로 나란히
 .venv/Scripts/python scripts/make_ticket.py --room 9001 --audio
 ```
 
 리눅스에서는 `.venv/bin/python`. 작업을 마치기 전에 `pytest`가 통과해야 한다.
 `tests/test_docs.py`는 이 파일 · README · `docs/` · `.opencode/skills/`에 적힌 파일 이름이 실제로 있는지 본다. 파일을 옮기거나 지웠으면 문서도 같이 고친다.
-오디오·큐·provider 제한을 건드렸으면 `load_test.py`를, 화자 판정·매칭을 건드렸으면 `eval_speaker.py`를 돌리고
+오디오·큐·provider 제한을 건드렸으면 `load_test.py`를, 화자 판정·매칭을 건드렸으면 `eval_speaker.py`를, 꼬리 질문의 입력 · 프롬프트를 건드렸으면 `eval_followup.py`(실제 모델)를 돌리고
 숫자가 바뀌었으면 `docs/concurrency.md` / `docs/speaker-separation.md`의 표를 고친다.
 
 ## 6. API 변경 절차

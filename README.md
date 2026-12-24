@@ -3,7 +3,7 @@
 면접 지원 서비스의 **Agent(AI) 서버**다. 세 레포(frontend · backend · agent) 중 AI와 음성을 맡는다.
 
 - 면접 전: 지원자 프로필(블라인드 제외본)과 JD로 사전 리포트(요약)와 질문을 만든다.
-- 면접 중: 브라우저가 보내는 마이크 음성을 말소리 단위로 잘라 Whisper로 전사하고, LLM으로 다듬고, 화자(면접관/지원자)를 판정하고, 준비된 질문·제안한 꼬리질문과 자동 매칭하고(말로 물으면 "물었음"·채택), 꼬리질문을 제안한다(사담에는 만들지 않는다).
+- 면접 중: 브라우저가 보내는 마이크 음성을 말소리 단위로 잘라 Whisper로 전사하고, LLM으로 다듬고, 화자(면접관/지원자)를 판정하고, 준비된 질문·제안한 꼬리질문과 자동 매칭하고(말로 물으면 "물었음"·채택), 꼬리질문을 제안한다(사담에는 만들지 않는다). 준비된 질문이 물어지면 면접 전에 만들어 둔 예상 꼬리질문을 먼저 제안하고, 답을 듣고 만드는 것에는 지금 질문과 확인할 점을 함께 본다(2026-12-24).
 - 면접 후: 보고서(경력 DETAILED. 신입은 면접 방이 없어 BRIEF 요청이 오지 않는다)를 만들고(AI 참고 평가는 2026-12-06 부터 백엔드가 부르지 않는다. 경로와 그래프는 남아 있다), 방 전체 음성을 다시 전사한 보정 전사를 백엔드에 돌려준다.
 
 DB에는 닿지 않는다. 저장은 모두 백엔드가 한다. API는 [docs/contract/api-contract.md](docs/contract/api-contract.md)의 3·4·5장과 18장을 그대로 따른다.
@@ -23,6 +23,7 @@ curl http://localhost:8000/health                               # {"status":"UP"
 .venv/Scripts/python scripts/ws_demo_client.py --turns 6 --finalize   # 합성 음성을 보내고 이벤트를 출력
 .venv/Scripts/python scripts/load_test.py --rooms 20            # 방 20개 부하 테스트(서버를 따로 띄운다)
 .venv/Scripts/python scripts/eval_speaker.py                    # 화자 판정 정확도 표
+.venv/Scripts/python scripts/eval_followup.py                   # 저장된 대화로 꼬리 질문을 방식별로 나란히
 ```
 
 fake일 때 일어나는 일: fake STT는 음성 내용을 읽지 못하므로 `app/demo/script.py`의 면접 대본을 청크마다 한 줄씩 돌려준다. fake LLM은 프롬프트의 `<task>` 태그를 보고 규칙으로 모양이 맞는 결과를 낸다(품질이 아니라 흐름 확인용). fake 백엔드는 데모 context를 돌려주고 저장 요청은 로그로만 남긴다. 사전 리포트 · 질문(`/new_grad` · `/experienced`)은 fake 일 때 모델을 부르지 않고 `app/dsagent/fake_answers.py` 의 정해진 답과 `app/dsagent/mock_backend.py` 의 예시 지원자(신입 `A-NEW-001`, 경력 `A-EXP-001`)로 돈다.
@@ -93,7 +94,7 @@ app/
   dsagent/         새 Agent 에서 들여온 코드: 신입 · 경력 사전 리포트 · 질문(API 명세 18장). 안의 README.md 참고
 config/            providers.yaml, blind_rules.yaml
 prompts/           새 Agent 의 프롬프트 파일(작업별 폴더. app/dsagent 가 읽는다)
-scripts/           make_ticket, ws_demo_client, load_test, eval_speaker, gen_speaker_fixture, sync_dsagent
+scripts/           make_ticket, ws_demo_client, load_test, eval_speaker, eval_followup, gen_speaker_fixture, sync_dsagent
 tests/             pytest (fixtures/ 에 화자 평가용 합성 대화)
 docs/              설계·운영 문서, contract/ 에 API 명세 복사본
 .opencode/skills/  OpenCode용 작업 절차
