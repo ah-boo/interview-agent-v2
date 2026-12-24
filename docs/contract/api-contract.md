@@ -250,6 +250,8 @@
 - 오류 코드: `TICKET_INVALID`, `TICKET_EXPIRED`, `AUDIO_ALREADY_CONNECTED`, `ROOM_NOT_LIVE`, `STT_FAILED`, `LLM_FAILED`, `BACKEND_UNAVAILABLE`, `OVERLOADED`.
 - 닫힘 코드: 4401(인증 실패), 4409(마이크 단말 중복), 4429(인스턴스가 받는 방 수 초과), 1000(정상. 방이 마무리(finalize)되면 Agent가 모든 단말을 1000으로 닫는다).
 - `status`의 `stt`·`llm` 값: `OK` | `DEGRADED`(직전 호출 실패) | `DOWN`(연속 실패). `queueDepth`는 그 방에서 아직 끝나지 않은 발화 조각 수.
+- `status`의 `audioConnected`: 마이크 단말이 붙어 있는가. 듣기 전용 단말이 붙을 때 한 번 온다. 마이크 단말이 한 번도 붙지 않은 방에서도 `false` 로 온다(2026-12-24. 앞에는 오지 않아 화면이 마이크를 이어 받을 수 없었다).
+- 마이크 단말의 자리는 그 연결이 살아 있는 동안 지켜진다(2026-12-24). 소리를 보내지 않아도(음소거) 다른 단말이 `audio: true` 로 붙으면 4409 다. 앞에는 소리가 30초 넘게 오지 않으면 자리가 풀렸다.
 - `OVERLOADED` 오류는 방의 큐가 밀려 청크를 건너뛸 때 온다(연결은 유지된다). 건너뛴 구간은 사후 STT가 채운다.
 - `followup.suggested`의 `items[].id`는 `f-<기준 seq>-<번호>` 형식이고, 백엔드 follow-ups의 `clientId`와 같다. `origin` 은 15.2 에 있다.
 - **미리 만든 예상 꼬리 질문의 추천**(`origin: PREPARED`. 2026-12-24 더함): 준비된 질문을 물은 것으로 잡히면(`question.matched`, 또는 마이크 단말이 보낸 `question.asked`) Agent 가 모델을 부르지 않고 그 질문의 숨겨 둔 예상 꼬리 질문(5장 방 정보의 `questions[].followUps`)을 한 묶음으로 보낸다.
@@ -1727,7 +1729,7 @@ Agent `/health` 응답에 더한 값(4장):
   "startMs": 184200, "endMs": 191800, "matchedQuestionId": "EQI2026120600000001", "source": "LIVE" }
 // FollowUp
 { "id": "EFR2026120600000003", "clientId": "f-13-1", "basedOnSeq": 13, "text": "...", "rationale": "...",
-  "origin": "ANSWER", "preparedQuestionId": null, "used": false, "questionId": null, "createdAt": "..." }
+  "origin": "ANSWER", "preparedQuestionId": null, "used": false, "usedMethod": null, "questionId": null, "createdAt": "..." }
 // Question
 { "id": "EQI2026120600000001", "interviewId": "EIV2026120600000001", "source": "QUESTION_TYPE", "category": "프로젝트",
   "intent": "", "text": "...", "orderNo": 1, "fallback": false, "expected": false, "hidden": false,
@@ -1737,7 +1739,7 @@ Agent `/health` 응답에 더한 값(4장):
 - 입장권 JWT(HS256, 비밀키 `ROOM_TICKET_SECRET` 은 백엔드와 Agent 가 공유) 클레임: `sub`(녹스아이디. 2026-12-06 사용자 id 에서 사번으로, 2026-12-18 녹스아이디로 바꿈. Agent 는 글자로 받기만 한다), `name`, `roomId`(글자 `ERM…`), `audio`(boolean), `exp`. 발급 시각(`iat`)은 넣지 않는다: 두 서버의 시계가 조금만 달라도 거절된다(2026-12-24).
 - Utterance 의 `source`: `LIVE`(면접 중 실시간으로 받아 적은 말) · `POST`(면접 뒤 보정 전사. 5.3 의 콜백이 오면 방의 `refined` 가 `true` 가 되고, 그 뒤로 받아 적은 말 목록은 `POST` 만 준다).
 - `startedBy` · `endedBy`: 방을 시작한 · 끝낸 사람의 이름(9.1). DB 에는 녹스아이디로 저장하고 응답에서 이름으로 바꾼다. 시작 · 끝나기 전, 그 녹스아이디의 사용자를 찾을 수 없을 때, 시간이 지나 서버가 끝냈을 때는 `null`. `refined`: 보정 전사가 들어왔는가.
-- FollowUp 의 `origin`: `ANSWER`(답을 듣고 Agent 가 추천) · `PREPARED`(준비된 질문의 예상 꼬리 질문을 Agent 가 골라 추천. 15.2). `used` · `questionId` 는 **나의** 채택이다: 채택했으면 `true` 와, 질문 목록에 나오는 id(`PREPARED` 는 그 예상 꼬리 질문의 `EQI`, `ANSWER` 는 추천 자체의 `EFR`).
+- FollowUp 의 `origin`: `ANSWER`(답을 듣고 Agent 가 추천) · `PREPARED`(준비된 질문의 예상 꼬리 질문을 Agent 가 골라 추천. 15.2). `used` · `questionId` 는 **나의** 채택이다: 채택했으면 `true` 와, 질문 목록에 나오는 id(`PREPARED` 는 그 예상 꼬리 질문의 `EQI`, `ANSWER` 는 추천 자체의 `EFR`). `usedMethod`(2026-12-24 더함)는 내가 채택한 방법 `CLICK` | `SPOKEN`(9.7), 채택하지 않았으면 `null` 이다. 방에 다시 들어온 화면이 "말로 물어 자동으로 채택됨"을 다시 보여 준다.
 - FollowUp 의 `preparedQuestionId`(2026-12-24 더함): `PREPARED` 추천이 가리키는 예상 꼬리 질문의 id(`EQI…`). 채택하기 전에도 온다. `ANSWER` 면 `null` 이다. 화면은 추천과 내 목록의 예상 꼬리 질문을 글이 아니라 이 id 로 맞춘다(질문 스타일을 고르면 글이 다르다): 아직 숨겨 둔 것이면 그 질문의 부모 아래에 내가 고른 질문 스타일의 글로 추천을 그리고, 채택해 보이게 됐으면 추천을 한 번 더 그리지 않는다.
 - Question 의 `source`: `QUESTION_TYPE`(준비된 질문) · `FOLLOW_UP`(예상 꼬리 질문, 또는 채택한 `ANSWER` 추천). `parentQuestionId`: 예상 꼬리 질문은 부모 질문 id, 채택한 `ANSWER` 추천은 `null` 이다(화면은 그 추천의 `basedOnSeq` 바로 전에 물은 질문 아래에 붙인다. 손으로 표시한 물었음과 꼬리의 꼬리까지 따르려고 부모를 굳혀 주지 않는다. 2026-12-06 에 앞의 "둘 다 부모 질문 id"를 바로잡음). `expected`: 준비된 예상 꼬리 질문인가. `hidden`: 화면에 보이지 않는 것(아래).
 
