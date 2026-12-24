@@ -373,8 +373,8 @@
 | GET | `/internal/v1/rooms/{roomId}/context` | 방을 열 때 한 번 읽는다 |
 | POST | `/internal/v1/rooms/{roomId}/utterances` | 확정 전사 저장(묶음). `(roomId, seq)`가 같으면 덮어쓴다 |
 | POST | `/internal/v1/rooms/{roomId}/follow-ups` | 꼬리질문 후보 저장 |
-| PUT | `/internal/v1/rooms/{roomId}/refined-transcript` | 사후 STT 보정 전사 전체. `seq`는 1부터 다시 매긴다(실시간 전사의 seq와 다를 수 있다). 받으면 백엔드가 보정 전사를 통째로 바꾸고, 방이 끝났으면 `REFINED` 리포트를 다시 만든다(17.4) |
-| POST | `/internal/v1/rooms/{roomId}/events` | `{ "type": "POST_STT_FAILED" \| "AUDIO_DROPPED" \| "QUESTION_ASKED", "message", "data" }` |
+| PUT | `/internal/v1/rooms/{roomId}/refined-transcript` | 사후 STT 보정 전사 전체. `seq`는 1부터 다시 매긴다(실시간 전사의 seq와 다를 수 있다). 받으면 백엔드가 보정 전사를 통째로 바꾸고, 방이 끝났으면 `REFINED` 리포트를 다시 만든다(17.4). `afterSeq`(선택. 2026-12-24)가 있으면 그 번호까지의 실시간 전사는 그대로 두고(보정 전사 쪽에 옮겨 적는다) 그 뒤에 `items` 를 붙인다. 이때 `items` 의 `seq` 는 `afterSeq` 다음부터다. 같은 요청이 다시 와도 결과가 같다. Agent 는 백엔드가 받았다고 답한 뒤에 음성을 지운다 |
+| POST | `/internal/v1/rooms/{roomId}/events` | `{ "type": "POST_STT_FAILED" \| "AUDIO_DROPPED" \| "QUESTION_ASKED", "message", "data" }`. `POST_STT_FAILED` 의 `data.willRetry` 가 `false` 면 보정 전사가 오지 않는다(끝내 실패했다 · 모아 둔 음성이 없다 · 받아 적은 말이 없다): 백엔드는 실시간 전사로 만든 리포트로 메일을 보낸다(17.4. 2026-12-24). `true` 면 Agent 가 음성을 붙잡고 다시 시도하는 중이다 |
 
 ```json
 // GET context 응답
@@ -392,11 +392,12 @@
 
 `persona`(선택)는 이 면접에 적용되는 페르소나다. Agent는 면접 중에 추천하는 꼬리질문의 묻는 방식에 반영한다(2026-12-06 반영. 실제 모델로 확인한 것은 아니다): `followUpGuide` 와 `interviewStyle` 을 따르고 `guard` 를 넘지 않는다. 한 질문은 한 문장으로 두고(`questionLength` 는 따르지 않는다), 관리자가 정한 `followUp` 의 지침 · 금지 질문과 어긋나면 그것을 따른다. 모양이 어긋난 `persona` 는 없는 것으로 본다.
 
-2026-12-24 에 방 정보에 더한 값이다(경력 면접 중에 내용을 얹는 일. 18.6). 모두 선택이고, 없으면 앞과 똑같이 돈다. 백엔드는 싣는다(2026-12-24). Agent 는 `questions[].followUps` · `checkPoints` 를 쓰고(2026-12-24), `lastSeq` · `lastEndMs` 는 아직 쓰지 않는다.
+2026-12-24 에 방 정보에 더한 값이다(경력 면접 중에 내용을 얹는 일. 18.6). 모두 선택이고, 없으면 앞과 똑같이 돈다. 백엔드는 싣는다(2026-12-24). Agent 는 `questions[].followUps` · `checkPoints` · `lastSeq` · `lastEndMs` 를 모두 쓴다(2026-12-24).
 
 - `questions[].followUps`: 그 준비된 질문에 딸린 예상 꼬리 질문 가운데 메인 면접위원의 목록에서 아직 숨겨 둔 것(17.3). `id` 는 그 예상 꼬리 질문의 질문 id(`EQI…`), `text` 는 기본 글이다(질문 스타일의 글이 아니다). 없거나 비면 미리 만든 추천을 하지 않는다. 이미 채택해 보이는 예상 꼬리 질문은 앞과 같이 `questions` 에 따로 온다(`source: FOLLOW_UP`). Agent 는 `followUps` 를 `PREPARED` 추천으로 보낸다(3.2).
 - `checkPoints`: 면접 전에 만든 그 면접 종류의 확인할 점. 리포트 요청(4.3)의 `checkPoints` 와 같은 값 · 같은 모양이다. 없으면 빈 배열. Agent 는 답을 듣고 만드는 꼬리 질문(`ANSWER`)의 입력에 넣는다: 면접위원이 지금 묻고 있는 질문이 준비된 질문이면 `questionTypeName` 이 그 질문의 `category` 와 같은 것만, 아니거나 같은 것이 없으면 모두 넣는다.
-- `lastSeq` · `lastEndMs`: 그 방에 저장된 실시간 전사의 마지막 `seq` 와 그 말의 `endMs`. 없으면 0. 면접 도중 Agent 가 다시 켜졌을 때 그 뒤 번호부터 이어 가려는 값이다(번호가 1부터 다시 시작해 앞 대화를 덮지 않게). 이번에는 백엔드가 싣기만 하고, Agent 가 이어 가는 것은 따로 한다.
+- `lastSeq` · `lastEndMs`: 그 방에 저장된 실시간 전사의 마지막 `seq` 와 그 말의 `endMs`. 없으면 0. 면접 도중 Agent 가 다시 켜졌을 때 그 뒤 번호부터 이어 가려는 값이다(번호가 1부터 다시 시작해 앞 대화를 덮지 않게). Agent 는 방을 열 때 이 값 뒤부터 `seq` 와 시각을 잇고, 보정 전사에는 그 `lastSeq` 를 `afterSeq` 로 싣는다(2026-12-24).
+- 한 발화의 글(`rawText` · `refinedText`)은 1,000자까지 저장한다. Agent 는 쉬지 않고 이어지는 말을 900자쯤에서 다음 `seq` 의 발화로 나눠 보낸다(2026-12-24. 실시간 · 보정 전사 모두). 그래도 넘으면 백엔드가 뒤를 자르고 경고 로그를 남긴다.
 
 - 2026-12-06 부터 `roomId` · `interviewId` · `questions[].id` · `matchedQuestionId` 는 글자다(17장). `questions` 는 그 방의 메인 면접위원(17.2)에게 보이는 질문 가운데 숨기지 않은 것이다. 저장 응답은 utterances · follow-ups `{ saved }`, refined-transcript `{ saved, jobId }`(`jobId` 는 늘 null), events `{ ok }`. follow-ups 는 방 안에서 이미 받은 `clientId` 를 다시 받으면 새로 저장하지 않고 `saved` 에 세지 않는다(2026-12-06). 받아 적은 말의 `matchedQuestionId` 가 준비된 질문(`EQI…`)이 아니면(채택한 추천 `EFR…` 등) 말에는 남기지 않는다. 메인 면접위원의 물었음 표시는 준비된 질문과 그 방의 꼬리 질문 추천(`EFR…`)에만 남기고, 모르는 ID 는 버린다(2026-12-06). 받아 적은 말은 표가 받는 값으로 맞춰 저장한다(2026-12-07): 모르는 `speaker` 는 `UNKNOWN`, 모르는 `speakerMethod` 와 `NONE` 은 비운다. `rawText` 가 비어 있으면 `refinedText` 를 원문으로 두고, 둘 다 비어 있는 줄은 저장하지 않으며 `saved` 에 세지 않는다(요청은 200 이다). 다만 refined-transcript 에 말이 있는 줄이 하나도 없으면 400 `VALIDATION_FAILED` 로 거절하고 있던 전사를 그대로 둔다(2026-12-24).
 - `matchedQuestionId` 가 있는 확정 전사와 `QUESTION_ASKED` 이벤트(`data: { questionId, seq }`)는 메인 면접위원의 "물었음"으로 남는다(17.3).
@@ -413,6 +414,9 @@
 // PUT refined-transcript 요청
 { "sttModel": "whisper-large-v3", "items": [ { "seq": 1, "speaker": "INTERVIEWER", "speakerMethod": "QUESTION_MATCH",
                "rawText": "...", "refinedText": "...", "startMs": 0, "endMs": 5200, "matchedQuestionId": "EQI2026120600000001" } ] }
+// PUT refined-transcript 요청: 면접 도중 Agent 가 다시 켜졌을 때(2026-12-24 더함). 12번까지의 실시간 전사는 그대로 두고 그 뒤에 붙인다
+{ "sttModel": "whisper-large-v3", "afterSeq": 12, "items": [ { "seq": 13, "speaker": "CANDIDATE", "speakerMethod": "LLM",
+               "rawText": "...", "refinedText": "...", "startMs": 731000, "endMs": 742000, "matchedQuestionId": null } ] }
 ```
 
 신입 사전 리포트 · 질문을 만드는 동안 Agent 가 읽는 조회(지원자, 질문 유형, JD, 생성 설정, 페르소나)는 18.3 에 있다(2026-12-24).
@@ -436,7 +440,7 @@
 ### 면접 후
 
 1. `POST /rooms/{id}/end` → 백엔드가 AI 리포트 줄을 기다림(`PENDING`)으로 넣고, 작업이 Agent `finalize` 를 부른 뒤 `LIVE` 전사로 리포트를 만든다(17.4). 에이전트가 없거나 꺼져 있거나 실시간 기능을 끈 면접은 만들지 않는다(`SKIPPED`).
-2. Agent가 사후 STT를 끝내면 `PUT refined-transcript` → 백엔드가 보정 전사를 바꾸고 `REFINED` 리포트를 다시 만든다. 그 리포트가 만들어지면 면접위원에게 메일을 보낸다(메일 설정이 켜져 있을 때).
+2. Agent가 사후 STT를 끝내면 `PUT refined-transcript` → 백엔드가 보정 전사를 바꾸고 `REFINED` 리포트를 다시 만든다. 그 리포트가 만들어지면 면접위원에게 메일을 보낸다(메일 설정이 켜져 있을 때). 사후 STT가 끝내 안 되거나 받아 적은 말이 없으면 Agent가 `POST_STT_FAILED`(`willRetry: false`)로 알리고, 백엔드는 `LIVE` 리포트로 메일을 보낸다(2026-12-24).
 3. 관리자는 경력 > 면접 평가(11장), 면접위원은 내 면접(12.2)에서 리포트 · 메일 상태를 본다.
 
 ## 7. 에이전트 관리 (제안. 새 목업 v2 기준, 세 레포 합의 전)
@@ -1756,6 +1760,7 @@ Agent `/health` 응답에 더한 값(4장):
 - 백엔드가 줄을 가져가(`RUNNING`) 처음 시도에서 Agent `finalize`(4.4)를 부르고, 지금 쓰는 전사로 Agent `/reports`(4.3, `detail: DETAILED`, 보정 전사가 있으면 `basis: REFINED` 아니면 `LIVE`)를 부른다. 실패하면 `RETRY` 로 두고 정해 둔 횟수까지 다시 한다(`app.experienced.report.*`: 기본 3번, 300초 뒤, `RUNNING` 인 채 30분이 지나면 멈춘 것으로 본다).
 - 보정 전사(5장 refined-transcript)가 들어오면 끝난 방의 리포트 줄을 다시 `PENDING` 으로 두고 `REFINED` 로 다시 만든다.
 - `REFINED` 리포트가 만들어지면 면접위원마다 메일 줄을 넣고 보낸다(`app.mail` 이 켜져 있을 때. 꺼져 있으면 11.2 의 `MAIL_OFF`). 다시 시도는 `app.mail.max-attempts` · `retry-delay-seconds`.
+- 보정 전사가 오지 않을 때(2026-12-24): Agent 가 `POST_STT_FAILED` 의 `data.willRetry: false` 로 알리면(5장) 면접위원마다 메일 줄을 넣는다(메일 줄이 이미 있으면 그대로 둔다). 메일은 그 면접의 리포트가 `SUCCEEDED` 일 때만 나간다: 리포트를 만드는 중이면 끝날 때까지 기다린다. 그 알림이 백엔드에 닿지 못하면(Agent 가 죽었거나 백엔드가 오래 멈췄다) 메일은 나가지 않는다.
 - 리포트 · 메일의 상태는 11.2(관리자 경력 > 면접 평가)와 12.2(내 면접)에서 본다. AI 리포트는 합격 · 불합격을 정하지 않는다.
 
 ### 17.5 오류
@@ -2019,7 +2024,7 @@ Agent 가 만드는 동안 읽는 조회다. 모두 GET 이고 10초 안에 답�
 ### 18.6 아직 적지 않은 것
 
 - **경력의 면접 중**: 새 Agent 의 경로(`WS /experienced/live/…`)를 통째로 옮기지 않는다(2026-12-24). 우리 면접 방(3장 · 5장 · 17장)의 흐름을 그대로 두고 없는 내용만 얹는다.
-  - 얹는 것(2026-12-24. 백엔드는 모두 싣고 받는다. Agent 는 미리 만든 추천과 `checkPoints` 까지 됐고 `lastSeq` · `lastEndMs` 를 쓰는 것은 아직. 화면은 미리 만든 추천을 id 로 잇는다. 셋을 붙여 방 하나를 돌려 봤다: 모델은 실제, 받아 적기는 가짜 대본): 방 정보의 `checkPoints` · `questions[].followUps` · `lastSeq` · `lastEndMs`(5장), 미리 만든 예상 꼬리 질문의 `PREPARED` 추천과 `preparedQuestionId`(3.2 · 5장 · 17.1).
+  - 얹는 것(2026-12-24. 백엔드는 모두 싣고 받는다. Agent 는 미리 만든 추천 · `checkPoints` · `lastSeq` · `lastEndMs` 를 모두 쓴다. 화면은 미리 만든 추천을 id 로 잇는다. 셋을 붙여 방 하나를 돌려 봤다: 모델은 실제, 받아 적기는 가짜 대본): 방 정보의 `checkPoints` · `questions[].followUps` · `lastSeq` · `lastEndMs`(5장), 미리 만든 예상 꼬리 질문의 `PREPARED` 추천과 `preparedQuestionId`(3.2 · 5장 · 17.1).
   - 옮기지 않는 것: 새 Agent 의 면접 중 경로와 그때 읽고 쓰는 백엔드 경로(꼬리 질문 지침, 저장된 사전 리포트, 방 정보, 입장권 확인, 발화 · 꼬리 질문 저장, 페르소나 하나). 같은 값은 우리 방 정보와 저장 경로(5장)로 오간다.
 - **경력의 면접 뒤 리포트**(`/experienced/evaluation_report`)와 그 조회(리포트 지침 등)는 아직 정하지 않았다. 그때까지 4.2 ~ 4.4 가 그대로 돈다.
 - 화면이 받는 경력 응답은 11.2 에 적었다(2026-12-24. 사전 리포트의 `keyCareers` · `verificationItems`, 질문의 `rationale`). 질문 선정 근거는 저장하고(`ITV_EXP_QST_DTL.RATNL`), 첫 질문 지수의 까닭(`reason`)은 저장하지 않는다(2026-12-24 정함).
