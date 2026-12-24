@@ -22,6 +22,7 @@
 | `config.py` `domain.py` `errors.py` `backend.py` `mock_backend.py` `prompts.py` `graphs/` `routes/new_grad.py` `schemas/` | 원본 그대로. import 의 `app.` 만 `app.dsagent.` 으로 바꿨다 | 여기서 고치지 않는다. `scripts/sync_dsagent.py` 로 다시 받는다 |
 | 저장소 맨 위 `prompts/` | 원본의 프롬프트 파일 그대로 | 위와 같다 |
 | `__init__.py` | 우리가 씀 | 이 서버의 설정 · 모델 · 블라인드 필터를 잇는다(`connect()`) |
+| `prompt_guard.py` | 우리가 씀 | 프롬프트 표의 글을 안전하게 쓴다: 틀에 값만 넘기기, 샌드박스, 틀린 줄 건너뛰기, 오류면 파일로. `llm.py` 가 `prompts.render` 대신 이것을 부른다 |
 | `llm.py` | 원본의 `app/llm.py` 를 다시 씀 | 모델 호출과 블라인드. 아래 "원본과 다른 점" |
 | `routes/auth.py` | 원본의 `app/routes/auth.py` 를 다시 씀 | 이 서버의 서버 사이 키로 늘 확인한다 |
 | `routes/experienced.py` | 원본의 `app/routes/experienced.py` 에서 면접 전 다섯 경로만 옮겨 적음 | 원본은 면접 뒤 리포트까지 한 파일이다. 면접 뒤 리포트는 아직 정하지 않았다(API 명세 18.6) |
@@ -42,7 +43,7 @@
 - **키 검사**: 키가 비어 있어도 건너뛰지 않는다. `X-API-Key` 와 `X-Internal-Key` 를 모두 받는다.
 - **오류 모양**: 이 서버의 형식 `{code, message, details}` 다. 요청 모양이 틀리면 422 가 아니라 400 `VALIDATION_FAILED` 다.
 - **설정**: `config.py` 의 값을 따로 채우지 않는다. 백엔드 주소 · 키 · mock 여부는 이 서버의 값(`BACKEND_BASE_URL`, `INTERNAL_API_KEY`, `BACKEND_MODE`)에 맞춘다. `BACKEND_MODE=fake` 면 `mock_backend.py` 의 예시 자료(신입 `A-NEW-001`, 경력 `A-EXP-001`)를 쓴다. 조회 제한 시간은 `config.py` 의 값(10초)이고 `.env` 의 `BACKEND_TIMEOUT_SEC` 로 바꾼다(이 서버의 `BACKEND_TIMEOUT_S` 와 다른 값이다). 조회 주소 앞의 `/internal/v1` 은 `BACKEND_API_PREFIX` 다. `config.py` 의 `LLM_*` · `STT_*` · `SERVICE_API_KEY` · `USE_MOCK_BACKEND` 는 쓰이지 않는다.
-- **프롬프트 조회**: 원본은 백엔드의 `GET /internal/v1/prompts/{작업}` 을 먼저 묻지만, 백엔드에 이 조회가 아직 없어 `connect()` 가 파일만 쓰게 해 둔다(`prompt_source = "file"`). DB 프롬프트를 쓰게 되면 원본의 채우기(`prompts.fill`)가 샌드박스 없는 Jinja 라는 것부터 고친 뒤에 연다.
+- **프롬프트 조회**: 원본대로 백엔드의 `GET /internal/v1/prompts/{작업}` 을 먼저 묻고 없으면 파일을 쓴다(2026-12-24 켬. `BACKEND_PROMPT_SOURCE`, 기본 `backend`). 원본의 채우기(`prompts.fill`)는 샌드박스 없는 Jinja 이고 그래프가 값을 객체째 넘긴다. 그래서 `prompt_guard.py` 가 틀(`prompts._jinja`)을 샌드박스로, 조회(`backend.get_prompts`)를 틀린 줄을 건너뛰는 것으로 바꿔 끼우고, 틀에는 값만 넘긴다. `prompts.py` · `backend.py` 는 고치지 않았다. **새 판을 받을 때**: 프롬프트 파일이 객체의 기능을 부르면(`{{ x.model_dump() }}` 등) 채우다 오류가 난다. 칸 읽기 · `to_json` · `if` · `for` 만 쓴다. 원본의 `POST /prompts/refresh`(기억해 둔 것 지우기)는 들여오지 않았다: 고치는 화면이 없고 60초 뒤에는 반영된다.
 - **지원자 pk**: `llm.generate()` 가 지원자의 pk 를 비우고, 채운 지시문에 같은 값이 남아 있으면(신입도 경력도 JD 의 `job_id` 가 pk 다) 지운다.
 
 ## 새 판을 받을 때

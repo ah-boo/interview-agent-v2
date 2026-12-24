@@ -2,7 +2,7 @@
 
 새 Agent 의 `app/llm.py` 를 이 레포에 맞게 다시 쓴 파일이다(원본도 "직접 채울 곳"으로 둔 파일).
 
-원본과 같은 것: generate() 의 이름과 인자, 프롬프트 고르기(prompts.render), 돌려주는 값(output_schema 객체).
+원본과 같은 것: generate() 의 이름과 인자, 프롬프트 고르기(prompts.render. prompt_guard.render 가 값만 넘겨 부른다), 돌려주는 값(output_schema 객체).
 우리가 바꾼 것:
   - 모델은 우리 provider 로 부른다. 동시 실행 제한 · 제한 시간 · 다시 시도 · 차단기 · 대체 모델이 거기 있다
     (app/providers/base.py). live=True 는 llm.fast, 그 밖은 llm.quality 다.
@@ -23,7 +23,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel
 
 from app.blind.filter import BlindFilter
-from app.dsagent import fake_answers, prompts
+from app.dsagent import fake_answers, prompt_guard
 from app.dsagent.domain import GenerationKey
 from app.dsagent.errors import GenerationError
 from app.dsagent.schemas.backend_data import Applicant
@@ -78,7 +78,7 @@ async def generate(
         filtered, _ = _blind.filter_profile({"profile": data["profile"], "attachments": data["attachments"]})
         variables["applicant"] = Applicant.model_validate({**data, **filtered, "applicant_id": "", "job_id": None})
 
-    system, user = await prompts.render(task, key, **variables)
+    system, user = await prompt_guard.render(task, key, variables)  # 틀에는 값만 넘긴다(객체는 넘기지 않는다)
     if pk:  # 지원자 밖의 값에 같은 pk 가 있어도(신입은 JD 의 job_id 가 pk 다) AI 에는 보내지 않는다
         system, user = system.replace(pk, ""), user.replace(pk, "")
     provider = _providers.llm("fast" if live else "quality")

@@ -1921,13 +1921,18 @@ Agent 가 만드는 동안 읽는 조회다. 모두 GET 이고 10초 안에 답�
 | `/jobs/{jobId}/jd` | `JOB` 일 때만(페르소나별 판만 다시 만들기는 부르지 않는다) | `{ job_id, title, responsibilities, requirements, preferred, introduction, recommended_courses }` |
 | `/generation-settings?applicantType=&detailType=&interviewType=` | 질문, 질문 다시 만들기 | `{ max_questions, max_follow_ups, banned_questions[] }` |
 | `/personas` | 질문, 두 다시 만들기, 페르소나별 판 | 배열. `{ persona_id, name, style, question_length, follow_up_guide, banned_rules[], description }` |
+| `/prompts/{task}` | 모든 작업(작업 이름마다 60초에 한 번) | 배열. `{ applicant_type, detail_type, interview_type, system, user }` |
 
 - **지원자**: `profile` 은 지금 4.1 의 `candidate.profile` 과 같은 것이다(에이전트 관리의 대상 조건에 든 항목만, 이름 · 학교명 · 연락처는 가린 값). 구조는 백엔드가 정하고 Agent 는 받은 그대로 프롬프트에 넣는다. `attachments` 는 신입은 빈 배열이다. 없는 지원자는 404 `APPLICANT_NOT_FOUND`. `applicantType` 은 `NEW_GRAD` · `EXPERIENCED` 를 받고(경력은 18.5. 2026-12-24 더함) 그 밖의 값은 400 이다(유형을 받는 다른 조회도 같다).
 - **질문 유형**: 그 구분 × 유형 × 면접 종류의 에이전트가 쓰는 유형만, `priority` 는 순위(작을수록 먼저)다. `examples` · `banned_questions` 는 여러 줄 글을 줄마다 나눈 것이다. `purpose`(확인하려는 것)와 `target_condition`(이 유형을 쓸 지원자의 조건 글. 모든 지원자면 빈 글)은 우리가 더 싣는 칸이다. 에이전트가 없거나 꺼져 있으면 빈 배열이다(그 면접 종류는 만들지 않는다).
 - **JD**: 신입 JD 표에서 지원자의 지원부문 · 지원직군이 같은 줄을 준다(`title` 지원직군, `responsibilities` 담당업무, `requirements` 필요역량, `preferred` 우대역량. 더 싣는 칸: `introduction` 직무 소개, `recommended_courses` 추천 과목). **맞는 줄이 없으면 404 가 아니라 `title`(지원직군)만 채우고 나머지는 빈 글로 답한다.** 그래야 JD 가 없어도 기술면접 질문이 만들어진다.
 - **생성 설정**: 그 에이전트의 질문 수(1 ~ 10), 예상 꼬리질문 수(0 ~ 4), 공통 금지 질문(줄마다)이다. 에이전트가 없거나 꺼져 있으면 404 `AGENT_NOT_FOUND`.
 - **페르소나**: 사용 중인 것만, 화면의 순서대로다. 페르소나별 결과는 이 순서로 나온다. 없으면 빈 배열이다. `question_length` 는 코드(`SHORT` · `MEDIUM` · `LONG`)가 아니라 글(한 문장 / 두 문장 안팎 / 상황 설명을 붙여 세 문장 안팎)로 준다. `banned_rules` 는 지켜야 할 것을 줄마다 나눈 것이고, `description` 은 더 싣는 칸이다.
-- 프롬프트 조회(`/prompts/{task}`)는 아직 만들지 않는다. Agent 는 이 조회를 부르지 않고 함께 배포된 파일의 프롬프트만 쓴다.
+- **프롬프트(2026-12-24 더함)**: 프롬프트 표(`ITV_PROMPT_MST`)에서 작업 이름(`TASK_ID`)이 `task` 인 줄을 지운 것만 빼고 모두 준다(새로 넣은 것이 앞). 유형 세 칸은 표에 든 값 그대로다(Agent 쪽 값이다: `NEW_GRAD` · `EXPERIENCED`, `JOB` · `PERSONALITY`. 빈 칸은 `null` 이고 "모두"를 뜻한다). `system` · `user` 는 시스템 · 사용자 프롬프트다. 없으면 404 가 아니라 빈 배열이다.
+  - Agent 는 세 칸이 가장 구체적으로 맞는 줄 하나를 골라 쓴다(지원자 유형 + 상세 유형 + 면접 유형 → 지원자 유형 + 면접 유형 → 지원자 유형 → 모두). 같은 조합이 둘이면 앞의 것(새로 넣은 것)이다. 유형 칸에 Agent 가 모르는 값이 든 줄(예: 면접 종류에 경력의 우리 코드 `TECH`)은 그 줄만 건너뛴다.
+  - 맞는 줄이 없거나, 그 글에 값을 채우다 오류가 나거나(없는 변수 · 틀린 문법 · 허용하지 않는 접근 · 그 밖의 어떤 오류든), 채운 글이 비어 있으면 함께 배포된 파일의 프롬프트를 쓴다. 표의 글 때문에 만들기가 멈추지 않는다.
+  - 표의 글에는 값만 넘긴다(글 · 수 · 목록 · 사전). 값을 채우는 틀은 샌드박스라 글이 Agent 의 코드를 부르거나 받은 값을 고칠 수 없다. 다만 아주 큰 글을 만들어 내는 글(같은 글자를 수억 번 되풀이)은 막지 못한다: 표는 믿을 수 있는 사람만 고친다.
+  - Agent 는 받은 것을 60초 동안 기억한다. 표를 고치면 길어야 60초 뒤에 반영된다. 조회가 실패하면 앞에 받아 둔 것을 계속 쓰고(조회가 될 때까지), 받아 둔 것이 없으면 파일을 쓴다. 이때는 AI 를 부를 때마다 조회를 다시 해 보므로 백엔드가 답하지 않으면 그만큼(조회 제한 시간) 늦어진다. `BACKEND_PROMPT_SOURCE=file` 이면 이 조회를 부르지 않고 파일만 쓴다.
 
 ### 18.4 규칙과 오류
 
