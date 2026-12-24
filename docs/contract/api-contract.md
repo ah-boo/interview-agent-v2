@@ -55,7 +55,7 @@
 | 이름 | 값 |
 | --- | --- |
 | `Track` | `NEW_GRAD`(신입), `EXPERIENCED`(경력) |
-| `InterviewType` | `JOB`(신입 기술면접 · 경력 기술면접), `PERSONALITY`(신입 임원면접 · 경력 HR면접). 신입도 경력도 면접은 이 두 가지다(2026-11-18 확인. `PT`와 `PORTFOLIO`는 없앴다) |
+| `InterviewType` | `JOB`(직무), `PERSONALITY`(인성). 신입도 경력도 면접은 이 두 가지다(2026-11-18 확인. `PT`와 `PORTFOLIO`는 없앴다). Agent 와 주고받는 값(4 · 5 · 15 · 18장)은 늘 이 둘이고, 신입의 면접 종류 코드도 이 값 그대로다(`JOB` 기술면접 · `PERSONALITY` 임원면접). **경력의 면접 종류 코드는 따로다(2026-12-24 사용자 결정): `TECH`(기술면접) · `HR`(HR면접).** 프론트 ↔ 백엔드(7 · 11 · 12 · 17장)의 `interviewType`, 채용 시스템이 주는 면접 종류 코드, DB 에 저장하는 값이 경력에서는 이 코드다. 백엔드가 Agent 로 보낼 때만 `TECH` → `JOB`, `HR` → `PERSONALITY` 로 바꾸고, Agent 는 `TECH` · `HR` 을 알지 못한다 |
 | `InterviewMode` | `OFFLINE`(대면), `ONLINE`(화상) |
 | `InterviewStatus` | `WAITING`(일정 전), `SCHEDULED`, `IN_PROGRESS`, `EVALUATING`, `DONE`, `CANCELED` |
 | `RoomStatus` | `CREATED`, `LIVE`, `ENDED` |
@@ -332,7 +332,7 @@
   - 만든 질문이 `questionCount`(jd + resume)보다 모자라면(자료가 적은 지원자, 서로 겹치거나 금지 항목에 걸려 빠진 질문) Agent가 모자란 만큼 채운다(2026-11-30 더함). ① 모자란 수만큼 한 번 더 만든다: 이미 만든 질문과 겹치지 않게, 질문 유형이 있으면 앞(우선순위가 높은) 유형부터. 이 질문은 `fallback: false` 다. ② 위의 "질문이 하나도 없는 유형의 `fallback`"을 넣는다. ③ 그래도 모자라면 관리자가 적어 둔 글을 우선순위 순으로 넣는다: 먼저 유형마다의 `fallback`, 다음에 `examples` 의 줄을 한 줄씩(첫 줄을 모든 유형에서, 그다음 둘째 줄). 이 질문은 `fallback: true` 다. 질문 유형이 없으면 ①만 한다. 다 해도 모자라면 모자란 채로 준다(백엔드는 그 면접을 "질문 수 부족"으로 보여 준다).
   - Agent에 반영했다(2026-11-29). 실제 모델로 확인한 것은 아니다.
 - **Agent에 `persona`와 `predictedFollowUps`를 반영했다(2026-11-30. 실제 모델로 확인한 것은 아니다).** `persona`는 질문을 만드는 프롬프트에 싣는다(요약에는 싣지 않는다). `predictedFollowUps`가 1 이상이면 질문이 다 정해진 뒤 한 번의 호출로 질문마다 그 수만큼 `followUps`를 만든다(`persona.followUpGuide`를 반영한다. 대체 질문에도 붙인다). 금지 항목이 있거나 원래 질문과 겹치는 것은 빼므로 그 수보다 적을 수 있고, 만들지 못하면 `followUps`는 빈 배열이다(질문은 그대로 준다). `predictedFollowUps`가 없거나 0이면 `followUps`는 빈 배열이다.
-- **앞 면접의 결과 `previousInterviews`(선택. 2026-12-21 더함. 사용자 결정 "기술 먼저 만들고 HR 은 기술면접 뒤에")**: 경력(`track: EXPERIENCED`)의 인성 면접(`interviewType: PERSONALITY`. HR면접)의 ②(`parts` 에 `CHECK_POINTS`)와 ③(`parts: ["QUESTIONS"]`)에만, 그 지원자의 끝난 기술면접(`JOB`)의 AI 리포트(4.3 `ReportContent`)가 있을 때 싣는다. 없으면 보내지 않고, 그때는 지금까지와 같다.
+- **앞 면접의 결과 `previousInterviews`(선택. 2026-12-21 더함. 사용자 결정 "기술 먼저 만들고 HR 은 기술면접 뒤에")**: 경력(`track: EXPERIENCED`)의 인성 면접(`interviewType: PERSONALITY`. HR면접)의 ②(`parts` 에 `CHECK_POINTS`)와 ③(`parts: ["QUESTIONS"]`)에만, 그 지원자의 끝난 기술면접(`JOB`)의 AI 리포트(4.3 `ReportContent`)가 있을 때 싣는다. 없으면 보내지 않고, 그때는 지금까지와 같다. 여기의 `interviewType` 은 Agent 로 가는 값이라 `JOB` · `PERSONALITY` 다(백엔드의 경력 코드로는 `TECH` · `HR`. 1장).
   - 모양: `"previousInterviews": [ { "interviewType": "JOB", "interviewTypeName": "기술면접", "headline": "...", "overallComment": "...", "strengths": ["..."], "concerns": ["..."], "nextRoundChecks": ["..."], "checkResults": [ { "title": "...", "status": "PARTIAL", "finding": "..." } ] } ]`. 값은 그 면접의 AI 리포트에서 옮긴다(글은 줄마다 300자, 목록은 5줄, `checkResults` 는 10줄까지). 받아 적은 대화 · 지원자 이름 · 면접위원 이름은 싣지 않는다.
   - Agent 는 ② 확인할 점에서 앞 면접이 **확인하지 못한 것**(`checkResults` 의 `NOT_CONFIRMED` · `PARTIAL`, `nextRoundChecks`, `concerns`) 가운데 그 질문 유형의 `purpose` 와 관계있는 것을 우선해서 고르고, 이미 확인된 것(`CONFIRMED`)을 다시 묻는 확인할 점은 쓰지 않는다. ③ 질문은 확인할 점이 앞 면접과 이어질 때 그 내용을 이어서 묻는다. 앞 면접의 평가를 사실로 단정해 쓰지 않고("기술면접에서 부족했던" 같은 표현 금지), 질문 유형 · 순서 · 금지 질문 규칙은 그대로다. 면접 종류별 요약(`KIND_SUMMARY`)에는 쓰지 않는다(지원자 자료의 사실만). 금지 항목이 든 줄은 Agent 가 빼고 쓴다.
   - 실제 모델로 확인한 것은 아니다.
@@ -505,7 +505,7 @@
 
 - **에이전트 = 면접 종류 하나.** 구분(`track`) → 유형(`applicantType`) → 면접 종류 여러 개. 면접 종류마다 질문 유형, 질문 생성 설정, 꼬리 질문 추천, 리포트 작성 설정을 가진다.
 - 유형은 정해진 일곱 가지다: 신입 `OPEN` 공채 · `INTERN` 인턴 · `SCHOLARSHIP` 장학생, 경력 `PHD` 신입박사 · `CAREER` 기업경력 · `CAREER_PHD` 기업경력+박사 · `CAREER_MASTER` 기업경력+석사. 유형마다 면접 종류 둘(`JOB`, `PERSONALITY`)로 시작한다. 처음 이름은 구분마다 다르다: 신입은 기술면접 · 임원면접, **경력은 기술면접 · HR면접**(2026-12-17 고객 요청. 코드는 같다. 이름은 관리자가 고칠 수 있으므로 화면은 서버가 준 이름을 쓴다). 질문 유형은 빈 채로 시작한다.
-- **면접 종류의 순서(2026-12-18 바꿈. 사용자 결정)**: 면접 종류를 한 화면 · 한 파일에 늘어놓는 곳은 모두 **직무(`JOB`. 경력은 기술면접) → 인성(`PERSONALITY`. 경력은 HR면접) → 그 밖의 면접 종류(더한 순서)** 다. 면접은 대개 직무를 먼저 보고 인성을 보기 때문이다. 서버가 한 곳에서 정한다: 에이전트 목록(`GET /agents`. 유형 안의 순서 `order`), 지원자 목록의 `interviewKinds[]` · `questions[]` · `schedules[]`, 지원자 한 명의 `interviews[]`, 신입 면접 일정의 `kinds[]` · 조 순서 · 일정 파일 칸, 엑셀에 넣을 줄(신입 질문 `kinds` · 지원자마다의 `interviews[]`, 신입 일정 `files[]`). 앞에는 인성 → 직무였다(에이전트 ID 순). 화면은 서버가 준 순서를 그대로 쓴다.
+- **면접 종류의 순서(2026-12-18 바꿈. 사용자 결정)**: 면접 종류를 한 화면 · 한 파일에 늘어놓는 곳은 모두 **직무(신입 `JOB` · 경력 `TECH`) → 인성(신입 `PERSONALITY` · 경력 `HR`) → 그 밖의 면접 종류(더한 순서)** 다. 면접은 대개 직무를 먼저 보고 인성을 보기 때문이다. 서버가 한 곳에서 정한다: 에이전트 목록(`GET /agents`. 유형 안의 순서 `order`), 지원자 목록의 `interviewKinds[]` · `questions[]` · `schedules[]`, 지원자 한 명의 `interviews[]`, 신입 면접 일정의 `kinds[]` · 조 순서 · 일정 파일 칸, 엑셀에 넣을 줄(신입 질문 `kinds` · 지원자마다의 `interviews[]`, 신입 일정 `files[]`). 앞에는 인성 → 직무였다(에이전트 ID 순). 화면은 서버가 준 순서를 그대로 쓴다.
 - 경로의 기준은 `/api/v1`. **모두 ADMIN 만** 쓴다(아니면 `403 FORBIDDEN`). 없는 에이전트는 `404 AGENT_NOT_FOUND`.
 - 이 절의 입력 오류 코드는 `VALIDATION` 이다(다른 절의 `VALIDATION_FAILED` 와 다르다. 합의할 때 하나로 맞춘다).
 - 글 칸은 앞뒤 공백을 떼고 저장한다. 비어 있는 글은 응답에서 `""` 이다.
@@ -544,7 +544,7 @@
 
 ```json
 // Agent
-{ "id": "AGT2026120500000009", "track": "EXPERIENCED", "applicantType": "CAREER", "interviewType": "PERSONALITY", "name": "HR면접", "order": 1,
+{ "id": "AGT2026120500000009", "track": "EXPERIENCED", "applicantType": "CAREER", "interviewType": "HR", "name": "HR면접", "order": 1,
   "liveEnabled": true, "enabled": true,
   "questionTypes": [ { "id": "QTP2026120500000041", "name": "지원 동기와 기대", "enabled": true } ],
   "maxQuestions": 5, "maxFollowUps": 2, "followUpCount": 2, "reportItemCount": 3,
@@ -894,7 +894,7 @@
 ```
 
 - 에이전트 찾기: 면접의 `track` + 지원자의 유형(`applicantType` 의 이름을 유형 코드로) + 면접의 종류(`interviewType` 의 이름을 면접 종류 코드로). 에이전트의 사용 여부 · 면접 AI 사용 여부는 여기서 보지 않는다.
-- `null` 이 되는 경우: 지원자의 유형을 모를 때(`applicantType: null`), 유형이 그 `track` 의 것이 아닐 때, 그 유형에 `JOB` · `PERSONALITY` 코드의 면접 종류가 없을 때.
+- `null` 이 되는 경우: 지원자의 유형을 모를 때(`applicantType: null`), 유형이 그 `track` 의 것이 아닐 때, 그 유형에 그 코드(신입 `JOB` · `PERSONALITY`, 경력 `TECH` · `HR`)의 면접 종류가 없을 때.
 - 유형 코드 `CAREER_PHD`(기업경력+박사)의 에이전트도 찾아진다(2026-12-06 확인: 유형은 코드 글자로 견준다. 앞의 "찾아지지 않는다"는 옛 enum 때의 설명이었다).
 - 이 응답에 지원자의 이름 · 번호 등 블라인드 항목은 더하지 않았다.
 - 입장권의 `LIVE_DISABLED` 판단: 2026-12-06 부터 그 면접의 에이전트를 본다(17장). 에이전트가 맞춰져 있고 사용 중(`enabled`)이며 실시간 기능을 쓰면(`liveEnabled`) 입장권을 주고, 아니면 `409 LIVE_DISABLED` 다. 앞에는 백엔드 설정 `app.live.*`(구분별)로 정했는데 그 설정은 없앴다.
@@ -1418,11 +1418,11 @@
     - 질문이 잠긴 면접 종류가 **하나라도** 있으면(면접일이 지났거나 면접을 시작했다. 당일은 잠기지 않는다) 사전 리포트와 질문을 모두 그대로 둔다(`BRIEF_LOCKED` 와 같은 규칙). 앞에는 잠긴 면접 종류의 질문만 그대로 두고 사전 리포트는 다시 만들었다.
     - 사전 리포트나 질문을 만드는 중에 추출이 끝나면, 만들기가 끝난 뒤에 다시 견주어 다시 만든다. 앞에는 건너뛰어 옛 질문이 남았다.
   - 오류가 나면 `maxAttempts`(기본 3)번까지 5분 뒤에 다시 시도한다(`RETRY`). 만드는 중인 채 30분을 넘긴 줄은 오류로 친다. 설정은 `app.experienced.generation.*` 다.
-  - **HR면접은 기술면접 뒤에 만든다(2026-12-21 더함. 사용자 결정)**: 인성 면접(`PERSONALITY`)의 면접 종류별 리포트 · 질문은 그 지원자의 기술면접(`JOB`)이 끝나기를 기다렸다가, 기술면접의 AI 리포트를 Agent 요청에 실어(4.1 `previousInterviews`) 만든다. 사전 리포트의 공통 부분과 기술면접의 것은 지금까지와 같이 바로 만든다. 신입은 그대로다.
+  - **HR면접은 기술면접 뒤에 만든다(2026-12-21 더함. 사용자 결정)**: HR면접(`HR`)의 면접 종류별 리포트 · 질문은 그 지원자의 기술면접(`TECH`)이 끝나기를 기다렸다가, 기술면접의 AI 리포트를 Agent 요청에 실어(4.1 `previousInterviews`) 만든다. 사전 리포트의 공통 부분과 기술면접의 것은 지금까지와 같이 바로 만든다. 신입은 그대로다.
     - 기다리는 때: 그 지원자에게 짝이 맞은(`MATCHED`) 기술면접 일정이 있고, 그 면접이 끝나지 않았고, 예정한 끝 시각이 지나지 않았고, HR면접 일정이 없거나 기술면접보다 뒤일 때. 기술면접이 끝난 뒤 그 AI 리포트 작업이 끝날 때까지(성공 또는 끝내 실패)도 이어서 기다린다. 그 밖에는(기술면접 일정이 없다 · HR면접이 먼저다 · 기술면접을 하지 않고 끝 시각이 지났다) 기다리지 않고 지금까지와 같이 만든다.
     - 만드는 때: 기술면접의 AI 리포트 작업이 끝났을 때(성공하면 실어서, 끝내 실패하면 없이). 그때 HR면접 것이 이미 있어도 잠기지 않았으면 면접 종류별 리포트와 질문을 다시 만든다(까닭 `PREVIOUS_INTERVIEW`). 잠겼으면(면접일 다음 날부터 · 면접을 시작했다) 그대로 둔다. 기다리는 동안 예정한 끝 시각이 지난 것은 다음 불러오기 때 만든다.
     - 사람이 누르는 "다시 만들기"(지원자 하나 · 한꺼번에)는 기다리지 않고 바로 만든다. 끝난 기술면접의 AI 리포트가 있으면 싣는다.
-    - 화면에 주는 값: 지원자 상세의 `interviews[]`(11.2)와 면접위원의 면접 하나(12.2)에 `waitingFor`(기다리는 면접 종류의 코드. 지금은 `"JOB"` 또는 `null`. 기다리는 동안 그 면접 종류의 `status` 는 `NONE` 이다)와 `previousInterview`(인성 면접에만. 그 지원자의 끝난 기술면접 AI 리포트의 요약 `{ interviewType, interviewTypeName, endedAt, headline, strengths[], concerns[], nextRoundChecks[] }`. 리포트가 없으면 `null`. 지금의 값이다: 질문을 만들 때 실은 값을 따로 저장하지 않는다). 지원자 목록 줄의 면접 종류별 질문 상태(`items[].questions[]`)에도 `waitingFor` 를 싣는다. 기다리는 것은 "확인 필요"가 아니다: `check` · 확인 필요 수 · `regenTargets` · 한꺼번에 만들기의 확인(`regenerate-check`)에 넣지 않는다.
+    - 화면에 주는 값: 지원자 상세의 `interviews[]`(11.2)와 면접위원의 면접 하나(12.2)에 `waitingFor`(기다리는 면접 종류의 코드. 지금은 `"TECH"` 또는 `null`. 2026-12-24 에 `"JOB"` 에서 바꿈. 기다리는 동안 그 면접 종류의 `status` 는 `NONE` 이다)와 `previousInterview`(인성 면접에만. 그 지원자의 끝난 기술면접 AI 리포트의 요약 `{ interviewType, interviewTypeName, endedAt, headline, strengths[], concerns[], nextRoundChecks[] }`. 리포트가 없으면 `null`. 지금의 값이다: 질문을 만들 때 실은 값을 따로 저장하지 않는다). 지원자 목록 줄의 면접 종류별 질문 상태(`items[].questions[]`)에도 `waitingFor` 를 싣는다. 기다리는 것은 "확인 필요"가 아니다: `check` · 확인 필요 수 · `regenTargets` · 한꺼번에 만들기의 확인(`regenerate-check`)에 넣지 않는다.
     - `app.experienced.hr-after-job`(기본 true)로 끈다. 끄면 지금까지와 같이 한꺼번에 만든다.
   - 스스로 만드는 것은 `app.experienced.generate-on-sync`(기본 true)로 끈다. 정해진 때에 한꺼번에 만드는 자동 생성은 없다(`lastBatchAt` · `nextBatchAt` 은 `null`).
   - 면접 방(17장)은 이 기본 질문 묶음을 바로 읽는다(2026-12-06. 앞에는 옛 면접의 질문으로 옮겨 적었다).
@@ -1437,7 +1437,7 @@
   - 지원자 목록 · 요약 · 확인 필요는 기본 묶음만 센다. 면접위원 묶음(면접위원이 다시 만든 질문)은 2026-12-15 에 없앴다(DB 에서 지웠다. 그 질문을 가리키던 면접 방 기록은 옮겨 적은 원래 질문으로 다시 잇는다).
 - **사전 리포트만 다시 만들기(2026-12-09 더함)**: 10.3 의 같은 이름의 규칙과 같다(`POST /experienced/applicants/{applicantId}/pre-interview-report/regenerate`). 질문이 잠긴 면접 종류가 있거나 면접일이 지난 지원자면 409 `BRIEF_LOCKED`, 공통 부분이나 면접 종류별 리포트를 만드는 중이면 409 `BRIEF_RUNNING`. 공통 부분과 함께 질문을 만들 수 있는 면접 종류(맞춘 일정이 있고 쓰는 것)의 면접 종류별 리포트도 다시 만든다(2026-12-15). 다시 추출이 끝난 뒤의 자동 다시 만들기(사전 리포트와 질문을 함께)는 그대로다.
 - **질문 잠금**: 그 면접 종류의 면접일이 지났거나, 면접을 시작했거나, 지원자의 마지막 면접일이 지났으면 다시 만들 수 없다. **면접일 당일에는 면접을 시작하기 전까지 잠기지 않는다**(2026-12-16 사용자 결정. 신입과 같다. 앞에는 당일부터 잠겼다). 가져올 때의 자동 생성도 당일 것을 만든다.
-- 지금 질문을 만들 수 있는 면접 종류는 코드가 `JOB` · `PERSONALITY` 인 것뿐이다. 그 밖의 코드는 `FAILED`("맞는 면접 종류가 없습니다")로 보이고, 그 코드의 일정은 면접을 만들지 않는다.
+- 지금 질문을 만들 수 있는 면접 종류는 코드가 `TECH` · `HR` 인 것뿐이다(2026-12-24 바꿈. 앞에는 `JOB` · `PERSONALITY`). 그 밖의 코드는 `FAILED`("맞는 면접 종류가 없습니다")로 보이고, 그 코드의 일정은 면접을 만들지 않는다.
 - **첨부파일**(2026-12-05. 새 DB 구상 `experienced-db.md` 2절 5번): 불러올 때 새로 받은 지원자의 목록만 받기 전(`WAITING`)으로 넣는다. 원본 파일은 불러오기가 끝난 뒤 하나씩 받아 파일 저장소에 두고(DB 에 넣지 않는다) 글자를 뽑는다. 받지 못하면 `DOWNLOAD_FAILED`. 이미 있는 지원자의 파일은 다시 받지 않는다.
 - **다시 추출**: 받아 둔 원본으로 다시 뽑는다. 원본이 없으면(받기 실패) 파일부터 다시 받는다. `round`(다시 추출한 횟수)가 1 늘고 `reextractedBy` 에 누른 사람의 이름이 나온다(녹스아이디를 저장하고 이름은 사내 사람 정보(`USERS`)에서 찾는다. 없으면 `-`).
   - 앞에 뽑은 글이 있는데 다시 추출이 실패하거나, 정상이던 파일이 글자 적음으로 나오면 **앞의 글과 상태를 그대로 두고** `reason` 에 까닭을 적는다(2026-12-16 더함). `round` · `reextractedBy` · `extractedAt` 은 이번 시도의 것이다.
@@ -1547,7 +1547,7 @@
 
 - `{id}` 는 경력 면접 키(11장의 `interviewId`, `EIV…`)다. 면접 방 · 질문(17장)이 같은 키를 쓴다.
 - **면접 키 찾기(2026-12-18 사용자 결정)**: 경력 면접 화면의 주소는 면접 키 대신 **면접 종류 코드와 지원자 번호**로 만든다(글로벌인재채용이 두 값을 함께 써서, 주소를 따로 주고받지 않고 바로가기를 만든다). 면접 전 `/interviews/exp/{interviewType}/{applicantId}`, 면접 방은 끝에 `/room`, 면접 후는 끝에 `/review`. 화면은 이 API 로 면접 키를 찾은 뒤 위의 면접 하나를 읽는다. API 의 `{id}`(면접 하나 · 면접 방 · 질문)는 그대로 면접 키다.
-  - `interviewType`: 채용 시스템이 준 면접 종류 코드 그대로(11장 일정 한 줄의 `interviewType`. 예 `JOB` · `PERSONALITY`). `applicantId`: 지원자 번호. 둘 다 꼭 준다(없으면 400 `VALIDATION_FAILED`).
+  - `interviewType`: 채용 시스템이 준 면접 종류 코드 그대로(11장 일정 한 줄의 `interviewType`. 예 `TECH` · `HR`). `applicantId`: 지원자 번호. 둘 다 꼭 준다(없으면 400 `VALIDATION_FAILED`).
   - 지원자 한 명에게 같은 종류의 면접은 하나다. 겹쳐 들어온 일정은 하나만 짝이 맞고(`MATCHED`) 나머지는 `DUPLICATE` 로 남으므로(11.3), 짝이 맞은 일정을 먼저 고른다(없으면 남은 일정을 본다). 그래도 둘 이상이면 고르지 않고 409 `EXP_INTERVIEW_AMBIGUOUS`. 그래서 겹친(`DUPLICATE`) 일정은 이 주소로 열 수 없고, 내 면접 목록(화면)은 그 줄을 "겹친 일정"으로 보이며 열지 않는다.
   - 그런 일정이 없으면(아직 가져오지 않았다) 404 `EXP_INTERVIEW_NOT_READY`. 있지만 내가 면접위원이 아니면 404 `MY_INTERVIEW_NOT_FOUND`.
 - 목록의 한 줄: 관리자 경력의 일정 한 줄(11.2) + `report`(끝난 면접의 리포트 작업 상태, 아니면 `null`).
@@ -1828,7 +1828,7 @@ Agent `/health` 응답에 더한 값(4장):
 
 ## 18. 신입 사전 리포트 · 질문: 새 Agent (2026-12-24. 옮기는 중)
 
-다른 팀이 만든 새 Agent 를 신입 사전 리포트 · 질문부터 옮긴다. **새 Agent 의 약속을 그대로 따르고, 다른 점은 백엔드가 맞춘다.** 18.3 의 조회는 백엔드에, 18.2 의 경로는 Agent 에 있다(2026-12-24). 백엔드는 신입의 사전 리포트(`/new_grad/pre_report`), 처음부터 만드는 질문(`/new_grad/pre_questions`. 함께 온 페르소나별 판도 저장한다), 고른 질문 · 예상 꼬리질문만 다시 만들기(`/new_grad/regenerate_question` · `/new_grad/regenerate_follow_up`), 판이 오지 않은 페르소나의 질문(`/new_grad/persona_questions`)을 모두 18.2 로 만든다(2026-12-24). 신입은 4.1 ~ 4.1.2 를 쓰지 않는다. 경력은 그대로 4장이다.
+다른 팀이 만든 새 Agent 를 신입 사전 리포트 · 질문부터 옮긴다. **새 Agent 의 약속을 그대로 따르고, 다른 점은 백엔드가 맞춘다.** 18.3 의 조회는 백엔드에, 18.2 의 경로는 Agent 에 있다(2026-12-24). 백엔드는 신입의 사전 리포트(`/new_grad/pre_report`), 처음부터 만드는 질문(`/new_grad/pre_questions`. 함께 온 페르소나별 판도 저장한다), 고른 질문 · 예상 꼬리질문만 다시 만들기(`/new_grad/regenerate_question` · `/new_grad/regenerate_follow_up`), 판이 오지 않은 페르소나의 질문(`/new_grad/persona_questions`)을 모두 18.2 로 만든다(2026-12-24). 신입은 4.1 ~ 4.1.2 를 쓰지 않는다. 경력은 면접 전 다섯 작업을 18.5 로 옮기는 중이고(2026-12-24), 다 옮길 때까지 4장으로 돈다.
 
 지금까지와 다른 점:
 
@@ -1997,6 +1997,77 @@ Agent 가 만드는 동안 읽는 조회다. 모두 GET 이고 10초 안에 답�
 
 백엔드의 다시 시도는 지금 규칙(10장) 그대로다.
 
-### 18.5 아직 적지 않은 것
+### 18.5 경력: 면접 전 다섯 작업 (2026-12-24 더함. 옮기는 중)
 
-- 경력(`/experienced/…`)과 그 조회(꼬리질문 지침, 리포트 지침, 방 정보 등)는 신입을 다 옮긴 뒤에 적는다.
+경력의 사전 리포트 · 질문 · 다시 만들기도 신입과 같은 방식으로 옮긴다. **이 절은 옮길 모양을 먼저 적은 것이다.** 경로와 조회를 단계마다 만들고, 다 만들 때까지 경력은 4.1 ~ 4.1.2 로 돈다(18.3 의 조회는 그때까지 `EXPERIENCED` 에 400 이다). 여기 적지 않은 것은 18.1 ~ 18.4 와 같다.
+
+**값**
+
+| 값 | 경력에서의 뜻 |
+| --- | --- |
+| `applicant_id` | 지원자 번호(`ITV_EXP_APLCNT_MST.APLCNT_NO`) 그대로다. `/` · `?` · `#` · `%` 가 든 지원자는 보내지 않고 실패로 남긴다(신입과 같다). Agent 는 이 값을 조회에만 쓰고 AI 지시문에는 넣지 않는다 |
+| `applicantType` | 늘 `EXPERIENCED`. Agent 가 경로(`/experienced`)로 정해 조회에 붙인다 |
+| `detail_type` · `detailType` | 경력 유형. **백엔드가 보낼 때와 조회를 받을 때 바꾼다**: `CAREER` ↔ `CORP_CAREER`(기업경력), `CAREER_PHD` ↔ `CORP_CAREER_PHD`(기업경력+박사), `CAREER_MASTER` ↔ `CORP_CAREER_MASTER`(기업경력+석사), `PHD` ↔ `NEW_PHD`(신입박사). DB · 화면 · 11장의 값은 그대로다. 유형을 정하지 못한 지원자는 부르지 않는다 |
+| `interview_type` · `interviewType` | `JOB`(기술면접) · `PERSONALITY`(HR면접). 백엔드가 경력 코드 `TECH` · `HR` 을 이 값으로 바꿔 보내고, 조회(18.3)에서 받은 값은 `JOB` → `TECH`, `PERSONALITY` → `HR` 로 바꿔서 찾는다(1장. 2026-12-24) |
+| `job_id` | 경력도 `applicant_id` 와 같은 값이다(JD 를 그 지원자의 코드 넷으로 찾는다) |
+
+**경로** (백엔드 → Agent. 접두사 없음, `X-API-Key`)
+
+| 메서드 | 경로 | 신입과 다른 점 |
+| --- | --- | --- |
+| POST | `/experienced/pre_report` | **면접 종류마다 한 번** 부른다. 요청에 `interview_type` 이 있다 |
+| POST | `/experienced/pre_questions` | 질문마다 첫 질문 지수 `first_question_index` 가 붙는다 |
+| POST | `/experienced/regenerate_question` | 다시 만든 질문에 첫 질문 지수가 붙는다 |
+| POST | `/experienced/regenerate_follow_up` | 없음 |
+| POST | `/experienced/persona_questions` | 없음 |
+
+**사전 리포트** `POST /experienced/pre_report`
+
+```json
+{ "applicant_id": "EX-2026-0023", "detail_type": "CORP_CAREER", "interview_type": "JOB" }
+```
+
+```json
+{
+  "applicant_id": "EX-2026-0023",
+  "interview_type": "JOB",
+  "generation_key": { "applicant_type": "EXPERIENCED", "detail_type": "CORP_CAREER", "interview_type": "JOB" },
+  "used_jd": true,
+  "key_careers": [ { "title": "…", "summary": "…", "evidence": [ { "source": "근무경력 > …", "quote": "…" } ] } ],
+  "verification_items": [ { "question_type_code": "QTP2026120500000051", "issue": "…", "reason": "…", "priority": 1, "evidence": [] } ]
+}
+```
+
+- 응답은 18.2 의 `reports[]` 한 건에 `applicant_id` 를 붙인 모양이다(`reports` 로 감싸지 않는다).
+- 백엔드는 그 유형에 에이전트가 있고 켜진 면접 종류마다 한 번씩 부른다. Agent 는 질문 유형이 비어 있어도 422 를 주지 않으므로, 에이전트가 없거나 꺼진 면접 종류는 백엔드가 부르지 않는다.
+- 핵심 이력을 한 건도 못 만들면 502 `EMPTY_RESULT` 다.
+
+**질문** `POST /experienced/pre_questions`
+
+요청과 응답은 18.2 의 `/new_grad/pre_questions` 와 같고, `questions[]` 마다 아래 칸이 더 있다.
+
+```json
+"first_question_index": { "score": 72, "reason": "…" }
+```
+
+- `score` 는 그 질문이 면접을 여는 첫 질문으로 얼마나 알맞은지를 0 ~ 100 으로 매긴 값이고 `reason` 은 그 까닭 한 문장이다. 백엔드는 `score` 를 질문의 첫 질문 지수로 저장한다(화면에는 11.2 의 `firstScore`).
+- Agent 는 AI 를 "2 + 페르소나 수"만큼 부른다(질문, 첫 질문 지수, 페르소나마다). 지수가 질문 하나라도 빠지면 그 호출 전체가 502 `INVALID_LLM_OUTPUT` 이고, 백엔드는 다시 시도한다.
+- `/experienced/regenerate_question` 의 응답 `question` 에도 같은 칸이 있다. 다시 만든 질문의 지수만 새로 매기고 다른 질문의 지수는 그대로다.
+- 경력에도 답변 유형, 대체 질문 표시는 없다.
+
+**조회** (Agent → 백엔드. 18.3 의 다섯 경로가 `applicantType=EXPERIENCED` 를 받는다)
+
+- **지원자**: `profile` 은 지금 4.1 의 경력 `candidate.profile` 과 같은 것이다(이름 · 지원자 번호 · 학교명 · 병역은 없고, 글 속의 이름 · 학교명 · 연락처는 가린 값). **첨부파일에서 뽑은 글은 지금처럼 `profile` 의 「첨부파일」(문서유형 · 내용)에 든다. `attachments` 는 빈 배열이고 파일 이름은 보내지 않는다.** 없는 지원자는 404 `APPLICANT_NOT_FOUND`.
+- **질문 유형 · 생성 설정**: 구분이 경력인 그 유형 × 면접 종류의 에이전트 것이다. 모양과 규칙은 18.3 과 같다.
+- **JD**: 경력 JD 표(`ITV_EXP_JD_MST`)에서 지원자의 사업부 · 대 · 중 · 소직무 코드 넷이 모두 같은 줄(여럿이면 가장 늦게 고친 것)을 준다. `title` 은 "소직무 이름 (사업부 이름 · 대직무 이름 · 중직무 이름)", `responsibilities` 담당업무, `requirements` 필요역량, `preferred` 우대역량이다. **맞는 줄이 없으면 404 가 아니라 `title` 만 채우고(없으면 빈 글) 나머지는 빈 글로 답한다.** JD 는 기술면접(`JOB`)에만 쓰인다(4.1 에서는 면접 종류와 상관없이 실었다).
+- **페르소나**: 18.3 과 같다(신입 · 경력이 같은 목록을 쓴다).
+
+**오류**: 18.4 와 같다. 경력 경로에 경력 것이 아닌 `detail_type` 을 보내면 422 `INVALID_TYPE_COMBINATION`, 첫 질문 지수가 빠지면 502 `INVALID_LLM_OUTPUT` 이다.
+
+백엔드의 작업 줄 · 다시 시도 · 자동 만들기(첨부파일이 다 끝나면 시작, HR면접은 기술면접 뒤, 잠김) · 사전 리포트가 쓴 첨부파일 기록은 지금 그대로다(11.3).
+
+### 18.6 아직 적지 않은 것
+
+- 경력의 면접 중(`WS /experienced/live/…`)과 면접 뒤 리포트(`/experienced/evaluation_report`), 그 조회(꼬리질문 지침, 리포트 지침, 저장된 사전 리포트, 방 정보 등)는 면접위원 쪽을 옮길 때 적는다. 그때까지 4.2 ~ 4.4 와 5장이 그대로 돈다.
+- HR면접이 앞선 기술면접의 결과를 보는 방법(4.1 의 `previousInterviews`)은 경력 사전 리포트를 옮기는 단계에서 정해 적는다. 새 요청에는 이 자리가 없다.
+- 화면이 받는 경력 응답(11.2 · 12.2 의 사전 리포트 · 질문)이 새 모양으로 바뀌는 것, 첫 질문 지수의 까닭(`reason`)과 질문 선정 근거를 저장할지는 백엔드 · 화면을 옮기는 단계에서 정해 적는다.
