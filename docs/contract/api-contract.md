@@ -1964,13 +1964,13 @@ Agent 가 만드는 동안 읽는 조회다. 모두 GET 이고 10초 안에 답�
 
 | 경로 | 언제 | 응답 |
 | --- | --- | --- |
-| `/applicants/{applicantId}?applicantType=NEW_GRAD` | 페르소나별 판만 다시 만들기를 뺀 모든 작업 | `{ applicant_id, job_id, profile, attachments }` |
+| `/applicants/{applicantId}?applicantType=` | 페르소나별 판만 다시 만들기를 뺀 모든 작업 | `{ applicant_id, job_id, profile, attachments }` |
 | `/question-type-rules?applicantType=&detailType=&interviewType=` | 사전 리포트, 질문, 질문 다시 만들기 | 배열. `{ code, name, description, generation_criteria, priority, examples[], banned_questions[], purpose, target_condition }` |
 | `/jobs/{jobId}/jd` | `JOB` 일 때만(페르소나별 판만 다시 만들기는 부르지 않는다) | `{ job_id, title, responsibilities, requirements, preferred, introduction, recommended_courses }` |
 | `/generation-settings?applicantType=&detailType=&interviewType=` | 질문, 질문 다시 만들기 | `{ max_questions, max_follow_ups, banned_questions[] }` |
 | `/personas` | 질문, 두 다시 만들기, 페르소나별 판 | 배열. `{ persona_id, name, style, question_length, follow_up_guide, banned_rules[], description }` |
 
-- **지원자**: `profile` 은 지금 4.1 의 `candidate.profile` 과 같은 것이다(에이전트 관리의 대상 조건에 든 항목만, 이름 · 학교명 · 연락처는 가린 값). 구조는 백엔드가 정하고 Agent 는 받은 그대로 프롬프트에 넣는다. `attachments` 는 신입은 빈 배열이다. 없는 지원자는 404 `APPLICANT_NOT_FOUND`. `applicantType` 이 `NEW_GRAD` 가 아니면 400 이다(경력은 아직 받지 않는다. 유형을 받는 다른 조회도 같다).
+- **지원자**: `profile` 은 지금 4.1 의 `candidate.profile` 과 같은 것이다(에이전트 관리의 대상 조건에 든 항목만, 이름 · 학교명 · 연락처는 가린 값). 구조는 백엔드가 정하고 Agent 는 받은 그대로 프롬프트에 넣는다. `attachments` 는 신입은 빈 배열이다. 없는 지원자는 404 `APPLICANT_NOT_FOUND`. `applicantType` 은 `NEW_GRAD` · `EXPERIENCED` 를 받고(경력은 18.5. 2026-12-24 더함) 그 밖의 값은 400 이다(유형을 받는 다른 조회도 같다).
 - **질문 유형**: 그 구분 × 유형 × 면접 종류의 에이전트가 쓰는 유형만, `priority` 는 순위(작을수록 먼저)다. `examples` · `banned_questions` 는 여러 줄 글을 줄마다 나눈 것이다. `purpose`(확인하려는 것)와 `target_condition`(이 유형을 쓸 지원자의 조건 글. 모든 지원자면 빈 글)은 우리가 더 싣는 칸이다. 에이전트가 없거나 꺼져 있으면 빈 배열이다(그 면접 종류는 만들지 않는다).
 - **JD**: 신입 JD 표에서 지원자의 지원부문 · 지원직군이 같은 줄을 준다(`title` 지원직군, `responsibilities` 담당업무, `requirements` 필요역량, `preferred` 우대역량. 더 싣는 칸: `introduction` 직무 소개, `recommended_courses` 추천 과목). **맞는 줄이 없으면 404 가 아니라 `title`(지원직군)만 채우고 나머지는 빈 글로 답한다.** 그래야 JD 가 없어도 기술면접 질문이 만들어진다.
 - **생성 설정**: 그 에이전트의 질문 수(1 ~ 10), 예상 꼬리질문 수(0 ~ 4), 공통 금지 질문(줄마다)이다. 에이전트가 없거나 꺼져 있으면 404 `AGENT_NOT_FOUND`.
@@ -1999,7 +1999,7 @@ Agent 가 만드는 동안 읽는 조회다. 모두 GET 이고 10초 안에 답�
 
 ### 18.5 경력: 면접 전 다섯 작업 (2026-12-24 더함. 옮기는 중)
 
-경력의 사전 리포트 · 질문 · 다시 만들기도 신입과 같은 방식으로 옮긴다. **이 절은 옮길 모양을 먼저 적은 것이다.** 경로와 조회를 단계마다 만들고, 다 만들 때까지 경력은 4.1 ~ 4.1.2 로 돈다(18.3 의 조회는 그때까지 `EXPERIENCED` 에 400 이다). 여기 적지 않은 것은 18.1 ~ 18.4 와 같다.
+경력의 사전 리포트 · 질문 · 다시 만들기도 신입과 같은 방식으로 옮긴다. **이 절은 옮길 모양을 먼저 적은 것이다.** 경로와 조회를 단계마다 만들고, 다 만들 때까지 경력은 4.1 ~ 4.1.2 로 돈다. **지금 있는 것(2026-12-24): 백엔드의 조회(18.3 이 `EXPERIENCED` 를 받는다). Agent 의 `/experienced/…` 경로는 아직 없다.** 여기 적지 않은 것은 18.1 ~ 18.4 와 같다.
 
 **값**
 
@@ -2058,8 +2058,8 @@ Agent 가 만드는 동안 읽는 조회다. 모두 GET 이고 10초 안에 답�
 **조회** (Agent → 백엔드. 18.3 의 다섯 경로가 `applicantType=EXPERIENCED` 를 받는다)
 
 - **지원자**: `profile` 은 지금 4.1 의 경력 `candidate.profile` 과 같은 것이다(이름 · 지원자 번호 · 학교명 · 병역은 없고, 글 속의 이름 · 학교명 · 연락처는 가린 값). **첨부파일에서 뽑은 글은 지금처럼 `profile` 의 「첨부파일」(문서유형 · 내용)에 든다. `attachments` 는 빈 배열이고 파일 이름은 보내지 않는다.** 없는 지원자는 404 `APPLICANT_NOT_FOUND`.
-- **질문 유형 · 생성 설정**: 구분이 경력인 그 유형 × 면접 종류의 에이전트 것이다. 모양과 규칙은 18.3 과 같다.
-- **JD**: 경력 JD 표(`ITV_EXP_JD_MST`)에서 지원자의 사업부 · 대 · 중 · 소직무 코드 넷이 모두 같은 줄(여럿이면 가장 늦게 고친 것)을 준다. `title` 은 "소직무 이름 (사업부 이름 · 대직무 이름 · 중직무 이름)", `responsibilities` 담당업무, `requirements` 필요역량, `preferred` 우대역량이다. **맞는 줄이 없으면 404 가 아니라 `title` 만 채우고(없으면 빈 글) 나머지는 빈 글로 답한다.** JD 는 기술면접(`JOB`)에만 쓰인다(4.1 에서는 면접 종류와 상관없이 실었다).
+- **질문 유형 · 생성 설정**: 구분이 경력인 그 유형 × 면접 종류의 에이전트 것이다. 모양과 규칙은 18.3 과 같다. 백엔드는 받은 `detailType` · `interviewType` 을 위 표대로 우리 코드로 바꿔 찾는다(`CORP_CAREER` · `JOB` → `CAREER` · `TECH`). 우리 코드로 물어도 같은 답이다.
+- **JD**: 경력 JD 표(`ITV_EXP_JD_MST`)에서 지원자의 사업부 · 대 · 중 · 소직무 코드 넷이 모두 같은 줄(여럿이면 가장 늦게 고친 것)을 준다. `title` 은 "소직무 이름 (사업부 이름 · 대직무 이름 · 중직무 이름)", `responsibilities` 담당업무, `requirements` 필요역량, `preferred` 우대역량이다. **맞는 줄이 없으면 404 가 아니라 `title` 에 지원부서 이름(4.1 의 `jobTitle`. 없으면 빈 글)만 채우고 나머지는 빈 글로 답한다.** `introduction` · `recommended_courses` 는 경력에서는 늘 빈 글이다. JD 는 기술면접(`JOB`)에만 쓰인다(4.1 에서는 면접 종류와 상관없이 실었다). `/jobs/{jobId}/jd` 의 주소에는 신입 · 경력 구분이 없어, 백엔드는 `jobId` 가 경력 지원자 번호이면 경력 JD 를, 아니면 신입(`시즌 ID:접수번호`)으로 찾는다.
 - **페르소나**: 18.3 과 같다(신입 · 경력이 같은 목록을 쓴다).
 
 **오류**: 18.4 와 같다. 경력 경로에 경력 것이 아닌 `detail_type` 을 보내면 422 `INVALID_TYPE_COMBINATION`, 첫 질문 지수가 빠지면 502 `INVALID_LLM_OUTPUT` 이다.
