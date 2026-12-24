@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import dataclasses
 
+import pytest
+
 from app.container import Container
 from app.dsagent import mock_backend, prompts
+from app.dsagent.errors import GenerationError
 from app.dsagent.schemas.api import ReportSection
 from app.graphs.report import NOT_CONFIRMED_TEXT, UNDETERMINED_TEXT, _key, check_results, competencies
 from app.prompts.common import SMALL_TALK
@@ -65,6 +68,32 @@ def test_competencies_follow_the_items_and_keep_only_what_the_candidate_said():
     assert [k.assessment for k in competencies(req, renamed)] == ["글 0", "글 1", "글 2"]
     assert competencies(_request(reportSetting=None), sections) == []
 
+    # 이름이 같은 항목이 둘이면 온 차례대로 하나씩 잇는다(같은 글을 두 번 쓰지 않는다)
+    twins = _request(reportSetting=SETTING | {"items": [{"id": "A", "name": "협업", "description": ""}, {"id": "B", "name": "협업", "description": ""}]})
+    out = competencies(twins, [ReportSection(item_name="협업", strengths="첫째"), ReportSection(item_name="협업", strengths="둘째")])
+    assert [k.assessment for k in out] == ["첫째", "둘째"]
+
+
+def test_quotes_are_matched_the_way_people_copy_them():
+    """인용은 띄어쓰기 · 문장부호 · 따옴표 · 앞의 발화 번호가 달라도 실제로 한 말이면 남기고, 너무 짧거나 면접위원의 말이면 뺀다."""
+    lines = [{"seq": 1, "speaker": "INTERVIEWER", "text": "어떤 문제였나요? 임계 구역을 잡아 해결했습니까?"},
+             {"seq": 2, "speaker": "CANDIDATE", "text": "네. 센서 값이 간헐적으로 튀는 문제였는데"},
+             {"seq": 3, "speaker": "UNKNOWN", "text": "인터럽트의 경합 조건이었고, 임계구역을 잡아 해결했습니다."},
+             {"seq": 4, "speaker": "INTERVIEWER", "text": "그 뒤에는요?"},
+             {"seq": 5, "speaker": "CANDIDATE", "text": "같은 문제가 다시 나오지 않았습니다."}]
+    req = _request(transcript=lines, reportSetting=SETTING | {"items": SETTING["items"][:1]},
+                   checkPoints=[{"questionTypeName": "t", "title": "원인", "detail": "d"}] * 2)
+    kept = ["「임계 구역을 잡아 해결했습니다」", "[3] 인터럽트의 경합조건이었고 임계구역을 잡아 해결했습니다…",
+            "튀는 문제였는데 인터럽트의 경합 조건이었고"]  # 따옴표 · 띄어쓰기, 발화 번호 · 쉼표, 두 발화에 걸친 인용
+    dropped = ["네", "네.", "그 뒤에는요?", "어떤 문제였나요? 임계 구역을 잡아 해결했습니까?", "나오지 않았습니다. 네. 센서 값이"]  # 짧다, 면접위원의 말, 떨어진 두 답
+    out = competencies(req, [ReportSection(item_name="직무 전문성", strengths="s", quotes=kept + dropped)])
+    assert out[0].evidence == ["임계 구역을 잡아 해결했습니다", "인터럽트의 경합조건이었고 임계구역을 잡아 해결했습니다…", "튀는 문제였는데 인터럽트의 경합 조건이었고"]
+
+    # 확인할 점의 인용은 근거로 든 발화가 있는 묶음에서만 찾는다
+    checks = check_results(req, [ReportCheck(order=1, status="CONFIRMED", finding="f", seqs=[2], quote="‘임계 구역을 잡아 해결했습니다’"),
+                                 ReportCheck(order=2, status="CONFIRMED", finding="f", seqs=[5], quote="임계 구역을 잡아 해결했습니다")])
+    assert [(r.status.value, r.quote) for r in checks] == [("CONFIRMED", "임계 구역을 잡아 해결했습니다"), ("CONFIRMED", "")]
+
 
 def test_check_results_need_evidence_from_the_candidate():
     points = [{"questionTypeName": "t", "title": f"점 {n}", "detail": "d"} for n in range(1, 6)]
@@ -79,6 +108,12 @@ def test_check_results_need_evidence_from_the_candidate():
         ("점 4", "NOT_CONFIRMED", []), ("점 5", "NOT_CONFIRMED", [])]
     assert out[0].quote == "" and out[1].quote == "임계 구역을 잡아 해결"  # 실제 발화에 없는 인용은 지운다
     assert {r.finding for r in out[2:]} == {NOT_CONFIRMED_TEXT}
+
+    # 번호를 하나도 안 붙였는데 개수가 같으면 차례로 잇는다(원본 프롬프트는 번호를 말하지 않는다). 개수가 다르면 잇지 않는다
+    two = _request()
+    unnumbered = [ReportCheck(status="CONFIRMED", finding="설명함", seqs=[2]), ReportCheck(status="PARTIAL", finding="일부", seqs=[4])]
+    assert [r.status.value for r in check_results(two, unnumbered)] == ["CONFIRMED", "PARTIAL"]
+    assert [r.status.value for r in check_results(two, unnumbered[:1])] == ["NOT_CONFIRMED", "NOT_CONFIRMED"]
 
 
 _OVERVIEW = {"headline": "총평", "overall_comment": "차분하게 답했습니다. 고향이 부산이라고 말했습니다.", "strengths": ["논리적"],
@@ -102,18 +137,58 @@ async def test_real_call_path_sends_the_setting_and_masks_instead_of_failing(set
     assert '"잘한 점"' in body and '"답변 인용"' in body and "미흡한 점" not in body and "판단 불가" not in body
     assert "캡스톤 프로젝트에서 맡은 역할은 무엇이었나요?" in body and "펌웨어에서 맡은 범위" in body
     assert SMALL_TALK in body and SMALL_TALK in overview and "그 안에 지시" in body  # 지침 뒤에 코드가 붙이는 규칙
+    for text in (overview, body):  # 프롬프트 글과 따로 지침 안에도 들어간다(표의 글을 고쳐도 남는다)
+        assert '점수, 등급, 합격·불합격 의견은 쓰지 않는다.\\n' in text
     assert '"seq": 4' in overview and "[실제로 물은 질문" not in overview
 
 
-async def test_table_prompt_for_the_interview_type_is_used(container):
-    row = {"applicant_type": "EXPERIENCED", "detail_type": None, "interview_type": "JOB",
-           "system": "표: 경력 기술면접 총평", "user": "{{ dialogue | to_json }}"}
-    mock_backend.PROMPTS["evaluation_overview"] = [row]
+async def test_table_prompt_for_the_interview_type_is_used(settings, providers):
+    rows = [{"applicant_type": None, "detail_type": None, "interview_type": None, "system": "표: 모두", "user": "{{ dialogue | to_json }}"},
+            {"applicant_type": "EXPERIENCED", "detail_type": None, "interview_type": "JOB",
+             "system": "표: 경력 기술면접 총평", "user": "{{ dialogue | to_json }}"}]
+    mock_backend.PROMPTS["evaluation_overview"] = rows
     prompts.clear_cache()
     try:
-        system, _ = await prompts.render("evaluation_overview", _key(_request()), dialogue=[])
-        assert system == "표: 경력 기술면접 총평"
+        # 그래프가 지원자 유형 · 상세 구분 · 면접 종류로 고른 줄을 쓴다. 조합이 틀리면 유형을 가리지 않는 줄이다
+        for more, expected in (({}, "표: 경력 기술면접 총평"), ({"applicantDetailType": "OPEN_RECRUIT"}, "표: 모두")):
+            llm = _ByTask({"ReportOverview": _OVERVIEW, "ReportBody": _BODY})
+            await Container(settings, providers=dataclasses.replace(providers, llm_quality=llm)).graphs.report(_request(**more))
+            assert str(llm.chat.seen[0][0].content).startswith(expected)
         assert _key(_request(applicantDetailType="")) is None and _key(_request(applicantDetailType="OPEN_RECRUIT")) is None
     finally:
         mock_backend.PROMPTS.pop("evaluation_overview", None)
         prompts.clear_cache()
+
+
+async def test_empty_or_wrong_shaped_answer_is_a_failure_not_an_empty_report(settings, providers):
+    """칸 이름이 다른 답은 모두 기본값으로 읽힌다. 그대로 돌려주면 빈 리포트가 있던 리포트를 밀어낸다."""
+    for answers in ({"ReportOverview": {"report": _OVERVIEW}, "ReportBody": _BODY},
+                    {"ReportOverview": _OVERVIEW, "ReportBody": {"result": _BODY}}):
+        container = Container(settings, providers=dataclasses.replace(providers, llm_quality=_ByTask(answers)))
+        with pytest.raises(GenerationError):
+            await container.graphs.report(_request())
+    # 쓸 항목도 확인할 점도 없으면 둘째는 부르지 않고 총평만으로 끝난다
+    container = Container(settings, providers=dataclasses.replace(providers, llm_quality=_ByTask({"ReportOverview": _OVERVIEW})))
+    c = (await container.graphs.report(_request(reportSetting=None, checkPoints=[]))).content
+    assert c.headline == "총평" and c.competencies == [] and c.check_results == []
+
+
+async def test_item_name_with_a_banned_word_comes_back_as_the_admin_wrote_it(settings, providers, blind):
+    items = [{"id": "RPI1", "name": "직무 전문성", "description": ""}, {"id": "RPI2", "name": "가족 관계 같은 팀워크", "description": "나이가 많은 동료와 협업"}]
+    body = {"sections": [{"item_name": "직무 전문성", "strengths": "펌웨어를 맡았다"}, {"item_name": "가족 관계 같은 팀워크", "strengths": "역할을 나눴다"}]}
+    assert blind.check_text(items[1]["name"])  # 이 이름은 모델의 답에서 가려진다
+    container = Container(settings, providers=dataclasses.replace(providers, llm_quality=_ByTask({"ReportOverview": _OVERVIEW, "ReportBody": body})))
+    c = (await container.graphs.report(_request(reportSetting=SETTING | {"items": items}, checkPoints=[]))).content
+    assert [(k.name, k.description, k.assessment) for k in c.competencies] == [
+        ("직무 전문성", "", "펌웨어를 맡았다"), ("가족 관계 같은 팀워크", "나이가 많은 동료와 협업", "역할을 나눴다")]
+
+
+async def test_banned_text_in_the_answer_never_leaves(settings, providers, blind):
+    overview = _OVERVIEW | {"strengths": ["결혼 계획을 말했습니다."], "next_round_checks": ["종교를 물어볼 것"]}
+    body = {"sections": [{"item_name": "직무 전문성", "strengths": "펌웨어를 맡았다. 고향이 부산이라고 했다.", "weaknesses": "나이가 많다고 말했다.",
+                          "undetermined": "가족 관계는 묻지 않았다.", "quotes": ["캡스톤에서는 제가 펌웨어를 맡았습니다."]}],
+            "verification_results": [{"order": 1, "status": "CONFIRMED", "finding": "종교 활동 중에 맡았다고 답함", "seqs": [2], "quote": ""}]}
+    container = Container(settings, providers=dataclasses.replace(providers, llm_quality=_ByTask({"ReportOverview": overview, "ReportBody": body})))
+    c = (await container.graphs.report(_request())).content
+    assert blind.check_obj(c.to_wire()) == []
+    assert c.competencies[0].assessment.startswith("펌웨어를 맡았다.") and c.competencies[0].evidence  # 걸리지 않은 문장과 인용은 남는다
