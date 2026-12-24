@@ -361,7 +361,7 @@
   - `status`: `CONFIRMED`(확인됨) · `PARTIAL`(일부 확인) · `NOT_CONFIRMED`(확인 안 됨). 지원자를 평가하는 값이 아니라, 그 점을 면접에서 확인할 만큼 답이 있었는지다.
   - `seqs` 는 근거가 된 지원자의 발화 번호다. 전사에 없는 번호는 빼고, 남는 근거가 없으면 `NOT_CONFIRMED` 로 바꾼다. `quote` 는 그 발화에 실제로 있는 글만 싣고, 없으면 빈 글이다.
 
-- `content` 의 `headline` · `overallComment` · `competencies` 에 글이 하나도 없으면 백엔드는 실패로 보고 다시 시도한다(2026-12-24).
+- `content` 의 `headline` · `overallComment` 와 `competencies` 의 `assessment` · `weakness` · `evidence` 에 글이 하나도 없으면 백엔드는 실패로 보고 다시 시도한다(2026-12-24). 리포트 항목의 이름 · 기준 · "판단할 답변이 없었습니다"는 AI 가 쓴 글이 아니라 세지 않는다(2026-12-25). Agent 도 총평(`headline` · `overallComment`)이 비었거나, 리포트 항목 · 확인할 점이 있는데 AI 가 둘 다 비워 보내면 502 `GENERATION_FAILED` 로 답한다.
 
 **2026-12-25: `DETAILED` 는 관리자가 정한 리포트 작성(7장)대로 쓴다.** 화면의 모양과 DB 칸은 바뀌지 않는다.
 
@@ -371,11 +371,11 @@
   - `competencies` 는 `items` 하나에 하나씩, 같은 차례로 온다. `itemId` · `name` · `description` 은 요청의 `id` · `name` · `description` 그대로다.
   - `assessment` 는 잘 드러난 부분, `weakness` 는 미흡했던 부분, `undetermined` 는 대화에 판단할 근거가 없을 때 그 까닭, `evidence` 는 근거가 된 지원자의 말이다.
   - `include` 에서 끈 것은 AI 가 써도 비운다(`good` → `assessment`, `bad` → `weakness`, `unknown` → `undetermined`, `quote` → `evidence`).
-  - `evidence` 는 받아 적은 대화에서 지원자가 실제로 한 말에 있는 글만 남긴다(AI 가 지어내거나 고쳐 옮긴 인용은 뺀다).
+  - `evidence` 는 받아 적은 대화에서 지원자가 실제로 한 말에 있는 글만 남긴다(AI 가 지어내거나 고쳐 옮긴 인용은 뺀다). 띄어쓰기 · 문장부호 · 따옴표는 달라도 되고 이어진 두 발화에 걸쳐도 된다. 여섯 글자가 안 되는 인용은 뺀다. 면접위원이 아닌 발화(말한 사람을 모르는 발화 포함)를 지원자의 말로 본다. `checkResults` 의 `quote` 도 같다.
   - AI 가 빠뜨렸거나 아무 글도 쓰지 않은 항목은 글 없이 온다. `include.unknown` 이 켜져 있으면 `undetermined` 에 "면접에서 이 항목을 판단할 답변이 없었습니다."를 싣는다.
   - `reportSetting` 이 없거나 `items` 가 비면 `competencies` 는 빈 배열이다(에이전트에는 리포트 항목이 하나 이상 있어, 백엔드는 늘 싣는다).
   - `prompt`(작성 지침)는 AI 에 그대로 간다. 점수 · 등급 · 합격 여부를 쓰지 않는다는 규칙과 블라인드 규칙은 지침과 상관없이 Agent 가 붙인다.
-- `askedQuestions`: 그 면접의 면접위원들이 "물었음"으로 표시한 질문이다. `kind` 는 `PREPARED`(준비된 질문) · `FOLLOW_UP`(꼬리 질문), `text` 는 질문 글이다. 같은 질문은 한 번만 싣는다. AI 가 대화에서 질문을 찾을 때 참고만 한다. 표시가 없으면 빈 배열이다.
+- `askedQuestions`: 그 면접의 면접위원들이 "물었음"으로 표시한 질문이다. `kind` 는 `PREPARED`(준비된 질문) · `FOLLOW_UP`(꼬리 질문), `text` 는 질문 글이다. 같은 질문은 한 번만, 물은 차례대로 싣는다. 글은 질문 스타일을 입히기 전의 기본 글이라 면접위원이 실제로 한 말과 다를 수 있다. AI 가 대화에서 질문을 찾을 때 참고만 한다. 표시가 없으면 빈 배열이다.
 - `checkResults` 의 규칙은 그대로다(위).
 
 ### 4.4 `POST /internal/v1/rooms/{roomId}/finalize`
