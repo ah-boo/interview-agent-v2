@@ -6,7 +6,7 @@ description: REST 경로·요청·응답 필드, WebSocket 이벤트, 열거형,
 # API 명세 바꾸기
 
 API 명세 원본은 세 레포 공통 문서의 `03-api-contract.md`다. 이 레포의 `docs/contract/api-contract.md`는 복사본이다.
-이 레포의 몫은 3장(WebSocket), 4장(백엔드 → Agent), 5장(Agent → 백엔드)이다.
+이 레포의 몫은 3장(WebSocket), 4장(백엔드 → Agent), 5장(Agent → 백엔드), 18장(새 Agent 의 사전 리포트 · 질문과 그때 읽어 오는 조회)이다.
 
 ## 1. 정말 API 변경인가
 
@@ -28,6 +28,7 @@ API 명세 원본은 세 레포 공통 문서의 `03-api-contract.md`다. 이 �
    - `app/schemas/` — `internal.py`(4장), `backend.py`(5장), `ws.py`(3장 이벤트 만들기 함수), `common.py`(열거형)
    - 구현: `app/api/internal.py`, `app/live/`, `app/backend/client.py`(fake 포함), `app/demo/data.py`(데모 context)
    - 테스트: `tests/test_api_backend.py`(REST 필드 이름), `tests/test_ws.py`(이벤트 모양), 백엔드 요청 모양
+   - 18장은 따로다: 타입은 `app/dsagent/schemas/`, 경로는 `app/dsagent/routes/`, 테스트는 `tests/test_dsagent_new_grad.py` · `tests/test_dsagent_experienced.py`. 들여온 코드라 여기서 고치지 않고 원본을 만든 쪽과 맞춘 뒤 `scripts/sync_dsagent.py` 로 다시 받는다(`app/dsagent/README.md`)
    - `docs/open-questions.md`에서 해결된 항목 지우기
 5. 배포 순서는 아래 "배포 순서"를 따른다.
 
@@ -42,7 +43,7 @@ API 명세 원본은 세 레포 공통 문서의 `03-api-contract.md`다. 이 �
 
 ## 3. 이 레포의 규칙
 
-- JSON은 camelCase. 타입은 `CamelModel`을 상속한다(파이썬 필드는 snake_case, alias가 자동으로 붙는다).
+- JSON은 camelCase. 타입은 `CamelModel`을 상속한다(파이썬 필드는 snake_case, alias가 자동으로 붙는다). 18장만 snake_case 다(들여온 코드의 모양).
 - 응답은 `response_model`로 지정한다. dict를 손으로 만들지 않는다(WebSocket 이벤트는 `app/schemas/ws.py`의 함수로만 만든다).
 - 오류는 `{ "code", "message", "details" }` 형식이다(`app/api/errors.py`). 새 오류 코드는 API 명세 표에 있어야 한다.
 - 요청에서 모르는 필드는 무시한다(`extra="ignore"`). 그래서 상대가 필드를 **더하는** 것은 우리 쪽 수정 없이 통과한다.

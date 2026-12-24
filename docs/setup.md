@@ -19,6 +19,8 @@ python -m venv .venv
 curl http://localhost:8000/health
 curl -X POST http://localhost:8000/internal/v1/blind/check -H "X-Internal-Key: dev-internal-key" \
      -H "Content-Type: application/json" -d '{"texts": ["결혼은 하셨나요?"]}'
+curl -X POST http://localhost:8000/new_grad/pre_report -H "X-API-Key: dev-internal-key" \
+     -H "Content-Type: application/json" -d '{"applicant_id": "A-NEW-001", "detail_type": "OPEN_RECRUIT"}'
 .venv/Scripts/python scripts/ws_demo_client.py --turns 6 --finalize
 ```
 
@@ -54,7 +56,7 @@ curl -X POST http://localhost:8000/internal/v1/blind/check -H "X-Internal-Key: d
 
 - 키를 하나로 돌릴지 둘로 돌릴지(`API_KEY_ENVS`), 키마다 동시에 부르는 수(`MAX_CONCURRENCY`. 기본 16 · 4 는 사내 제한보다 클 수 있다).
 - 주 모델이 실패하거나 느릴 때 대신 쓸 모델(`FALLBACK`)과 느림 기준(`FAILOVER`). 면접 중의 꼬리 질문 · 다듬기 · 화자 판정이 넘어가게 하려면 `llm.fast` 에 적는다.
-- 백엔드의 저녁 자동 생성이 동시에 만드는 수(`app.briefing.night.parallel`)를 키의 수와 같게 맞춘다.
+- 백엔드의 저녁 자동 생성이 동시에 만드는 수(`app.briefing.night.parallel`)를 키의 수와 같게 맞춘다. 아래의 `LLM_SERIAL` 을 켰으면 1 로 둔다(`LLM_SERIAL_PER=key` 일 때만 키의 수).
 
 사내 LLM 은 동시에 부르면 10분쯤 잠긴다(2026-12-24). **LLM 을 한 번에 하나만 부르게 켠다**(설명과 같이 맞출 백엔드 값은 [concurrency.md](concurrency.md) 2장):
 

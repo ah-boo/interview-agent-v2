@@ -2,7 +2,7 @@
 
 > 다루는 것: 역할과 구현, 사내 LLM·Whisper를 붙이는 절차, 붙일 때 확인할 항목.
 >
-> 상태: fake 구현으로만 실행해 봤다. **사내 LLM과 DS API Hub Whisper는 접근할 수 없어 실제 호출을 확인하지 못했다.** HTTP 구현은 가짜 서버(httpx MockTransport)로 요청·응답 모양만 테스트했다.
+> 상태: 면접 중 · 뒤의 기능은 fake 구현으로만 실행해 봤다. 사전 리포트 · 질문은 2026-12-24 에 OpenAI 형식의 외부 모델을 실제로 불러 끝까지 돌려 봤다. **이 레포에서 사내 LLM과 DS API Hub Whisper는 접근할 수 없어 실제 호출을 확인하지 못했다**(신입 이식분은 사내에 들여가 사내 LLM 으로 돌려 봤고, 동시에 부르면 잠기는 것이 나왔다: [concurrency.md](concurrency.md) 2장). HTTP 구현은 가짜 서버(httpx MockTransport)로 요청·응답 모양만 테스트했다.
 
 ## 1. 역할
 
@@ -25,7 +25,7 @@
 
 | 종류 | impl | 파일 | 설명 |
 | --- | --- | --- | --- |
-| LLM | `fake` | `fake_llm.py`, `fake_responses.py` | 프롬프트의 `<task>`를 보고 규칙으로 답한다. `options.latency_ms`로 지연 흉내 |
+| LLM | `fake` | `fake_llm.py`, `fake_responses.py` | 프롬프트의 `<task>`를 보고 규칙으로 답한다. `options.latency_ms`로 지연 흉내. 사전 리포트 · 질문(새 Agent)은 fake 일 때 이 구현을 부르지 않고 `app/dsagent/fake_answers.py` 의 답을 쓴다(지연 흉내 · 호출 수 · `LLM_SERIAL` 이 걸리지 않는다) |
 | LLM | `openai_compatible` | `openai_compatible.py` | langchain-openai의 `ChatOpenAI`. OpenAI 형식 API |
 | LLM | `openai_http` | `openai_http.py` | 같은 형식을 httpx로 직접 부른다(openai SDK 불필요). 경로·인증 헤더·응답 위치를 options로 바꿀 수 있다 |
 | STT | `fake` | `fake_stt.py` | 데모 대본(`app/demo/script.py`)을 청크마다 한 줄씩 |
@@ -70,7 +70,7 @@ LLM_API_KEY_2=<키 2>
 - 동시에 나가는 호출은 많아야 "키의 수 × `max_concurrency`" 다. 사내 제한에 맞추려면 `max_concurrency` 를 같이 본다(기본은 `llm.quality` 4, `llm.fast` 16).
 - 사내 LLM 은 동시에 부르면 잠긴다(2026-12-24). 역할 · 키 · 서버를 통틀어 한 번에 하나만(또는 키마다 하나만) 부르게 하는 것은 `max_concurrency` 가 아니라 `LLM_SERIAL` · `LLM_SERIAL_PER` 이다(`app/providers/serial.py`, [concurrency.md](concurrency.md) 2장).
 - 연속 실패로 쉬는 키로는 보내지 않는다. 한 키로 간 호출이 실패해도 그 호출을 다른 키로 다시 보내지는 않는다.
-- 백엔드의 저녁 자동 생성이 동시에 만드는 수(`app.briefing.night.parallel`)를 키의 수와 같게 맞춘다(키 둘이면 2).
+- 백엔드의 저녁 자동 생성이 동시에 만드는 수(`app.briefing.night.parallel`)를 키의 수와 같게 맞춘다(키 둘이면 2). `LLM_SERIAL` 을 켰으면 1 로 둔다(`LLM_SERIAL_PER=key` 일 때만 키의 수).
 - 대신 쓸 모델(`fallback`)은 `options` 를 따르지 않으므로 키를 따로 적는다. 키를 여러 개 쓰려면 `fallback.options.api_key_envs` 에 적는다.
 - 키를 나눠 쓰는 것이 사내 정책으로 허용되는지는 Hub 담당에게 확인한다(공통 문서 `05-open-questions.md` 64번).
 

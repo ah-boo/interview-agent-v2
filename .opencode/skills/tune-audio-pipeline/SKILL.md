@@ -21,7 +21,7 @@ description: 실시간 전사가 늦다, 말이 중간에 잘린다, 잡음이 �
 | 말 첫 음절·끝 음절이 잘린다 | 앞뒤 여유 | `AUDIO_PAD_MS`(기본 200) |
 | 무음인데 "시청해주셔서 감사합니다" 같은 글이 나온다 | Whisper가 지어낸 문장 | `whisper_http`의 `options.drop_phrases`, VAD 임계값 |
 | 방이 많으면 밀린다 / `OVERLOADED` | STT 동시 실행 수, 큐 한계 | `providers.yaml`의 `stt.live.max_concurrency`, `LIVE_STT_QUEUE_SOFT`(기본 3), `LIVE_STT_QUEUE_HARD`(기본 8) |
-| final의 다듬기가 자주 빠진다(raw 그대로) | LLM이 제한 시간을 넘는다 | `LIVE_REFINE_TIMEOUT_S`(기본 4), `llm.fast.max_concurrency` |
+| final의 다듬기가 자주 빠진다(raw 그대로) | LLM이 제한 시간을 넘는다 | `LIVE_REFINE_TIMEOUT_S`(기본 4), `llm.fast.max_concurrency`. `LLM_SERIAL` 이 켜져 있으면 질문 만들기와 같은 줄에 서서 늦어진다(`docs/concurrency.md` 2장) |
 | 꼬리질문이 너무 빨리/늦게 뜬다 | 답이 끝났다고 보는 대기 시간 | `LIVE_FOLLOWUP_DEBOUNCE_S`(기본 1.5) |
 | 모델이 죽었다 살아났는데 한동안 전사가 안 나온다 | 차단기가 쉬는 시간 | `providers.yaml`의 `cooldown_s`(기본 30초) |
 | 면접이 끝날 때 Whisper가 죽어 있어 보정본이 안 생긴다 | 음성을 붙잡는 시간 | `LIVE_POST_STT_HOLD_MINUTES`(기본 30), `LIVE_POST_STT_RETRY_INTERVAL_S`(기본 60) |

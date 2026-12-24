@@ -5,6 +5,9 @@
 ## 1. 한눈에
 
 ```
+백엔드 ──REST /new_grad · /experienced (X-API-Key)──▶ app/dsagent/routes ──▶ 그래프 ──▶ llm.generate() ──▶ LLMProvider ──▶ 사내 LLM
+백엔드 ◀──GET /internal/v1/… (지원자 · 질문 유형 · JD · 생성 설정 · 페르소나)── app/dsagent/backend.py
+
 백엔드 ──REST /internal/v1 (X-Internal-Key)──▶ app/api ──▶ GraphRunner ──▶ LangGraph 그래프 ──▶ LLMProvider ──▶ 사내 LLM
                                                                ▲                    │
 브라우저 ──WebSocket /ws/v1/rooms/{id} (입장권)──▶ app/live ───┘                    └─ BlindFilter (입력 필터, 출력 검사)
@@ -24,7 +27,7 @@
 
 | 폴더 | 책임 | 주요 타입 |
 | --- | --- | --- |
-| `app/api/` | 내부 REST(API 명세 4장), 오류 형식, `X-Internal-Key` 검사 | `router`, `ApiError` |
+| `app/api/` | 내부 REST(API 명세 4장), 오류 형식(새 Agent 경로의 오류도 여기서 `{code, message, details}` 로 바꾼다), `X-Internal-Key` 검사(새 Agent 경로의 `X-API-Key` 도 같은 키로 받는다) | `router`, `ApiError` |
 | `app/live/` | WebSocket(API 명세 3장), 방 파이프라인, 꼬리질문 시점, 사후 STT | `RoomManager`, `RoomSession`, `LocalHub`, `FollowUpScheduler` |
 | `app/graphs/` | LangGraph 그래프 4종(refine, followup, evaluation, report. 대상 조건 테스트 rule_test 는 2026-12-15 에, 브리핑 · 예상 꼬리질문 다시 만들기 · 말투 바꾸기는 2026-12-24 에 없앴다)과 구조화 출력 | `GraphRunner`, `call_structured` |
 | `app/prompts/` | 작업별 프롬프트 | `build_*` |
@@ -47,10 +50,10 @@
 
 경력도 같은 이름의 다섯 경로가 `POST /experienced/` 아래에 있다(2026-12-24. API 명세 18.5). 사전 리포트는 요청에서 받은 면접 종류 하나만 만들고, 질문에는 첫 질문 지수가 붙는다(AI 를 한 번 더 부른다. 프롬프트 `prompts/first_question_index/default.md`). 백엔드는 경력에도 이 다섯 경로만 부른다(사전 리포트, 질문 전체, 고른 질문 · 예상 꼬리질문만 다시 만들기, 질문과 함께 오지 않은 질문 스타일별 판).
 
-- 옛 브리핑(백엔드가 자료를 모아 보냈다)과 방향이 반대다. 백엔드는 지원자 pk 와 유형만 보내고, 그래프가 백엔드에 지원자 · 질문 유형 · JD · 생성 설정 · 페르소나를 묻는다(`app/dsagent/backend.py` → 백엔드의 `/internal/v1/...`).
+- 옛 브리핑(백엔드가 자료를 모아 보냈다)과 방향이 반대다. 백엔드는 지원자 pk 와 유형만 보내고(다시 만들기 둘 · 페르소나 판은 지금의 기본 질문 `questions` 도 싣는다), 그래프가 백엔드에 지원자 · 질문 유형 · JD · 생성 설정 · 페르소나를 묻는다(`app/dsagent/backend.py` → 백엔드의 `/internal/v1/...`).
 - 프롬프트는 저장소 맨 위 `prompts/` 폴더의 파일이다([prompts.md](prompts.md) 5장).
 - 모델 호출은 `app/dsagent/llm.py` 의 `generate()` 한 곳을 지난다. 거기서 블라인드(넣기 전 · 결과)를 하고 `llm.quality` provider 로 부른다.
-- 개수 · 순서 · 우선순위는 모델의 답을 믿지 않고 코드로 맞춘다(`app/dsagent/graphs/shared/steps.py`). 페르소나 판은 페르소나마다 한 번씩 부르고, 한 페르소나가 실패해도 나머지는 돌려준다.
+- 개수 · 순서 · 우선순위는 모델의 답을 믿지 않고 코드로 맞춘다(`app/dsagent/graphs/shared/steps.py`). 페르소나 판은 페르소나마다 따로 부르고(짝이 안 맞거나 실패하면 한 번 더), 한 페르소나가 실패해도 나머지는 돌려준다.
 - 백엔드는 사전 리포트(`pre_report`. 지원자마다 한 번)와 처음부터 만드는 질문(`pre_questions`. 지원자 × 면접 종류마다 한 번, 페르소나별 판도 여기서 받는다)에 이 경로를 부른다(2026-12-24). 고른 질문 · 예상 꼬리질문만 다시 만들기(`regenerate_question` · `regenerate_follow_up`. 고른 것마다 한 번)와 판이 오지 않은 페르소나의 질문(`persona_questions`)도 이 경로다.
 - 원본과 다른 점, 새 판을 받는 법은 `app/dsagent/README.md`.
 
@@ -71,7 +74,7 @@ feed(PCM) ─▶ AudioStore.append            (방 전체 음성을 모은다: �
                                                                           └─ 지원자 말이면 꼬리질문 타이머 시작
 ```
 
-- 작업자는 방마다 두 개(STT 단계, 확정 단계)이고 순서를 지킨다. 방끼리는 서로 기다리지 않는다. 모델 호출 수는 provider의 프로세스 전역 세마포어로 제한된다.
+- 작업자는 방마다 두 개(STT 단계, 확정 단계)이고 순서를 지킨다. 방끼리는 서로 기다리지 않는다. 모델 호출 수는 provider의 프로세스 전역 세마포어로 제한된다. `LLM_SERIAL` 을 켜면 LLM 은 역할 · 키 · 서버를 통틀어 한 번에 하나만 나간다([concurrency.md](concurrency.md) 2장).
 - 꼬리질문: 지원자 발화가 확정되고 1.5초(`LIVE_FOLLOWUP_DEBOUNCE_S`) 동안 새 말소리가 없으면 만든다. 그 사이에 다음 말이 시작되면 취소한다. 이어진 지원자 말이 20자(`LIVE_FOLLOWUP_MIN_CHARS`)보다 짧으면 만들지 않는다. `followup.request`가 오면 바로 만든다.
 - 만든 꼬리질문은 백엔드에 저장을 부탁할 때(`POST /internal/v1/rooms/{roomId}/follow-ups`) 만든 모델 이름 `model`(`llm.fast`)을 함께 보낸다. 백엔드가 추천 줄에 모델 이름과 지시문 판을 남긴다(2026-12-15. API 명세 5장).
 - 면접 흐름을 멈추지 않는 장치(큐 역압, 다듬기 건너뛰기, 저장 재시도)는 [concurrency.md](concurrency.md).
@@ -136,4 +139,5 @@ feed(PCM) ─▶ AudioStore.append            (방 전체 음성을 모은다: �
 | 백엔드 context 읽기 실패 | 빈 context로 시작(질문 매칭 없음), `error BACKEND_UNAVAILABLE`, 뒤에서 다시 읽는다 |
 | 이벤트 버스·상태 저장소(Redis) 끊김 | 전사·백엔드 저장·음성 모으기는 계속. 단말로 가는 이벤트만 빠진다(로그). seq는 세션 카운터로 잇는다 |
 | 큐가 밀림 | 3개 이상 기다리면 partial과 다듬기 생략. 8개가 차거나 20초 넘게 기다린 청크는 실시간 전사를 건너뛰고 `error OVERLOADED`(사후 STT가 채운다) |
-| REST에서 모델 실패 | `502 MODEL_FAILED` (백엔드가 작업을 FAILED로 두고 다시 시도). |
+| REST에서 모델 실패 | `/internal/v1` 경로는 `502 MODEL_FAILED`, 새 Agent 경로(`/new_grad` · `/experienced`)는 `502 GENERATION_FAILED` (백엔드가 작업을 FAILED로 두고 다시 시도). |
+| 새 Agent 경로에서 백엔드 조회 실패 | 연결 실패 · 5xx 는 `502 BACKEND_UNAVAILABLE`, 4xx 는 `502 BACKEND_REJECTED`, 없는 자료는 `404 NOT_FOUND`. 모델은 부르지 않는다. |

@@ -39,7 +39,7 @@ description: 기존 사내 Python/Vue 코드(목업, 이전 시스템, 실험 �
 - 옮길 기능이 `docs/contract/api-contract.md`에 있는 API로 표현되는가?
   - 있다 → 그 API의 구현을 고친다.
   - 없다 → `change-api-contract` skill의 절차로 제안부터 한다. 합의 전에는 내부 함수(그래프)까지만 만들고 경로는 열지 않는다.
-- 이 레포의 REST는 **상태가 없다**: 필요한 자료는 백엔드가 요청 본문에 넣어 준다. 기존 코드가 DB에서 직접 읽던 값은 "요청에 추가할 필드"로 바꿔 제안한다.
+- 이 레포의 REST는 **상태가 없다**. `/internal/v1` 경로는 필요한 자료를 백엔드가 요청 본문에 넣어 준다. 사전 리포트 · 질문(`/new_grad` · `/experienced`)은 반대로 Agent 가 백엔드의 조회(API 명세 18.3)로 자료를 받아 온다. 기존 코드가 DB에서 직접 읽던 값은 앞의 경우 "요청에 추가할 필드"로, 뒤의 경우 "조회 응답에 추가할 칸"으로 바꿔 제안한다.
 
 ## 3. 모델 호출을 구조에 맞추기
 
@@ -70,7 +70,7 @@ description: 기존 사내 Python/Vue 코드(목업, 이전 시스템, 실험 �
 
 - [ ] 기능을 조각으로 나눈 표를 사용자에게 보여 주고 시작했다
 - [ ] DB·파일 저장·권한·화면 코드를 가져오지 않았다
-- [ ] 모델 호출은 provider를 거친다(직접 호출 0건: `grep -rn "requests\.\|openai\." app/graphs app/live`)
+- [ ] 모델 호출은 provider를 거친다(직접 호출 0건: `grep -rn "requests\.\|openai\." app/graphs app/live app/dsagent/llm.py`)
 - [ ] 프롬프트는 `app/prompts/`에 있고 입력은 태그로 감쌌다
 - [ ] 블라인드 입력 필터·출력 검사를 거친다
 - [ ] 금지 낱말·설정값이 코드에 박혀 있지 않다

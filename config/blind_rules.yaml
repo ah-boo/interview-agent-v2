@@ -3,7 +3,7 @@
 # 지금 내용은 임시 기준이다(채용절차법 제4조의3 등 일반 원칙을 참고해 작성). 현업 확인 전이다.
 #
 # topic 하나의 키:
-#   code         : 응답의 excluded·violations에 나가는 값 (영문, 바꾸면 백엔드·프론트 표시도 확인)
+#   code         : /blind/check 응답의 violations[].topic 으로 나가는 값 (영문, 바꾸면 백엔드·프론트 표시도 확인)
 #   label        : 화면에 보이는 이름
 #   description  : 무엇을 왜 막는지
 #   profile_keys : 지원자 프로필(JSON)에서 이 이름의 키는 값과 함께 지운다 (대소문자 무시)

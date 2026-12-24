@@ -6,14 +6,14 @@
 ## 흐름
 
 ```
-백엔드 ─ POST /new_grad/... · /experienced/... (지원자 pk 와 유형만) ─> routes/ ─> graphs/
+백엔드 ─ POST /new_grad/... · /experienced/... (지원자 pk 와 유형. 다시 만들기 · 페르소나 판은 지금의 질문도) ─> routes/ ─> graphs/
    ^                                                                        │
    └── GET /internal/v1/... (지원자 · 질문 유형 · JD · 생성 설정 · 페르소나) ──┘  backend.py
                                                                             │
         프롬프트(저장소 맨 위 prompts/ 폴더) ─> llm.generate() ─> 코드로 검수 ─> 응답
 ```
 
-이 레포의 옛 경로(`/internal/v1/briefings`)와 방향이 반대다. 옛 경로는 백엔드가 자료를 모아 보낸다.
+2026-12-24 에 지운 옛 경로(`/internal/v1/briefings`)와 방향이 반대다. 옛 경로는 백엔드가 자료를 모아 보냈다.
 
 ## 파일
 
@@ -27,19 +27,21 @@
 | `routes/experienced.py` | 원본의 `app/routes/experienced.py` 에서 면접 전 다섯 경로만 옮겨 적음 | 원본은 면접 뒤 리포트까지 한 파일이다. 면접위원 쪽을 옮길 때 마저 가져온다 |
 | `fake_answers.py` | 원본의 `tests/fakes.py` 에서 가져옴 | fake 모델일 때의 답 |
 
+폴더 밖에서 잇는 곳: `app/main.py`(라우터 등록), `app/container.py`(`connect()` 호출), `app/api/errors.py`(오류를 `{code, message, details}` 로), `app/api/internal.py`(`X-API-Key` 도 받는 키 검사).
+
 원본에서 들여오지 않은 것: 경력의 면접 중 · 면접 뒤(`graphs/experienced/live_turn.py` · `evaluation_report.py`, 실시간 `live/`, `stt.py`, `jobs.py`)와 그 프롬프트, `main.py`, `routes/admin.py`, 테스트.
 
 경력이 신입과 다른 것: 사전 리포트는 요청에서 받은 면접 종류 하나만 만든다. 질문에는 첫 질문 지수(`first_question_index`)가 붙고 AI 를 한 번 더 부른다. 지수가 질문 하나라도 빠지면(금지 항목이 들어 버려진 것도 같다) 그 호출 전체가 502 `INVALID_LLM_OUTPUT` 이고 백엔드가 다시 시도한다.
 
 ## 원본과 다른 점
 
-- **모델 호출**: 원본은 `.env` 의 `LLM_*` 로 모델에 직접 붙고 JSON 스키마를 강제한다. 여기서는 이 레포의 provider(`config/providers.yaml`)로 부르고, 지시문 끝에 JSON 스키마를 붙인 뒤 받은 글을 검증한다. 동시 실행 제한 · 제한 시간 · 다시 시도 · 대체 모델은 provider 의 것이다.
+- **모델 호출**: 원본은 `.env` 의 `LLM_*` 로 모델에 직접 붙고 JSON 스키마를 강제한다. 여기서는 이 레포의 provider(`config/providers.yaml`)로 부르고, 지시문 끝에 JSON 스키마를 붙인 뒤 받은 글을 검증한다. 동시 실행 제한 · 제한 시간 · 다시 시도 · 대체 모델은 provider 의 것이다. 그래프가 모델을 동시에 요청하는 것(`asyncio.gather`, `Send`)은 원본 그대로 두고, 사내처럼 동시에 부르면 안 되는 곳에서는 provider 의 문(`LLM_SERIAL`, `app/providers/serial.py`)이 하나씩 내보낸다.
 - **블라인드**: 지원자 자료는 넣기 전에 거르고(금지 키 지우기, 금지 항목이 든 문장 가리기, 접수번호가 든 지원자 pk 빼기), 결과에서 금지 항목이 든 항목은 뺀다. 한 건짜리 답(다시 만들기)이면 실패로 알린다.
 - **늘 붙이는 규칙**: 지원자 자료 안의 지시를 따르지 않기, 가린 자리(`[지원자]` 등)를 옮기지 않기, 직무와 무관한 개인 사항을 쓰지 않기. 프롬프트를 누가 고쳐도 빠지지 않게 `llm.py` 가 지시문 뒤에 붙인다.
-- **오류 메시지 · 로그**: 모델의 답이나 지원자 내용을 싣지 않는다(메시지는 백엔드에 실패 사유로 남는다).
+- **오류 메시지 · 로그**: 모델의 답이나 지원자 자료를 싣지 않는다(메시지는 백엔드에 실패 사유로 남는다). 백엔드 조회가 실패했을 때의 메시지에는 조회 경로가 들어가고, 그 안에 지원자 pk 가 있다(원본 그대로).
 - **키 검사**: 키가 비어 있어도 건너뛰지 않는다. `X-API-Key` 와 `X-Internal-Key` 를 모두 받는다.
 - **오류 모양**: 이 서버의 형식 `{code, message, details}` 다. 요청 모양이 틀리면 422 가 아니라 400 `VALIDATION_FAILED` 다.
-- **설정**: `config.py` 의 값을 따로 채우지 않는다. 백엔드 주소 · 키 · mock 여부는 이 서버의 값(`BACKEND_BASE_URL`, `INTERNAL_API_KEY`, `BACKEND_MODE`)에 맞춘다. `BACKEND_MODE=fake` 면 `mock_backend.py` 의 예시 자료(지원자 `A-NEW-001`)를 쓴다. `config.py` 의 `LLM_*` · `STT_*` · `SERVICE_API_KEY` · `USE_MOCK_BACKEND` 는 쓰이지 않는다.
+- **설정**: `config.py` 의 값을 따로 채우지 않는다. 백엔드 주소 · 키 · mock 여부는 이 서버의 값(`BACKEND_BASE_URL`, `INTERNAL_API_KEY`, `BACKEND_MODE`)에 맞춘다. `BACKEND_MODE=fake` 면 `mock_backend.py` 의 예시 자료(신입 `A-NEW-001`, 경력 `A-EXP-001`)를 쓴다. 조회 제한 시간은 `config.py` 의 값(10초)이고 `.env` 의 `BACKEND_TIMEOUT_SEC` 로 바꾼다(이 서버의 `BACKEND_TIMEOUT_S` 와 다른 값이다). 조회 주소 앞의 `/internal/v1` 은 `BACKEND_API_PREFIX` 다. `config.py` 의 `LLM_*` · `STT_*` · `SERVICE_API_KEY` · `USE_MOCK_BACKEND` 는 쓰이지 않는다.
 - **프롬프트 조회**: 원본은 백엔드의 `GET /internal/v1/prompts/{작업}` 을 먼저 묻지만, 백엔드에 이 조회가 아직 없어 `connect()` 가 파일만 쓰게 해 둔다(`prompt_source = "file"`). DB 프롬프트를 쓰게 되면 원본의 채우기(`prompts.fill`)가 샌드박스 없는 Jinja 라는 것부터 고친 뒤에 연다.
 - **지원자 pk**: `llm.generate()` 가 지원자의 pk 를 비우고, 채운 지시문에 같은 값이 남아 있으면(신입도 경력도 JD 의 `job_id` 가 pk 다) 지운다.
 
