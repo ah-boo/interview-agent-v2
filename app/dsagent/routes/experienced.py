@@ -9,7 +9,7 @@
 
 새 Agent 의 `app/routes/experienced.py` 에서 면접 전 다섯 경로만 옮겨 적은 파일이다(API 명세 18.5).
 원본에 함께 있는 면접 중(WS /experienced/live) · 면접 뒤(/experienced/evaluation_report)는 들여오지 않았다.
-그 둘은 이 서버의 옛 경로가 그대로 한다. 옮길 때 원본에서 마저 가져온다.
+그 둘은 이 서버의 경로가 그대로 한다(면접 방 WebSocket, POST /internal/v1/reports). 내용만 얹었다(API 명세 18.6).
 
 각 엔드포인트는 그래프 파일의 run() 을 한 번 부르는 것이 전부입니다.
 """
