@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from typing import Any
 
@@ -16,10 +17,13 @@ from app.live.deps import LiveDeps
 from app.live.hub import LocalHub
 from app.live.manager import RoomManager
 from app.providers.registry import ProviderSet, build_providers
+from app.providers.serial import attach_gates
 from app.settings import Settings
 from app.state.event_bus import EventBus
-from app.state.factory import build_state
+from app.state.factory import build_redis_client, build_state
 from app.state.room_store import RoomStateStore
+
+log = logging.getLogger(__name__)
 
 
 class Container:
@@ -39,6 +43,13 @@ class Container:
             self.state, self.bus, self._redis = shared_state[0], shared_state[1], None
         else:
             self.state, self.bus, self._redis = build_state(s.state)
+        serial = s.providers.llm_serial
+        if serial != "off":  # LLM 을 한 번에 하나만(app/providers/serial.py)
+            if serial == "redis" and self._redis is None:
+                self._redis = build_redis_client(s.state)
+            attach_gates([self.providers.llm_fast, self.providers.llm_quality],
+                         self._redis if serial == "redis" else None, s.state.key_prefix,
+                         per_key=s.providers.llm_serial_per == "key")
         # 저장 방식으로 바꿀 때 암호화가 필요하면 audio_encrypt에 bytes -> bytes 함수를 넘긴다
         self.audio_store = audio_store or build_audio_store(s.audio, encrypt=audio_encrypt)
         self.hub = LocalHub(self.bus, s.state.key_prefix)
@@ -49,6 +60,9 @@ class Container:
         dsagent.connect(s, self.providers, self.blind)  # 들여온 새 Agent 코드(신입 사전 리포트 · 질문)
 
     async def startup(self) -> None:
+        p = self.settings.providers
+        if p.llm_serial != "off":  # 로그 설정이 끝난 뒤라 여기서 알린다
+            log.info("LLM 을 한 번에 하나만 부른다: %s, 줄=%s", p.llm_serial, p.llm_serial_per)
         self.outbox.start()
         await self.audio_store.purge_expired()
 

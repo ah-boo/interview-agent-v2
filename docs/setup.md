@@ -56,6 +56,22 @@ curl -X POST http://localhost:8000/internal/v1/blind/check -H "X-Internal-Key: d
 - 주 모델이 실패하거나 느릴 때 대신 쓸 모델(`FALLBACK`)과 느림 기준(`FAILOVER`). 면접 중의 꼬리 질문 · 다듬기 · 화자 판정이 넘어가게 하려면 `llm.fast` 에 적는다.
 - 백엔드의 저녁 자동 생성이 동시에 만드는 수(`app.briefing.night.parallel`)를 키의 수와 같게 맞춘다.
 
+사내 LLM 은 동시에 부르면 10분쯤 잠긴다(2026-12-24). **LLM 을 한 번에 하나만 부르게 켠다**(설명과 같이 맞출 백엔드 값은 [concurrency.md](concurrency.md) 2장):
+
+```
+LLM_SERIAL=redis                 # 서버가 하나뿐이면 process
+# LLM_SERIAL_PER=key             # 잠김이 키 단위인 것을 확인했을 때만(키마다 한 줄)
+STATE_REDIS_URL=redis://<host>:6379/0      # Sentinel 이면 아래 5장의 STATE_REDIS_SENTINELS …
+```
+
+처음 켤 때 볼 것(실제 Redis 로는 확인하지 못했다):
+
+- 시작 로그에 `LLM 을 한 번에 하나만 부른다: redis, 줄=all` 이 찍히는지.
+- 사전 리포트를 하나 만들어, 모델 호출이 하나씩 나가는지(모델 서버의 기록)와 잠기지 않는지.
+- 서버 두 대에 요청을 하나씩 보내 서로 기다리는지. Redis 에 `<STATE_KEY_PREFIX>:llm-gate` 열쇠가 부르는 동안만 있는지.
+- Redis 를 잠깐 끊으면 요청이 502 로 실패하고(모델을 부르지 않는다), 다시 붙으면 되는지.
+- 백엔드의 Agent 대기 시간(`briefing-seconds`)을 올렸는지. 안 올리면 뒤에 선 요청이 시간 초과로 실패한다.
+
 ## 5. 서버 여러 대
 
 ```
