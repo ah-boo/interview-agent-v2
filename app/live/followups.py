@@ -84,6 +84,7 @@ class FollowUpScheduler:
         self._running: asyncio.Task | None = None
         self._explicit = False  # 지금 만드는 것이 면접위원이 직접 청한 것인가(followup.request)
         self.current: CurrentQuestion | None = None  # 지금 질문
+        self._heard: tuple[int, CurrentQuestion | None] | None = None  # 마지막 답의 번호와, 그 답을 들을 때의 지금 질문
         self.suggested: list[str] = []
         self.matched: set[str] = set()  # 면접관이 말로 물은 꼬리질문의 id(followup.matched를 한 번만 내기 위해)
         self.prepared_sent: set[int | str] = set()  # 이미 추천한 예상 꼬리 질문의 id(한 방에서 한 번만)
@@ -104,19 +105,26 @@ class FollowUpScheduler:
     def on_final(self, utt: "Utterance") -> None:
         self.speech_started()
         if utt.speaker == Speaker.CANDIDATE.value:
+            self._heard = (utt.seq, self.current)
             self._timer = asyncio.create_task(self._debounced(utt.seq))
 
     def now_asking(self, text: str = "", question_id: Any = None, *, follow_up: bool = False) -> None:
         """면접위원이 물은 것으로 지금 질문을 바꾼다. text 는 말로 물었을 때의 그 말(화면에서 눌렀으면 빈 글).
 
         follow_up 이면 text 는 말로 물은 추천 꼬리 질문이다: 앞 질문에 이어 묻는 것이라 질문 유형을 물려받는다.
+        채택해 목록에 오른 꼬리 질문(source 가 FOLLOW_UP)도 같다: 그 category 는 질문 유형 이름이 아니다.
         """
         before = self.current
-        if follow_up:
-            self.current = CurrentQuestion(text, before.category if before else "")
+        question = None if follow_up else next((q for q in self.s.context.questions if q.id == question_id), None)
+        if follow_up or (question is not None and question.source == "FOLLOW_UP"):
+            self.current = CurrentQuestion(question.text if question else text, before.category if before else "")
         else:
-            question = next((q for q in self.s.context.questions if q.id == question_id), None)
             self.current = current_after(before, text, question)
+        # 답을 듣고 나서 화면에서 누른 것: 말로 물은 것이 준비된 질문과 맞지 않았던 답이면 그 답의 질문으로 본다.
+        # 그 답이 이미 준비된 질문의 답이면(질문 유형을 안다) 다음 질문을 누른 것이라 그 답은 그대로 둔다
+        heard = self._heard
+        if not text and question is not None and heard and heard[1] is before and not (before and before.category):
+            self._heard = (heard[0], self.current)
         # 말로 다음 질문을 시작했다: 지난 답으로 만들던 것은 그만둔다(늦게 나와 봐야 지난 이야기고, LLM 줄만 잡는다).
         # 화면에서 누른 것은 답을 듣고 나서 누를 수도 있어 그만두지 않는다. 직접 청한 것도 둔다
         if text and self.current is not before and not self._explicit and self._running is not None \
@@ -141,10 +149,15 @@ class FollowUpScheduler:
                for f in fresh]
         self.suggested += [o["text"] for o in out]  # 답을 듣고 만드는 추천이 같은 질문을 또 내지 않게
         s.matcher.add([MatchCandidate(KIND_FOLLOWUP, o["text"], ref=o["id"]) for o in out])
-        await s.emit(events.followup_suggested(seq, out))
+        # 저장을 먼저 맡긴다: 보내는 중에 그만두게 돼도 화면에 간 추천은 백엔드가 안다(채택은 저장된 것만 된다)
         s.deps.outbox.save_followups(s.room_id, FollowUpsRequest(based_on_seq=seq, items=[
             FollowUpItem(client_id=o["id"], text=o["text"], origin=origin, prepared_question_id=o["preparedQuestionId"])
             for o in out]))
+        await s.emit(events.followup_suggested(seq, out))
+
+    def question_for(self, seq: int) -> CurrentQuestion | None:
+        """seq 의 답으로 추천을 만들 때의 지금 질문: 그 답을 들을 때의 것이다(그 뒤에 다음 질문으로 넘어갔어도)."""
+        return self._heard[1] if self._heard and self._heard[0] == seq else self.current
 
     def request_now(self) -> None:
         seqs = sorted(self.s.utterances)
@@ -172,7 +185,7 @@ class FollowUpScheduler:
         if not explicit and answer_chars(s.utterances, seq) < s.live.followup_min_chars:
             return
         inputs = followup_inputs(s.utterances, seq, s.context, s.asked_question_ids,
-                                 s.live.followup_context_utterances, self.current)
+                                 s.live.followup_context_utterances, self.question_for(seq))
         try:
             # 바깥 제한: 자리 · LLM 문(LLM_SERIAL)에서 줄 선 시간까지 넣어 끊는다(몇 분 뒤의 꼬리 질문은 쓸모가 없다)
             items = await asyncio.wait_for(
@@ -194,7 +207,7 @@ class FollowUpScheduler:
                for i, it in enumerate(items, first)]
         self.suggested += [o["text"] for o in out]
         s.matcher.add([MatchCandidate(KIND_FOLLOWUP, o["text"], ref=o["id"]) for o in out])
-        await s.emit(events.followup_suggested(seq, out))
-        s.deps.outbox.save_followups(s.room_id, FollowUpsRequest(
+        s.deps.outbox.save_followups(s.room_id, FollowUpsRequest(  # 저장을 먼저(위 suggest_prepared 와 같은 까닭)
             based_on_seq=seq, model=s.deps.providers.llm_fast.model or None, items=[FollowUpItem(client_id=o["id"], text=o["text"], rationale=o["rationale"],
                                                   origin=o["origin"]) for o in out]))
+        await s.emit(events.followup_suggested(seq, out))

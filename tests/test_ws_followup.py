@@ -119,6 +119,7 @@ def test_prepared_follow_ups_are_suggested_without_the_model(client, container):
     first = recv_until(mic, lambda e: e["type"] == "followup.suggested")[-1]
     assert first == {"type": "followup.suggested", "basedOnSeq": 0, "items": [
         {"id": f"p-{later['id']}", "text": later["text"], "rationale": "", "origin": "PREPARED", "preparedQuestionId": later["id"]}]}
+    assert not calls  # 미리 만든 추천은 모델을 부르지 않는다
     mic.send_json({"type": "question.asked", "questionId": pressed["id"]})
 
     # 말로 맞음(3번째 말이 준비된 질문과 비슷하다): question.matched 다음에 그 말의 번호로 온다
@@ -128,7 +129,6 @@ def test_prepared_follow_ups_are_suggested_without_the_model(client, container):
     assert [(e["basedOnSeq"], [i["id"] for i in e["items"]]) for e in prepared] == [(3, ["p-EQI2026120600008001"])]
     kinds = [e["type"] for e in events]
     assert kinds.index("question.matched") < kinds.index("followup.suggested")
-    assert calls and all(c["qa"][-1]["seq"] != 3 for c in calls)  # 미리 만든 추천은 모델을 부르지 않는다
     assert hidden[0]["text"] in calls[-1]["suggested"]  # 답을 듣고 만드는 추천이 같은 질문을 또 내지 않게 넘긴다
 
     # 백엔드 저장: 그 말(3번)의 저장이 먼저, 추천에는 예상 꼬리 질문의 id 를 싣고 모델 이름은 싣지 않는다
@@ -169,13 +169,13 @@ def test_current_question_and_check_points_reach_live_suggestions(client, contai
     send_audio(mic, [(2.0, 1.0), (4.0, 2.0)])  # 준비된 질문과 비슷한 말 · 답
     recv_until(mic, lambda e: e["type"] == "followup.suggested" and e["basedOnSeq"] == 4)
     assert seen[-1]["current_question"] == spoken["text"] and seen[-1]["check_points"] == points[:1]
-    # 화면에서 누르면 그 질문이 지금 질문이 된다(답은 그대로 둔다). 다음에 만들 때 그 유형의 확인할 점이 간다
+    # 화면에서 다음 질문을 누르면 그 질문이 지금 질문이 된다. 앞 답으로 다시 만들 때는 그 답을 들을 때의 질문으로 만든다
     mic.send_json({"type": "question.asked", "questionId": DEMO_QUESTIONS[3]["id"]})
     wait_for(lambda: session.followups.current.text == DEMO_QUESTIONS[3]["text"])
     made = len(seen)
     mic.send_json({"type": "followup.request"})
     wait_for(lambda: len(seen) > made)  # 가짜 모델은 같은 답을 내 중복으로 걸러진다: 이벤트가 아니라 입력을 본다
-    assert seen[-1]["current_question"] == DEMO_QUESTIONS[3]["text"] and seen[-1]["check_points"] == points[1:]
+    assert seen[-1]["current_question"] == spoken["text"] and seen[-1]["check_points"] == points[:1]
     mic.close()
 
 
@@ -203,3 +203,67 @@ async def test_spoken_next_question_stops_the_running_generation():
         await asyncio.sleep(0)
         assert sched._running.cancelled() is stopped and sched.current == current, call
         sched.cancel()
+
+
+async def test_answer_keeps_the_question_it_was_heard_with():
+    """답으로 추천을 만들 때의 지금 질문은 그 답을 들을 때의 것이다. 답을 듣고 누른 질문은, 말로 물은 것이 안 맞았던 답에만 붙는다."""
+    from types import SimpleNamespace
+
+    from app.live.followups import CurrentQuestion, FollowUpScheduler
+    from app.schemas.backend import ContextQuestion
+
+    q1 = ContextQuestion(id="EQI1", category="경험", text="맡으신 역할이 무엇이었나요?")
+    q2 = ContextQuestion(id="EQI2", category="직무", text="그 구조를 고른 까닭이 무엇인가요?")
+    adopted = ContextQuestion(id="EFR1", source="FOLLOW_UP", category="꼬리 질문", text="그때 직접 결정한 것은요?")
+    sched = FollowUpScheduler(SimpleNamespace(context=SimpleNamespace(questions=[q1, q2, adopted]),
+                                              live=SimpleNamespace(followup_debounce_s=30)))
+    answer = lambda seq: sched.on_final(SimpleNamespace(seq=seq, speaker="CANDIDATE"))  # noqa: E731
+
+    sched.now_asking("맡으신 역할이 무엇이었나요", "EQI1")
+    answer(2)
+    sched.now_asking(question_id="EQI2")  # 준비된 질문의 답을 듣고 다음 질문을 눌렀다: 2번 답은 앞 질문의 것이다
+    assert sched.question_for(2) == CurrentQuestion(q1.text, "경험") and sched.current.text == q2.text
+    sched.now_asking("그 구조를 고른 까닭이 무엇인가요", "EQI2")  # 말로 다음 질문을 한 뒤에도 같다
+    assert sched.question_for(2).text == q1.text
+
+    sched.now_asking("혹시 그 일을 하면서 어려웠던 점은 무엇인가요")  # 준비된 질문과 안 맞은 말
+    answer(5)
+    sched.now_asking(question_id="EQI1")  # 답을 듣고 눌렀다: 5번 답은 누른 질문의 것으로 본다
+    assert sched.question_for(5) == CurrentQuestion(q1.text, "경험")
+
+    sched.now_asking("그때 직접 결정한 것은요", "EFR1")  # 채택한 꼬리 질문: 질문 유형을 물려받는다
+    assert sched.current == CurrentQuestion(adopted.text, "경험")
+    sched.cancel()
+
+
+async def test_suggestion_is_saved_even_if_stopped_while_sending():
+    """추천을 화면에 보내는 중에 그만두게 돼도(다음 질문을 말함) 백엔드 저장은 이미 맡겨져 있다."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.live.followups import FollowUpScheduler
+    from app.schemas.backend import RoomContext
+
+    saved: list = []
+    sending = asyncio.Event()
+
+    async def emit(_event):
+        sending.set()
+        await asyncio.sleep(30)
+
+    async def followup(**_kwargs):
+        return [SimpleNamespace(text="그때 직접 결정한 것은 무엇인가요?", rationale="역할")]
+
+    utt = SimpleNamespace(seq=2, speaker="CANDIDATE", refined_text="제가 설계를 맡았습니다")
+    session = SimpleNamespace(
+        room_id="ERM1", utterances={2: utt}, context=RoomContext(room_id="ERM1"), asked_question_ids=set(), emit=emit,
+        live=SimpleNamespace(followup_min_chars=0, followup_context_utterances=8, followup_timeout_s=5),
+        matcher=SimpleNamespace(add=lambda _c: None),
+        deps=SimpleNamespace(graphs=SimpleNamespace(followup=followup), providers=SimpleNamespace(llm_fast=SimpleNamespace(model="m")),
+                             outbox=SimpleNamespace(save_followups=lambda _room, body: saved.append(body))))
+    sched = FollowUpScheduler(session)
+    sched._start(2, explicit=False)
+    await asyncio.wait_for(sending.wait(), 2)
+    sched.now_asking("그 구조를 고른 까닭이 무엇인가요")  # 말로 다음 질문: 만들던 것을 그만둔다
+    await asyncio.sleep(0)
+    assert sched._running.cancelled() and [i.client_id for i in saved[0].items] == ["f-2-1"]
