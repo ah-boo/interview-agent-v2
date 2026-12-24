@@ -16,7 +16,7 @@
                                     (memory | redis)   └─ BackendOutbox ──REST──▶ 백엔드 (전사·꼬리질문·보정 전사 저장)
 ```
 
-- REST(브리핑·예상 꼬리질문 다시 만들기·평가(백엔드는 2026-12-06 부터 부르지 않는다)·보고서·꼬리 질문 테스트·블라인드 검사)는 상태가 없다. 입력을 받아 결과를 돌려준다.
+- REST(사전 리포트 · 질문(새 Agent 경로. 3장)·평가(백엔드는 2026-12-06 부터 부르지 않는다)·보고서·꼬리 질문 테스트·블라인드 검사)는 상태가 없다. 입력을 받아 결과를 돌려준다.
 - 상태가 있는 것은 실시간 방뿐이다. 여러 인스턴스가 같아야 하는 값(seq, 마이크 잠금, 방 주인)은 `RoomStateStore`에, 방의 대화 문맥과 음성은 방 주인 인스턴스의 메모리에 있다.
 - 객체는 `app/container.py`에서 한 번 조립한다.
 
@@ -26,7 +26,7 @@
 | --- | --- | --- |
 | `app/api/` | 내부 REST(API 명세 4장), 오류 형식, `X-Internal-Key` 검사 | `router`, `ApiError` |
 | `app/live/` | WebSocket(API 명세 3장), 방 파이프라인, 꼬리질문 시점, 사후 STT | `RoomManager`, `RoomSession`, `LocalHub`, `FollowUpScheduler` |
-| `app/graphs/` | LangGraph 그래프 7종(briefing, follow_ups_again, restyle, refine, followup, evaluation, report. 대상 조건 테스트 rule_test 는 2026-12-15 에 없앴다)과 구조화 출력 | `GraphRunner`, `call_structured` |
+| `app/graphs/` | LangGraph 그래프 4종(refine, followup, evaluation, report. 대상 조건 테스트 rule_test 는 2026-12-15 에, 브리핑 · 예상 꼬리질문 다시 만들기 · 말투 바꾸기는 2026-12-24 에 없앴다)과 구조화 출력 | `GraphRunner`, `call_structured` |
 | `app/prompts/` | 작업별 프롬프트 | `build_*` |
 | `app/providers/` | 모델 인터페이스, 레지스트리, 구현 | `LLMProvider`, `STTProvider`, `ProviderSet` |
 | `app/blind/` | 금지 항목 규칙과 필터 | `BlindFilter` |
@@ -35,49 +35,23 @@
 | `app/matching/` | 질문 유사도 | `QuestionMatcher` |
 | `app/state/` | 방 상태, 이벤트 중계 | `RoomStateStore`, `EventBus` |
 | `app/backend/` | 백엔드 호출(API 명세 5장)과 재시도 큐 | `BackendClient`, `BackendOutbox` |
-| `app/dsagent/` | 새 Agent 에서 들여온 코드: 신입 사전 리포트 · 질문(API 명세 18장) | `app/dsagent/routes/new_grad.py` 의 `router`, `llm.generate` |
+| `app/dsagent/` | 새 Agent 에서 들여온 코드: 신입 · 경력의 사전 리포트 · 질문(API 명세 18장) | `app/dsagent/routes/new_grad.py` · `app/dsagent/routes/experienced.py` 의 `router`, `llm.generate` |
 
-## 3. 면접 전: 브리핑
+## 3. 면접 전: 사전 리포트 · 질문
 
-`POST /internal/v1/briefings` → `GraphRunner.briefing` → 그래프(`app/graphs/briefing.py`):
-
-```
-blind_filter ─▶ summarize ─▶ kind_summary ─▶ jd_questions ─▶ resume_questions ─▶ check_questions ─▶ blind_check ─┬─▶ finalize
-   (프로필에서 금지 키 삭제,  ▲                                                          (출력에 금지 항목?) │
-    금지 문장 가림)          │                                                                              │
-                            └──────────────── 있으면 요약부터 1회 다시 생성 ◀───────────────────────────────┘
-```
-
-`kind_summary`는 면접 종류별 요약을, `check_questions`는 확인할 점과 그 질문을 만든다(`app/graphs/briefing_kind.py`. 요청이 그 산출물을 달라고 했을 때만 모델을 부른다).
-
-`finalize`는 재생성 뒤에도 남은 금지 항목을 지운다(요약은 문장을 가리고, 질문은 통째로 뺀다). 응답의 `excluded`는 입력에서 걸러진 주제 코드다.
-
-요청의 `persona`는 질문을 만드는 프롬프트에 싣고, `predictedFollowUps`가 1 이상이면 질문이 다 정해진 뒤 한 번의 호출로 `questions[].followUps`를 만든다(2026-11-30. `app/graphs/briefing.py`의 `add_follow_ups`). `applicantType` · `applicantTypeName`은 요약과 질문을 만드는 프롬프트에 참고 정보로 싣는다(2026-12-06. 이름이 있으면 이름, 없으면 코드. 예상 꼬리질문에는 싣지 않는다). `summary.checkItems`는 명세에서 없앴다([open-questions.md](open-questions.md) 6장).
-
-### 고른 예상 꼬리질문만 다시 만들기 (2026-12-09)
-
-`POST /internal/v1/briefings/follow-ups` → `GraphRunner.follow_ups_again` → 그래프(`app/graphs/follow_ups_again.py`). API 명세 4.1.1이다.
-
-```
-blind_filter ─▶ generate ─▶ check
-```
-
-- 요청은 질문마다 `text`, `intent`, `keep`(그대로 둘 꼬리질문), `count`(새로 만들 수)를 준다. 응답의 `questions[]`는 요청과 같은 순서로 `followUps`만 담는다.
-- `check`는 금지 항목이 든 것, 원래 질문 · `keep` · 서로와 0.9 이상 비슷한 것, `count`를 넘는 것을 뺀다. 그래서 요청한 수보다 적게 돌아올 수 있다.
-- 모델이 실패하면 502가 아니라 빈 `followUps`로 200을 돌려준다. 백엔드는 앞의 꼬리질문을 그대로 둔다.
-- 모델은 `llm.quality`, 프롬프트는 `briefing.follow_ups_again`이다([prompts.md](prompts.md)).
-
-`POST /internal/v1/briefings/restyle` → `GraphRunner.restyle` → 그래프(`app/graphs/restyle.py`). API 명세 4.1.2(2026-12-15)다. 신입 페르소나 묶음: 만든 질문 · 예상 꼬리질문의 말투만 바꾼다. 모델은 `llm.fast`, 프롬프트는 `briefing.restyle`. 수가 맞지 않으면 502 `RESTYLE_FAILED`(백엔드가 다시 시도), 바꾼 글이 비었거나 금지 항목이 있으면 원래 글을 둔다.
+옛 브리핑 경로(`POST /internal/v1/briefings` 와 그 아래 `follow-ups` · `restyle`. API 명세 4.1)는 2026-12-24 에 지웠다. 신입 · 경력 모두 아래의 새 Agent 코드가 만든다.
 
 ### 신입 사전 리포트 · 질문: 새 Agent 코드 (2026-12-24)
 
 `POST /new_grad/pre_report` · `pre_questions` · `regenerate_question` · `regenerate_follow_up` · `persona_questions` → `app/dsagent/` 의 그래프. API 명세 18장이다.
 
-- 위의 브리핑과 방향이 반대다. 백엔드는 지원자 pk 와 유형만 보내고, 그래프가 백엔드에 지원자 · 질문 유형 · JD · 생성 설정 · 페르소나를 묻는다(`app/dsagent/backend.py` → 백엔드의 `/internal/v1/...`).
+경력도 같은 이름의 다섯 경로가 `POST /experienced/` 아래에 있다(2026-12-24. API 명세 18.5). 사전 리포트는 요청에서 받은 면접 종류 하나만 만들고, 질문에는 첫 질문 지수가 붙는다(AI 를 한 번 더 부른다. 프롬프트 `prompts/first_question_index/default.md`). 백엔드는 경력에도 이 다섯 경로만 부른다(사전 리포트, 질문 전체, 고른 질문 · 예상 꼬리질문만 다시 만들기, 질문과 함께 오지 않은 질문 스타일별 판).
+
+- 옛 브리핑(백엔드가 자료를 모아 보냈다)과 방향이 반대다. 백엔드는 지원자 pk 와 유형만 보내고, 그래프가 백엔드에 지원자 · 질문 유형 · JD · 생성 설정 · 페르소나를 묻는다(`app/dsagent/backend.py` → 백엔드의 `/internal/v1/...`).
 - 프롬프트는 저장소 맨 위 `prompts/` 폴더의 파일이다([prompts.md](prompts.md) 5장).
 - 모델 호출은 `app/dsagent/llm.py` 의 `generate()` 한 곳을 지난다. 거기서 블라인드(넣기 전 · 결과)를 하고 `llm.quality` provider 로 부른다.
 - 개수 · 순서 · 우선순위는 모델의 답을 믿지 않고 코드로 맞춘다(`app/dsagent/graphs/shared/steps.py`). 페르소나 판은 페르소나마다 한 번씩 부르고, 한 페르소나가 실패해도 나머지는 돌려준다.
-- 백엔드는 사전 리포트(`pre_report`. 지원자마다 한 번)와 처음부터 만드는 질문(`pre_questions`. 지원자 × 면접 종류마다 한 번, 페르소나별 판도 여기서 받는다)에 이 경로를 부른다(2026-12-24). 고른 질문 · 예상 꼬리질문만 다시 만들기(`regenerate_question` · `regenerate_follow_up`. 고른 것마다 한 번)와 판이 오지 않은 페르소나의 질문(`persona_questions`)도 이 경로다. 백엔드는 신입에 위의 브리핑 · 말투 바꾸기 경로를 부르지 않는다(그 경로의 신입 쪽 처리는 정리하면서 지운다).
+- 백엔드는 사전 리포트(`pre_report`. 지원자마다 한 번)와 처음부터 만드는 질문(`pre_questions`. 지원자 × 면접 종류마다 한 번, 페르소나별 판도 여기서 받는다)에 이 경로를 부른다(2026-12-24). 고른 질문 · 예상 꼬리질문만 다시 만들기(`regenerate_question` · `regenerate_follow_up`. 고른 것마다 한 번)와 판이 오지 않은 페르소나의 질문(`persona_questions`)도 이 경로다.
 - 원본과 다른 점, 새 판을 받는 법은 `app/dsagent/README.md`.
 
 ## 4. 면접 중: 방 파이프라인
@@ -162,4 +136,4 @@ feed(PCM) ─▶ AudioStore.append            (방 전체 음성을 모은다: �
 | 백엔드 context 읽기 실패 | 빈 context로 시작(질문 매칭 없음), `error BACKEND_UNAVAILABLE`, 뒤에서 다시 읽는다 |
 | 이벤트 버스·상태 저장소(Redis) 끊김 | 전사·백엔드 저장·음성 모으기는 계속. 단말로 가는 이벤트만 빠진다(로그). seq는 세션 카운터로 잇는다 |
 | 큐가 밀림 | 3개 이상 기다리면 partial과 다듬기 생략. 8개가 차거나 20초 넘게 기다린 청크는 실시간 전사를 건너뛰고 `error OVERLOADED`(사후 STT가 채운다) |
-| REST에서 모델 실패 | `502 MODEL_FAILED` (백엔드가 작업을 FAILED로 두고 다시 시도). 예외: 브리핑 안의 예상 꼬리질문 · 모자란 질문 더 만들기와 `briefings/follow-ups`는 실패해도 502를 내지 않고 그 부분만 비운다 |
+| REST에서 모델 실패 | `502 MODEL_FAILED` (백엔드가 작업을 FAILED로 두고 다시 시도). |

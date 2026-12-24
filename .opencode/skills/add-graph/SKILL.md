@@ -31,7 +31,7 @@ description: 새 AI 작업(LLM을 쓰는 기능)을 더할 때 쓴다. 프롬프
 - LLM 호출은 `call_structured(llm, messages, 스키마)`(JSON 검증, 실패 시 1회 재시도) 또는 `llm.complete(messages)`(글만 받을 때). **httpx·SDK로 직접 부르지 않는다.**
 - 노드 구성의 기본형: `준비(입력 필터) → 생성 → 검증(범위·근거·금지 항목) → 마무리`.
   - 지원자 자료가 들어가면 첫 노드에서 `blind.filter_profile(...)`.
-  - 내보내기 전에 `blind.check_obj(...)`로 검사하고, 걸리면 (a) 한 번 다시 만들거나(`app/graphs/briefing.py`의 `route`), (b) 문장을 가리거나(`blind.scrub`), (c) 항목을 뺀다. 최소한 (b)나 (c)는 있어야 한다.
+  - 내보내기 전에 `blind.check_obj(...)`로 검사하고, 걸리면 (a) 한 번 다시 만들거나, (b) 문장을 가리거나(`blind.scrub`), (c) 항목을 뺀다. 최소한 (b)나 (c)는 있어야 한다.
   - 전사의 seq를 인용하는 출력은 실제로 있는 seq만 남긴다(`app/graphs/evaluation.py`의 `validate`).
 - 근거 없이 채우지 않게 한다: 입력이 비면 모델을 부르지 않고 빈 결과를 낸다.
 
@@ -47,7 +47,7 @@ description: 새 AI 작업(LLM을 쓰는 기능)을 더할 때 쓴다. 프롬프
 - `app/graphs/runner.py`의 `GraphRunner`에 그래프를 컴파일해 두고 메서드를 하나 더한다. API와 방 파이프라인은 `GraphRunner`만 부른다.
 - REST면 `app/api/internal.py`에 경로를 더한다(`response_model` 지정). 면접 중 작업이면 `app/live/session.py` 또는 `app/live/followups.py`에서 부르되, **제한 시간과 실패 시 건너뛰기**를 넣는다(면접 흐름이 멈추면 안 된다).
 
-## 6. 테스트 — `tests/test_graphs.py`(면접 전) · `tests/test_graphs_live.py`(면접 중 · 뒤)
+## 6. 테스트 — `tests/test_graphs.py`(구조화 출력 · 프롬프트 공통) · `tests/test_graphs_live.py`(면접 중 · 뒤)
 
 - fake LLM으로 정상 경로(모양, 개수).
 - `ScriptedLLM`(tests/conftest.py)으로: 형식이 틀린 출력 → 재시도, 금지 항목이 든 출력 → 출력에 없음(`blind.check_obj(...) == []`), 범위를 벗어난 값 → 바로잡힘.

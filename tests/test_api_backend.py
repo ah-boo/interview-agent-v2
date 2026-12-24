@@ -9,7 +9,6 @@ import httpx
 
 from app.backend.client import FakeBackendClient, HttpBackendClient
 from app.backend.outbox import BackendOutbox
-from app.demo.data import demo_briefing_request
 from app.schemas.backend import BackendEvent, FollowUpItem, FollowUpsRequest, UtteranceItem, UtterancesRequest
 from app.settings import BackendSettings
 from tests.conftest import INTERNAL
@@ -26,6 +25,13 @@ def test_health_needs_no_key(client):
         {"role": "llm.quality", "impl": "fake", "model": "fake-llm"},
         {"role": "stt.live", "impl": "fake", "model": "fake-whisper"},
         {"role": "stt.post", "impl": "fake", "model": "fake-whisper"}]
+
+
+def test_lookup_urls_stay_out_of_the_log(client):
+    """백엔드 조회 주소에는 지원자 번호가 들어 있다. httpx 가 요청마다 주소를 적는 INFO 로그를 끈다."""
+    import logging
+
+    assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING
 
 
 def test_health_reports_llm_and_stt_status_separately(client, container):
@@ -50,34 +56,17 @@ def test_health_reports_llm_and_stt_status_separately(client, container):
 
 def test_internal_key_required(client):
     for headers in ({}, {"X-Internal-Key": "wrong"}):
-        r = client.post("/internal/v1/briefings", json=demo_briefing_request(), headers=headers)
+        r = client.post("/internal/v1/blind/check", json={"texts": []}, headers=headers)
         assert r.status_code == 401
         assert r.json() == {"code": "UNAUTHORIZED", "message": "X-Internal-Key가 없거나 올바르지 않습니다.", "details": {}}
 
 
 def test_validation_error_uses_contract_shape(client):
-    r = client.post("/internal/v1/briefings", json={"track": "SENIOR"}, headers=INTERNAL)
+    r = client.post("/internal/v1/evaluations", json={"track": "SENIOR", "interviewType": "JOB"}, headers=INTERNAL)
     body = r.json()
     assert r.status_code == 400 and body["code"] == "VALIDATION_FAILED" and set(body) == {"code", "message", "details"}
     assert {"field": "track", "message": body["details"]["errors"][0]["message"]} in body["details"]["errors"]
     assert client.get("/internal/v1/nope", headers=INTERNAL).json()["code"] == "NOT_FOUND"
-
-
-def test_briefing_contract_shape(client):
-    r = client.post("/internal/v1/briefings", json=demo_briefing_request(), headers=INTERNAL)
-    assert r.status_code == 200
-    body = r.json()
-    # kindSummary · checkPoints 는 신입이 parts 로 요청할 때만 채운다(2026-12-14). 요청하지 않으면 null · []
-    assert set(body) == {"summary", "questions", "excluded", "model", "kindSummary", "checkPoints"}
-    assert body["kindSummary"] is None and body["checkPoints"] == []
-    assert set(body["summary"]) == {"headline", "keyPoints", "strengths", "checkPoints", "timeline"}
-    assert set(body["summary"]["timeline"][0]) == {"period", "text"}
-    # firstScore · answerTypes · guide 는 신입 확인할 점에서 만든 질문만 채운다(2026-12-15). 그 밖에는 null · []
-    assert all(set(q) == {"source", "category", "text", "intent", "fallback", "followUps", "firstScore", "answerTypes", "guide"}
-               for q in body["questions"])
-    assert all(q["firstScore"] is None and q["answerTypes"] == [] and q["guide"] == [] for q in body["questions"])
-    assert not any(q["fallback"] for q in body["questions"])  # 질문 유형을 보내지 않으면 대체 질문은 없다
-    assert len(body["questions"]) == 10 and body["model"] == "fake-llm"
 
 
 def test_evaluation_contract_shape(client):
@@ -233,11 +222,10 @@ async def test_outbox_gives_up_after_max_attempts():
 
 def test_null_fields_are_read_as_absent(client):
     """백엔드(Jackson)는 값이 없는 칸을 null 로 보낸다. null 은 오지 않은 것으로 보고 기본값을 쓴다(2026-12-06 실제 연결에서 400 이 났다)."""
-    body = {"track": "EXPERIENCED", "interviewType": "JOB", "jobTitle": None, "jdText": None, "questionCount": None,
-            "persona": None, "parts": None, "summary": None, "applicantType": None,
-            "candidate": {"profile": {"대내외활동": [{"활동명": "제어기", "활동상세설명": "펌웨어를 맡았다"}]}}}
-    r = client.post("/internal/v1/briefings", json=body, headers=INTERNAL)
-    assert r.status_code == 200 and r.json()["questions"]
+    body = {"track": "EXPERIENCED", "interviewType": "JOB", "jobTitle": None, "jdText": None, "briefingSummary": None,
+            "criteria": CRITERIA, "transcript": TRANSCRIPT}
+    r = client.post("/internal/v1/evaluations", json=body, headers=INTERNAL)
+    assert r.status_code == 200 and r.json()["scores"]
     # 꼭 있어야 하는 칸이 null 이면 형식 오류다(어느 칸인지 알려 준다)
-    bad = client.post("/internal/v1/briefings", json={**body, "track": None}, headers=INTERNAL)
+    bad = client.post("/internal/v1/evaluations", json={**body, "track": None}, headers=INTERNAL)
     assert bad.status_code == 400 and bad.json()["details"]["errors"][0]["field"] == "track"

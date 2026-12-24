@@ -90,14 +90,14 @@
 
 | 항목 | API 명세 | 지금 | 있는 곳 |
 | --- | --- | --- | --- |
-| 사전 리포트 요청의 `applicantType` · `applicantTypeName` | 4.1 | 반영했다(2026-12-06): 요약과 질문 프롬프트에 `applicant_type` 태그로 싣는다(이름이 있으면 이름, 없으면 코드). 참고 정보일 뿐이고 유형마다 다른 규칙은 두지 않는다(유형은 백엔드의 고정 목록이고(2026-12-15 코드 관리를 없앴다), 유형별 차이는 `questionSetting`으로 온다) | `BriefingRequest.applicant_type_label`(`app/schemas/internal.py`), `_type_parts`(`app/prompts/briefing.py`), `_typed`(`app/graphs/briefing.py`) |
+| 사전 리포트 요청의 `applicantType` · `applicantTypeName` | 4.1 | 없앴다(2026-12-24): 옛 브리핑 경로와 함께 지웠다. 새 Agent 경로는 요청의 유형 코드로 질문 유형 · 설정을 백엔드에서 받아 온다(API 명세 18장) | `app/dsagent/` |
 | 사전 리포트 응답의 `summary.checkItems` | - | 만들지 않고 명세에서 없앴다(2026-12-06): 모양을 정한 2.6절이 없어졌고 백엔드 · 화면이 읽지 않는다. 확인할 점은 `checkPoints`다 | - |
 | 방 정보(context)의 `persona`를 면접 중 꼬리질문에 반영 | 5장 | 반영했다(2026-12-06): `followUpGuide` · `interviewStyle`을 따르고 `guard`를 넘지 않는다. 한 질문은 한 문장을 지킨다. 관리자 설정(`followUp`)이 페르소나보다 앞선다. 모양이 어긋난 값은 없는 것으로 본다 | `RoomContext.persona`(`app/schemas/backend.py`), `_PERSONA_RULE`(`app/prompts/live.py`), `app/graphs/followup.py`, `app/live/followups.py` |
-| 사전 리포트 요청의 `previousInterviews`(앞 면접의 결과) | 4.1 | 반영했다(2026-12-21): 확인할 점 · 그 질문의 프롬프트에 `previous_interviews` 태그와 규칙을 붙인다(면접 종류별 요약에는 넣지 않는다). 금지 항목이 든 줄은 빼고 싣는다. 면접 종류 · 상태는 글자로 받아 모르는 값이 와도 물리치지 않는다. 실제 모델에서 확인하지 못한 것을 우선하는지, 앞 면접의 평가를 단정하는 표현이 나오지 않는지는 보지 못했다 | `PreviousInterview`(`app/schemas/previous.py`), `_CHECK_POINTS_PREVIOUS` · `_CHECK_QUESTIONS_PREVIOUS`(`app/prompts/briefing_kind.py`), `_previous`(`app/graphs/briefing_kind.py`), `tests/test_previous_interviews.py` |
+| 사전 리포트 요청의 `previousInterviews`(앞 면접의 결과) | 4.1 | 없앴다(2026-12-24): 옛 브리핑 경로와 함께 지웠다. 경력 HR면접이 보는 기술면접의 결과는 지원자 조회의 `profile` 에 「앞선 기술면접 결과」 항목으로 온다(API 명세 18.5). 실제 모델이 확인하지 못한 것을 우선하는지는 보지 못했다 | `app/dsagent/` |
 | `/health`의 `llmStatus`·`sttStatus` | 4장, 2.13 | 싣는다(2026-12-06): provider의 `health`(연달아 실패한 횟수)로 정하고 역할 둘 가운데 나쁜 쪽이다. 아직 부르지 않은 모델은 `OK`다 | `HealthResponse`(`app/schemas/internal.py`), `health`와 `_worst`(`app/api/internal.py`) |
 
 함께 알아 둘 것:
 
-- 실시간 기능을 쓰지 않는 면접(에이전트의 `liveEnabled` 가 꺼진 면접. 신입은 면접 방이 없다)은 방 정보 조회·WebSocket·`finalize` 호출이 오지 않고 사전 리포트 요청만 온다. 백엔드는 모든 면접의 사전 리포트 요청에 그 에이전트의 "예상 꼬리 질문 수"(`maxFollowUps`, 0~4)를 `predictedFollowUps` 로 보낸다(2026-12-09. API 명세 4.1).
+- 실시간 기능을 쓰지 않는 면접(에이전트의 `liveEnabled` 가 꺼진 면접. 신입은 면접 방이 없다)은 방 정보 조회·WebSocket·`finalize` 호출이 오지 않고 사전 리포트 · 질문 요청만 온다. "예상 꼬리 질문 수"(`maxFollowUps`, 0~4)는 요청에 싣지 않고 Agent 가 생성 설정 조회로 읽어 간다(2026-12-24. API 명세 18.3. 전에는 `predictedFollowUps` 로 보냈다).
 - fake 백엔드의 데모 방(`app/demo/data.py`)은 `track`이 `NEW_GRAD`다. Agent는 트랙으로 실시간 기능을 막지 않으므로 단독 실행 데모는 그대로 돈다.
 - 연속으로 실패한 모델을 잠시 부르지 않는 차단기는 있다(`app/providers/base.py`, [providers.md](providers.md)). 주 모델이 실패하거나 느릴 때 대신 쓸 모델로 넘어가는 것도 있다(`app/providers/failover.py`. 값을 `.env`에 넣어야 돈다).

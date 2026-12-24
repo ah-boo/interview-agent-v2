@@ -7,6 +7,8 @@
 
 from app.dsagent.schemas.common import Evidence, KeyCareer, VerificationItem
 from app.dsagent.schemas.llm_output import (
+    FirstQuestionIndexItem,
+    FirstQuestionIndexOutput,
     FollowUpRegenerateOutput,
     KeyCareerOutput,
     PersonaOutput,
@@ -65,6 +67,15 @@ def follow_up_regenerate(v: dict) -> FollowUpRegenerateOutput:
     return FollowUpRegenerateOutput(text=f"(재생성) {v['target']}")
 
 
+def first_question_index(v: dict) -> FirstQuestionIndexOutput:
+    return FirstQuestionIndexOutput(
+        items=[
+            FirstQuestionIndexItem(order=q["order"], score=90 - 10 * i, reason="(가짜 답)")
+            for i, q in enumerate(v["questions"])
+        ]
+    )
+
+
 def persona_question(v: dict) -> PersonaOutput:
     name = v["persona"].name
     return PersonaOutput(
@@ -85,5 +96,6 @@ ANSWER_MAKERS = {
     "question": question,
     "question_regenerate": question_regenerate,
     "follow_up_regenerate": follow_up_regenerate,
+    "first_question_index": first_question_index,
     "persona_question": persona_question,
 }

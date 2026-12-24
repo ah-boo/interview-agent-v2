@@ -31,7 +31,6 @@ PERSONALITY_SMALL_TALK = (
 JSON_ONLY = "출력은 설명 없이 JSON 하나만 쓴다. 코드 블록 표시(```)를 붙이지 않는다."
 
 
-
 def small_talk_rule(interview_type: str, exclude: str) -> str:
     """평가·보고서에서 사담을 재료에서 뺄지를 면접 종류로 정한다(지시문 끝에 붙이는 한 줄).
 
@@ -46,18 +45,6 @@ def small_talk_rule(interview_type: str, exclude: str) -> str:
 _TAG_RE = re.compile(r"</?\s*[A-Za-z_][\w.-]*\s*>")
 
 
-# 백엔드가 지원자 자료의 글에서 가린 자리(2026-12-23. 백엔드 ProfileMask). <profile>을 받는 지시문에 모두 붙인다
-MASKED_RULE = "- [지원자] · [학교] · [연락처]는 가린 자리다. 무엇인지 짐작하지 않고 결과에 옮기지 않는다."
-
-# 지원자 자료(<profile>)는 대상 조건의 「지원자 정보.항목」과 같은 이름으로 온다(API 명세 4.1. 2026-12-16). 대상 조건을 판단하는 지시문에 붙인다
-PROFILE_RULE = f"""\
-- rule의 「지원자 정보.항목」은 <profile>에 같은 이름으로 들어 있다(예: 「학력사항.졸업년월」은 "학력사항" 안의 "졸업년월"). 다른 항목으로 짐작하지 않고 그 값을 본다.
-  <profile>에 없는 지원자 정보나 항목은 지원자가 적지 않은 것(비어 있음)이다. 여부는 Y가 예, N이 아니오다.
-- 「시스템 계산」은 서버가 날짜로 계산한 값이다. 다시 계산하지 않고 그 숫자를 조건과 견준다. 조건에 있는 계산 항목이 <profile>에 없으면 계산할 수 없었던 것이므로 판단하기 어려운 것으로 본다.
-- 「첨부파일」의 "내용"은 이력서 · 경력기술서 같은 파일에서 기계가 뽑은 글이라 줄이 섞이거나 글자가 틀릴 수 있다. 다른 항목과 어긋나면 다른 항목을 따른다.
-{MASKED_RULE}"""
-
-
 def tag(name: str, content: Any) -> str:
     """자료를 태그로 감싼다. 자료 안의 태그 모양 글자는 지워 태그를 빠져나오지 못하게 한다."""
     if not isinstance(content, str):
@@ -66,7 +53,7 @@ def tag(name: str, content: Any) -> str:
 
 
 def persona_parts(persona: dict[str, Any] | None, rule: str) -> tuple[str, list[str]]:
-    """페르소나가 왔으면 (지시문에 붙일 글, 자료 태그). 빈 값만 있으면 없는 것으로 본다. 사전 리포트와 실시간 꼬리 질문이 함께 쓴다."""
+    """페르소나가 왔으면 (지시문에 붙일 글, 자료 태그). 빈 값만 있으면 없는 것으로 본다. 실시간 꼬리 질문이 쓴다."""
     body = {k: v for k, v in (persona or {}).items() if isinstance(v, str) and v.strip()}
     return (rule, [tag("persona", body)]) if body else ("", [])
 

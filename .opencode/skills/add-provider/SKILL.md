@@ -10,7 +10,7 @@ description: LLM·STT·임베딩 provider를 새로 더하거나, fake에서 사
 | 역할 | 쓰는 곳 | 인터페이스 |
 | --- | --- | --- |
 | `llm.fast` | 다듬기, 화자 판정, 꼬리질문(면접 중), 꼬리 질문 테스트 | `LLMProvider` |
-| `llm.quality` | 브리핑, 예상 꼬리질문 다시 만들기, 평가, 보고서 | `LLMProvider` |
+| `llm.quality` | 사전 리포트 · 질문(`app/dsagent/`), 평가, 보고서 | `LLMProvider` |
 | `stt.live` | 면접 중 청크 전사 | `STTProvider` |
 | `stt.post` | 면접 뒤 방 전체 재전사 | `STTProvider` |
 | `embedding.default` (선택) | 질문 매칭 | `EmbeddingProvider` |
@@ -28,7 +28,7 @@ description: LLM·STT·임베딩 provider를 새로 더하거나, fake에서 사
    ```
 2. 경로·필드 이름·인증 헤더·응답 위치가 다르면 `options`로 바꾼다(각 구현 파일 맨 위 주석에 목록이 있다).
 3. `GET /health`의 `llm`, `stt` 값이 바뀐 impl 이름인지 본다.
-4. `scripts/ws_demo_client.py`로 실제 전사가 오는지, `POST /internal/v1/briefings`로 요약이 오는지 본다.
+4. `scripts/ws_demo_client.py`로 실제 전사가 오는지, `POST /internal/v1/follow-ups/test`로 꼬리질문이 오는지 본다.
 5. `max_concurrency`, `timeout_s`를 실제 응답 시간에 맞추고 `scripts/load_test.py`가 아니라 **실제 모델로** 방 몇 개를 돌려 본다(부하 테스트 스크립트는 fake 지연만 흉내 낸다).
 
 기본값(`providers.yaml`의 fake)은 바꾸지 않는다. 배포 환경의 환경변수나 배포용 YAML(`PROVIDERS_FILE`)로 바꾼다.

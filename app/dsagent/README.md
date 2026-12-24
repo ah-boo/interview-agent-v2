@@ -1,12 +1,12 @@
 # app/dsagent: 새 Agent 에서 들여온 코드
 
 사내 다른 팀이 만든 새 Agent(dsinterview-agent)의 코드를 **원본 모양 그대로** 들여온 폴더다.
-지금 들여온 것은 신입 사전 리포트 · 질문이다(API 명세 18장). 경력과 실시간은 옮길 때 더한다.
+지금 들여온 것은 신입과 경력의 사전 리포트 · 질문이다(API 명세 18장. 경력은 18.5, 2026-12-24 더함). 경력의 면접 중(실시간) · 면접 뒤 리포트는 옮길 때 더한다.
 
 ## 흐름
 
 ```
-백엔드 ─ POST /new_grad/... (지원자 pk 와 유형만) ─> routes/new_grad.py ─> graphs/
+백엔드 ─ POST /new_grad/... · /experienced/... (지원자 pk 와 유형만) ─> routes/ ─> graphs/
    ^                                                                        │
    └── GET /internal/v1/... (지원자 · 질문 유형 · JD · 생성 설정 · 페르소나) ──┘  backend.py
                                                                             │
@@ -24,9 +24,12 @@
 | `__init__.py` | 우리가 씀 | 이 서버의 설정 · 모델 · 블라인드 필터를 잇는다(`connect()`) |
 | `llm.py` | 원본의 `app/llm.py` 를 다시 씀 | 모델 호출과 블라인드. 아래 "원본과 다른 점" |
 | `routes/auth.py` | 원본의 `app/routes/auth.py` 를 다시 씀 | 이 서버의 서버 사이 키로 늘 확인한다 |
+| `routes/experienced.py` | 원본의 `app/routes/experienced.py` 에서 면접 전 다섯 경로만 옮겨 적음 | 원본은 면접 뒤 리포트까지 한 파일이다. 면접위원 쪽을 옮길 때 마저 가져온다 |
 | `fake_answers.py` | 원본의 `tests/fakes.py` 에서 가져옴 | fake 모델일 때의 답 |
 
-원본에서 들여오지 않은 것: 경력(`graphs/experienced/`, `routes/experienced.py`), 실시간(`live/`, `stt.py`), `jobs.py`, `main.py`, `routes/admin.py`, 테스트.
+원본에서 들여오지 않은 것: 경력의 면접 중 · 면접 뒤(`graphs/experienced/live_turn.py` · `evaluation_report.py`, 실시간 `live/`, `stt.py`, `jobs.py`)와 그 프롬프트, `main.py`, `routes/admin.py`, 테스트.
+
+경력이 신입과 다른 것: 사전 리포트는 요청에서 받은 면접 종류 하나만 만든다. 질문에는 첫 질문 지수(`first_question_index`)가 붙고 AI 를 한 번 더 부른다. 지수가 질문 하나라도 빠지면(금지 항목이 들어 버려진 것도 같다) 그 호출 전체가 502 `INVALID_LLM_OUTPUT` 이고 백엔드가 다시 시도한다.
 
 ## 원본과 다른 점
 
@@ -38,7 +41,7 @@
 - **오류 모양**: 이 서버의 형식 `{code, message, details}` 다. 요청 모양이 틀리면 422 가 아니라 400 `VALIDATION_FAILED` 다.
 - **설정**: `config.py` 의 값을 따로 채우지 않는다. 백엔드 주소 · 키 · mock 여부는 이 서버의 값(`BACKEND_BASE_URL`, `INTERNAL_API_KEY`, `BACKEND_MODE`)에 맞춘다. `BACKEND_MODE=fake` 면 `mock_backend.py` 의 예시 자료(지원자 `A-NEW-001`)를 쓴다. `config.py` 의 `LLM_*` · `STT_*` · `SERVICE_API_KEY` · `USE_MOCK_BACKEND` 는 쓰이지 않는다.
 - **프롬프트 조회**: 원본은 백엔드의 `GET /internal/v1/prompts/{작업}` 을 먼저 묻지만, 백엔드에 이 조회가 아직 없어 `connect()` 가 파일만 쓰게 해 둔다(`prompt_source = "file"`). DB 프롬프트를 쓰게 되면 원본의 채우기(`prompts.fill`)가 샌드박스 없는 Jinja 라는 것부터 고친 뒤에 연다.
-- **지원자 pk**: `llm.generate()` 가 지원자의 pk 를 비우고, 채운 지시문에 같은 값이 남아 있으면(신입은 JD 의 `job_id` 가 pk 다) 지운다.
+- **지원자 pk**: `llm.generate()` 가 지원자의 pk 를 비우고, 채운 지시문에 같은 값이 남아 있으면(신입도 경력도 JD 의 `job_id` 가 pk 다) 지운다.
 
 ## 새 판을 받을 때
 
@@ -47,5 +50,5 @@
 .venv/Scripts/python -m pytest
 ```
 
-원본의 `app/llm.py` · `app/routes/auth.py` · `tests/fakes.py` 가 바뀌었으면 사람이 보고 우리 파일에 옮긴다.
+원본의 `app/llm.py` · `app/routes/auth.py` · `app/routes/experienced.py` · `tests/fakes.py` 가 바뀌었으면 사람이 보고 우리 파일에 옮긴다.
 범위를 넓힐 때는 스크립트의 파일 목록과 `fake_answers.py` 에 더한다.
