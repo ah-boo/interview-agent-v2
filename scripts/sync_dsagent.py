@@ -5,9 +5,10 @@
 - `app/<파일>` → `app/dsagent/<파일>`. import 의 `app.` 을 `app.dsagent.` 으로만 바꾸고 나머지는 그대로 둔다.
   (예외 하나: 설명 글에 예시로 적힌 사설 IP 주소는 이 레포에 두지 않으려고 `llm.example` 로 바꾼다)
 - `prompts/<작업>` → `prompts/<작업>`(그대로).
-- 우리가 따로 쓴 파일(`llm.py`, `routes/auth.py`, `fake_answers.py`, `__init__.py`)은 목록에 없어 덮어쓰지 않는다.
-  원본의 `app/llm.py` · `app/routes/auth.py` · `tests/fakes.py` 가 바뀌었으면 사람이 보고 옮긴다.
-- 들여오는 범위를 넓힐 때(경력 등)는 아래 두 목록에 더한다.
+- 우리가 따로 쓴 파일(`llm.py`, `routes/auth.py`, `routes/experienced.py`, `fake_answers.py`, `__init__.py`)은 목록에 없어 덮어쓰지 않는다.
+  원본의 `app/llm.py` · `app/routes/auth.py` · `app/routes/experienced.py` · `tests/fakes.py` 가 바뀌었으면 사람이 보고 옮긴다.
+  (`routes/experienced.py` 는 원본이 면접 뒤 리포트까지 한 파일이라 면접 전 다섯 경로만 옮겨 적었다)
+- 들여오는 범위를 넓힐 때(경력의 면접 중 · 면접 뒤 등)는 아래 두 목록에 더한다.
 """
 
 from __future__ import annotations
@@ -23,12 +24,14 @@ FILES = [
     "config.py", "domain.py", "errors.py", "backend.py", "mock_backend.py", "prompts.py",
     "graphs/__init__.py",
     "graphs/new_grad/__init__.py", "graphs/new_grad/pre_report.py", "graphs/new_grad/pre_question.py",
+    "graphs/experienced/__init__.py", "graphs/experienced/pre_report.py", "graphs/experienced/pre_question.py",
     "graphs/shared/__init__.py", "graphs/shared/steps.py", "graphs/shared/persona.py", "graphs/shared/regenerate.py",
     "routes/__init__.py", "routes/new_grad.py",
     "schemas/__init__.py", "schemas/api.py", "schemas/backend_data.py", "schemas/common.py", "schemas/llm_output.py",
 ]
 PROMPTS = [
     "key_career/default.md", "key_career/NEW_GRAD/JOB.md", "key_career/NEW_GRAD/PERSONALITY.md",
+    "key_career/EXPERIENCED/JOB.md", "key_career/EXPERIENCED/PERSONALITY.md", "first_question_index/default.md",
     "verification/default.md", "question/default.md", "question_regenerate/default.md",
     "follow_up_regenerate/default.md", "persona_question/default.md",
 ]

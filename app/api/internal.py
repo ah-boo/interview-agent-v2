@@ -41,7 +41,7 @@ def get_container(request: Request) -> Container:
 
 def require_internal_key(request: Request) -> None:
     expected = get_container(request).settings.security.internal_api_key
-    # 새 Agent 경로(/new_grad)는 X-API-Key 로 온다(API 명세 18장). 값은 같은 키다
+    # 새 Agent 경로(/new_grad · /experienced)는 X-API-Key 로 온다(API 명세 18장). 값은 같은 키다
     given = request.headers.get("X-Internal-Key") or request.headers.get("X-API-Key", "")
     if not expected or not hmac.compare_digest(given.encode(), expected.encode()):  # 키가 비어 있으면 아무도 못 들어온다
         raise ApiError(401, "UNAUTHORIZED", "X-Internal-Key가 없거나 올바르지 않습니다.")

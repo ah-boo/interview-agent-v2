@@ -47,7 +47,7 @@
 | `app/backend/` | 백엔드 호출(http \| fake), 재시도 큐 | `BackendClient`, `BackendOutbox` |
 | `app/api/` | 내부 REST와 오류 형식 | - |
 | `app/demo/` | fake용 대본·데모 데이터·합성 PCM | - |
-| `app/dsagent/` | 새 Agent 에서 들여온 코드(신입 사전 리포트 · 질문. API 명세 18장). 프롬프트 파일은 저장소 맨 위 `prompts/` | `app/dsagent/routes/new_grad.py` 의 `router`, `connect()` |
+| `app/dsagent/` | 새 Agent 에서 들여온 코드(신입 · 경력의 사전 리포트 · 질문. API 명세 18장). 프롬프트 파일은 저장소 맨 위 `prompts/` | `app/dsagent/routes/new_grad.py` · `app/dsagent/routes/experienced.py` 의 `router`, `connect()` |
 | `config/` | `providers.yaml`, `blind_rules.yaml` | - |
 
 - 객체 조립은 `app/container.py` 한 곳에서 한다. 다른 곳에서 전역 싱글턴을 만들지 않는다.
@@ -127,7 +127,8 @@
 - 면접 종류는 `JOB`, `PERSONALITY` 두 가지다(`app/schemas/common.py`의 `InterviewType`).
 - 신입(`NEW_GRAD`) 면접은 면접 방이 없어 실시간 기능을 쓰지 않는다(API 명세 7장. 실시간 기능을 쓰는지는 에이전트의 `liveEnabled` 가 정하고 신입은 켤 수 없다. 옛 백엔드 설정 `app.live.*` 는 없다). 그런 면접은 방 정보 조회·WebSocket·`finalize` 호출이 오지 않고 사전 리포트 요청(`POST /internal/v1/briefings`)만 온다. 경력(`EXPERIENCED`)은 실시간 기능을 쓴다.
 - **API 명세의 선택 항목을 모두 반영했다(2026-12-06)**: 사전 리포트 요청의 `applicantType` · `applicantTypeName`(요약 · 질문의 참고 정보), 방 정보의 `persona`(면접 중 꼬리질문의 묻는 방식), `/health`의 `llmStatus`·`sttStatus`. `persona`와 `predictedFollowUps` → `questions[].followUps`는 2026-11-30에 만들었다. 응답의 `summary.checkItems`는 명세에서 없앴다(읽는 곳이 없다). 모두 가짜 모델로만 확인했다. Agent는 모르는 항목을 무시한다(`CamelModel`의 `extra="ignore"`). 기록은 `docs/open-questions.md` 6장에 있다.
-- **신입 사전 리포트 · 질문은 새 Agent 코드가 만든다(2026-12-24)**: `POST /new_grad/` 아래 다섯 경로가 있다(API 명세 18장, `app/dsagent/`). 백엔드에서 자료를 받아 오는 방식이라 `BACKEND_MODE=http` 여야 실제 지원자로 돈다. 백엔드는 신입에 이 다섯 경로만 부른다(사전 리포트, 처음부터 만드는 질문, 고른 질문 · 예상 꼬리질문만 다시 만들기, 판이 오지 않은 페르소나의 질문). 옛 경로(`/internal/v1/briefings` 아래)의 신입 쪽 처리는 정리하면서 지운다. 경력은 그대로 옛 경로다.
+- **신입 사전 리포트 · 질문은 새 Agent 코드가 만든다(2026-12-24)**: `POST /new_grad/` 아래 다섯 경로가 있다(API 명세 18장, `app/dsagent/`). 백엔드에서 자료를 받아 오는 방식이라 `BACKEND_MODE=http` 여야 실제 지원자로 돈다. 백엔드는 신입에 이 다섯 경로만 부른다(사전 리포트, 처음부터 만드는 질문, 고른 질문 · 예상 꼬리질문만 다시 만들기, 판이 오지 않은 페르소나의 질문). 옛 경로(`/internal/v1/briefings` 아래)의 신입 쪽 처리는 정리하면서 지운다.
+- **경력 사전 리포트 · 질문도 새 Agent 코드로 옮기는 중이다(2026-12-24)**: `POST /experienced/` 아래 다섯 경로가 있다(API 명세 18.5, `app/dsagent/routes/experienced.py`). 신입과 다른 것은 사전 리포트가 면접 종류 하나만 만드는 것과 질문마다 붙는 첫 질문 지수다. **백엔드는 아직 경력에 옛 경로(`/internal/v1/briefings` 아래)를 부른다.** 면접 중 · 면접 뒤 리포트는 옮기지 않았고 옛 경로가 그대로 한다.
 - 고른 예상 꼬리질문만 다시 만드는 경로가 있다(2026-12-09. `POST /internal/v1/briefings/follow-ups`, API 명세 4.1.1, 그래프 `app/graphs/follow_ups_again.py`). 백엔드가 관리자의 지원자 팝업과 면접위원의 사전 준비에서 부른다. 모델이 실패하면 502가 아니라 빈 배열을 돌려주고, 백엔드는 앞의 꼬리질문을 그대로 둔다. 가짜 모델로만 확인했다.
 - 만든 질문의 말투만 페르소나에 맞게 바꾸는 경로가 있다(2026-12-15. `POST /internal/v1/briefings/restyle`, API 명세 4.1.2, 그래프 `app/graphs/restyle.py`, 모델 `llm.fast`). 백엔드가 신입 기본 질문 묶음이 끝나면 사용 중인 페르소나마다 부른다. 수 · 순서를 맞추지 못하면 502 `RESTYLE_FAILED`.
 - 사전 리포트 요청의 `previousInterviews`(앞 면접의 결과. API 명세 4.1, 2026-12-21)를 확인할 점과 그 질문의 프롬프트에 싣는다(`app/schemas/previous.py`, `app/prompts/briefing_kind.py`, `app/graphs/briefing_kind.py` 의 `_previous`). 백엔드는 경력 HR면접에만 끝난 기술면접의 AI 리포트를 싣는다. 없으면 프롬프트가 그대로다. 가짜 모델로만 확인했다.
