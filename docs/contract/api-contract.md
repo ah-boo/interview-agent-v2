@@ -375,8 +375,8 @@
 | GET | `/internal/v1/rooms/{roomId}/context` | 방을 열 때 한 번 읽는다 |
 | POST | `/internal/v1/rooms/{roomId}/utterances` | 확정 전사 저장(묶음). `(roomId, seq)`가 같으면 덮어쓴다 |
 | POST | `/internal/v1/rooms/{roomId}/follow-ups` | 꼬리질문 후보 저장 |
-| PUT | `/internal/v1/rooms/{roomId}/refined-transcript` | 사후 STT 보정 전사 전체. `seq`는 1부터 다시 매긴다(실시간 전사의 seq와 다를 수 있다). 받으면 백엔드가 보정 전사를 통째로 바꾸고, 방이 끝났으면 `REFINED` 리포트를 다시 만든다(17.4). `afterSeq`(선택. 2026-12-24)가 있으면 그 번호까지의 실시간 전사는 그대로 두고(보정 전사 쪽에 옮겨 적는다) 그 뒤에 `items` 를 붙인다. 이때 `items` 의 `seq` 는 `afterSeq` 다음부터다. 같은 요청이 다시 와도 결과가 같다. Agent 는 백엔드가 받았다고 답한 뒤에 음성을 지운다 |
-| POST | `/internal/v1/rooms/{roomId}/events` | `{ "type": "POST_STT_FAILED" \| "AUDIO_DROPPED" \| "QUESTION_ASKED", "message", "data" }`. `POST_STT_FAILED` 의 `data.willRetry` 가 `false` 면 보정 전사가 오지 않는다(끝내 실패했다 · 모아 둔 음성이 없다 · 받아 적은 말이 없다): 백엔드는 실시간 전사로 만든 리포트로 메일을 보낸다(17.4. 2026-12-24). `true` 면 Agent 가 음성을 붙잡고 다시 시도하는 중이다 |
+| PUT | `/internal/v1/rooms/{roomId}/refined-transcript` | 사후 STT 보정 전사 전체. `seq`는 1부터 다시 매긴다(실시간 전사의 seq와 다를 수 있다). 받으면 백엔드가 보정 전사를 통째로 바꾸고, 방이 끝났으면 `REFINED` 리포트를 다시 만든다(17.4). `afterSeq`(선택. 2026-12-24)가 있으면 그 번호까지의 실시간 전사는 그대로 두고(보정 전사 쪽에 옮겨 적는다) 그 뒤에 `items` 를 붙인다. 이때 `items` 의 `seq` 는 `afterSeq` 다음부터다. 같은 요청이 다시 와도 결과가 같다: 앞에 받은 것과 글이 같으면 리포트를 다시 만들지 않는다(메일도 다시 나가지 않는다). Agent 는 백엔드가 받았다고 답한 뒤에 음성을 지운다. 이 호출만 답을 60초까지 기다린다(다른 콜백은 5초. `BACKEND_REFINED_TIMEOUT_S`) |
+| POST | `/internal/v1/rooms/{roomId}/events` | `{ "type": "POST_STT_FAILED" \| "AUDIO_DROPPED" \| "QUESTION_ASKED", "message", "data" }`. `POST_STT_FAILED` 의 `data.willRetry` 가 `false` 면 보정 전사가 오지 않는다(끝내 실패했다 · 모아 둔 음성이 없다 · 받아 적은 말이 없다 · 받아 적는 도중에 Agent 를 껐다): 백엔드는 실시간 전사로 만든 리포트로 메일을 보낸다(17.4. 2026-12-24). `true` 면 Agent 가 음성을 붙잡고 다시 시도하는 중이다 |
 
 ```json
 // GET context 응답
@@ -1762,7 +1762,7 @@ Agent `/health` 응답에 더한 값(4장):
 - 백엔드가 줄을 가져가(`RUNNING`) 처음 시도에서 Agent `finalize`(4.4)를 부르고, 지금 쓰는 전사로 Agent `/reports`(4.3, `detail: DETAILED`, 보정 전사가 있으면 `basis: REFINED` 아니면 `LIVE`)를 부른다. 실패하면 `RETRY` 로 두고 정해 둔 횟수까지 다시 한다(`app.experienced.report.*`: 기본 3번, 300초 뒤, `RUNNING` 인 채 30분이 지나면 멈춘 것으로 본다).
 - 보정 전사(5장 refined-transcript)가 들어오면 끝난 방의 리포트 줄을 다시 `PENDING` 으로 두고 `REFINED` 로 다시 만든다.
 - `REFINED` 리포트가 만들어지면 면접위원마다 메일 줄을 넣고 보낸다(`app.mail` 이 켜져 있을 때. 꺼져 있으면 11.2 의 `MAIL_OFF`). 다시 시도는 `app.mail.max-attempts` · `retry-delay-seconds`.
-- 보정 전사가 오지 않을 때(2026-12-24): Agent 가 `POST_STT_FAILED` 의 `data.willRetry: false` 로 알리면(5장) 면접위원마다 메일 줄을 넣는다(메일 줄이 이미 있으면 그대로 둔다). 메일은 그 면접의 리포트가 `SUCCEEDED` 일 때만 나간다: 리포트를 만드는 중이면 끝날 때까지 기다린다. 그 알림이 백엔드에 닿지 못하면(Agent 가 죽었거나 백엔드가 오래 멈췄다) 메일은 나가지 않는다.
+- 보정 전사가 오지 않을 때(2026-12-24): Agent 가 `POST_STT_FAILED` 의 `data.willRetry: false` 로 알리면(5장) 면접위원마다 메일 줄을 넣는다(메일 줄이 이미 있으면 그대로 둔다). 메일은 그 면접의 리포트가 `SUCCEEDED` 일 때만 나간다: 리포트를 만드는 중이면 끝날 때까지 기다린다. 이 메일의 본문에는 면접 중에 받아 적은 대화 내용으로 만들었다고 적는다(보정 전사로 만든 리포트의 메일과 문구가 다르다). 그 알림이 백엔드에 닿지 못하면(Agent 가 죽었거나 백엔드가 오래 멈췄다) 메일은 나가지 않는다.
 - 리포트 · 메일의 상태는 11.2(관리자 경력 > 면접 평가)와 12.2(내 면접)에서 본다. AI 리포트는 합격 · 불합격을 정하지 않는다.
 
 ### 17.5 오류
