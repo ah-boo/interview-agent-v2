@@ -47,6 +47,8 @@ curl -X POST http://localhost:8000/new_grad/pre_report -H "X-API-Key: dev-intern
 
 - 포트는 8000이다(API 명세의 `agentWsUrl`이 `ws://localhost:8000/ws/v1/rooms/{roomId}`).
 - 백엔드가 아직 없으면 `BACKEND_MODE=fake`로 두고 `scripts/make_ticket.py --room 9001 --audio`로 입장권을 만들어 프론트에 넣어 볼 수 있다.
+- 면접 방의 다듬기 · 화자 판정 · 꼬리 질문은 `llm.fast` 를 쓴다. `llm.quality` 만 실제 모델로 바꿔 두면 면접 방은 fake 모델로 돈다. 지금 무엇이 붙어 있는지는 `GET /health` 의 `models` 로 본다.
+- 셋을 붙여 방 하나를 돌려 본 것(2026-12-24)과 걸린 시간은 [open-questions.md](open-questions.md)에 있다. 그때 받아 적기는 fake STT 였다(fake STT 는 소리를 읽지 않고 정해 둔 대본을 차례로 낸다).
 
 ## 4. 사내 모델 연결
 

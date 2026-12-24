@@ -1,7 +1,7 @@
 # app/dsagent: 새 Agent 에서 들여온 코드
 
 사내 다른 팀이 만든 새 Agent(dsinterview-agent)의 코드를 **원본 모양 그대로** 들여온 폴더다.
-지금 들여온 것은 신입과 경력의 사전 리포트 · 질문이다(API 명세 18장. 경력은 18.5, 2026-12-24 더함). 경력의 면접 중(실시간) · 면접 뒤 리포트는 옮길 때 더한다.
+지금 들여온 것은 신입과 경력의 사전 리포트 · 질문이다(API 명세 18장. 경력은 18.5, 2026-12-24 더함). 경력의 면접 중(실시간)은 이 폴더로 들여오지 않고 우리 면접 방(`app/live/`)에 내용만 얹었다(2026-12-24. 아래 "원본에서 들여오지 않은 것"). 면접 뒤 리포트는 아직 옮기지 않았다.
 
 ## 흐름
 
@@ -29,7 +29,7 @@
 
 폴더 밖에서 잇는 곳: `app/main.py`(라우터 등록), `app/container.py`(`connect()` 호출), `app/api/errors.py`(오류를 `{code, message, details}` 로), `app/api/internal.py`(`X-API-Key` 도 받는 키 검사).
 
-원본에서 들여오지 않은 것: 경력의 면접 중 · 면접 뒤(`graphs/experienced/live_turn.py` · `evaluation_report.py`, 실시간 `live/`, `stt.py`, `jobs.py`)와 그 프롬프트, `main.py`, `routes/admin.py`, 테스트. 면접 중은 통째로 옮기지 않고 우리 면접 방(`app/live/`)에 내용만 얹기로 했다(2026-12-24. API 명세 18.6).
+원본에서 들여오지 않은 것: 경력의 면접 중 · 면접 뒤(`graphs/experienced/live_turn.py` · `evaluation_report.py`, 실시간 `live/`, `stt.py`, `jobs.py`)와 그 프롬프트, `main.py`, `routes/admin.py`, 테스트. 면접 중은 통째로 옮기지 않고 우리 면접 방(`app/live/`)에 내용만 얹었다(2026-12-24. API 명세 18.6): 준비된 질문이 물어지면 면접 전에 만든 예상 꼬리 질문을 모델 없이 먼저 추천하고, 답을 듣고 만드는 꼬리 질문의 입력에 지금 질문과 확인할 점을 넣는다(`docs/architecture.md` 4장, `docs/prompts.md`). 얹지 않은 것: 면접 중 호출을 다른 호출보다 앞세우기, 질문 맞추기를 AI 로 하기, 원본의 면접 중 프롬프트(`live_refine` 등). 면접 뒤 리포트는 아직 정하지 않았다.
 
 경력이 신입과 다른 것: 사전 리포트는 요청에서 받은 면접 종류 하나만 만든다. 질문에는 첫 질문 지수(`first_question_index`)가 붙고 AI 를 한 번 더 부른다. 지수가 질문 하나라도 빠지면(금지 항목이 들어 버려진 것도 같다) 그 호출 전체가 502 `INVALID_LLM_OUTPUT` 이고 백엔드가 다시 시도한다.
 
