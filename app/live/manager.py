@@ -51,6 +51,8 @@ class RoomManager:
                 log.warning("room %s context 읽기 실패, 빈 context로 시작: %r", room_id, exc)
                 context, context_ok = RoomContext(room_id=room_id), False
             session = RoomSession(room_id, self.deps, context)
+            # 음성을 파일에 두면(AUDIO_STORE=file) 죽기 전의 음성이 남아 있다. 사후 STT 가 그것까지 통째로 받아 적는다(post_stt.py)
+            session.carried_ms = await self.deps.audio_store.duration_ms(room_id)
             session.start()
             self.sessions[room_id] = session
             await self.deps.state.set_owner(room_id, self.deps.instance_id)
@@ -183,8 +185,10 @@ class RoomManager:
     async def shutdown(self) -> None:
         if self._reaper is not None:
             self._reaper.cancel()
-        for task in list(self._post_tasks):
+        tasks = list(self._post_tasks)
+        for task in tasks:
             task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)  # 못 끝냈다는 알림을 큐에 넣을 때까지 기다린다(run_post_stt)
         for session in list(self.sessions.values()):
             await session.stop()
             await self._cleanup(session, release_audio=True)

@@ -57,13 +57,15 @@ class BackendClient(ABC):
 class HttpBackendClient(BackendClient):
     def __init__(self, settings: BackendSettings, internal_key: str,
                  transport: httpx.AsyncBaseTransport | None = None) -> None:
+        self._refined_timeout_s = settings.refined_timeout_s
         self._client = httpx.AsyncClient(
             base_url=settings.base_url.rstrip("/") + "/internal/v1", timeout=settings.timeout_s,
             headers={"X-Internal-Key": internal_key}, transport=transport)
 
-    async def _send(self, method: str, path: str, body: Any = None) -> httpx.Response:
+    async def _send(self, method: str, path: str, body: Any = None, timeout_s: float | None = None) -> httpx.Response:
         try:
-            response = await self._client.request(method, path, json=body)
+            extra: dict[str, Any] = {} if timeout_s is None else {"timeout": timeout_s}
+            response = await self._client.request(method, path, json=body, **extra)
             response.raise_for_status()
             return response
         except httpx.HTTPError as exc:
@@ -79,7 +81,7 @@ class HttpBackendClient(BackendClient):
         await self._send("POST", f"/rooms/{room_id}/follow-ups", body.to_wire())
 
     async def put_refined_transcript(self, room_id: str, body: RefinedTranscriptRequest) -> None:
-        await self._send("PUT", f"/rooms/{room_id}/refined-transcript", body.to_wire())
+        await self._send("PUT", f"/rooms/{room_id}/refined-transcript", body.to_wire(), self._refined_timeout_s)
 
     async def post_event(self, room_id: str, body: BackendEvent) -> None:
         await self._send("POST", f"/rooms/{room_id}/events", body.to_wire())

@@ -114,7 +114,10 @@ async def build_refined_transcript(session: RoomSession) -> RefinedTranscriptReq
 
     live = sorted(session.utterances.values(), key=lambda u: u.seq)
     rule_as = session.rule_as
-    base_ms = session.base_ms + audio.offset_ms  # 이 음성의 0이 방의 몇 ms인가(다시 켜지기 전의 길이 + 앞에서 버린 길이)
+    # 다시 켜지기 전의 음성이 저장소에 남아 있었으면(파일 저장소) 이 음성은 면접 전체다: 0부터 세고 통째로 바꾼다
+    whole = session.carried_ms > 0
+    # 이 음성의 0이 방의 몇 ms인가(다시 켜지기 전의 길이 + 앞에서 버린 길이)
+    base_ms = (0 if whole else session.base_ms) + audio.offset_ms
     # 메모리 상한 때문에 앞부분 음성을 버렸다면, 그 구간은 실시간 전사를 그대로 쓴다
     items: list[Utterance] = [replace(u) for u in live if audio.offset_ms and u.end_ms <= base_ms]
     recent = [RecentUtterance(u.seq, u.speaker, u.refined_text) for u in items][-8:]
@@ -133,7 +136,7 @@ async def build_refined_transcript(session: RoomSession) -> RefinedTranscriptReq
         recent.append(RecentUtterance(utt.seq, utt.speaker, utt.refined_text))
     # 보정 전사의 seq는 1부터 다시 매긴다. 면접 도중 다시 켜졌으면 그 전에 저장된 실시간 전사(after_seq 까지) 뒤에 붙인다:
     # 이 세션에는 다시 켜진 뒤의 음성만 있으므로, 통째로 바꾸면 앞 대화가 사라진다
-    after = session.after_seq
+    after = 0 if whole else session.after_seq
     for i, utt in enumerate(items, after + 1):
         utt.seq = i
     return RefinedTranscriptRequest(stt_model=stt.model, items=[u.to_item(rule_as) for u in items], after_seq=after)
@@ -212,5 +215,9 @@ async def run_post_stt(session: RoomSession, gate: asyncio.Semaphore | None = No
                 reported = True
             log.warning("room %s 사후 STT: 음성을 붙잡고 %.0f초 뒤 다시 시도한다", room_id, wait)
             await asyncio.sleep(wait)
+    except asyncio.CancelledError:
+        # 서버를 끄는 중이다. 백엔드는 다시 받아 적은 글을 기다리고 있고 다시 청하지 않는다: 오지 않는다고 알린다
+        deps.outbox.post_event(room_id, nothing_to_refine("서버를 끄는 중이라 사후 STT를 끝내지 못했습니다."))
+        raise
     finally:
         await deps.audio_store.release(room_id)

@@ -38,6 +38,8 @@ class BackendSettings(BaseSettings):
     mode: Literal["http", "fake"] = "fake"
     base_url: str = "http://localhost:8080"
     timeout_s: float = 5.0
+    # 보정 전사는 면접 전체의 말을 한 번에 저장한다. 짧게 두면 저장은 됐는데 답을 못 받아 같은 글을 30분 동안 다시 보낸다
+    refined_timeout_s: float = 60.0
     retry_max_attempts: int = 6
     retry_base_delay_s: float = 1.0
     retry_queue_size: int = 2000

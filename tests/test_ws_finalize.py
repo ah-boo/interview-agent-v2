@@ -58,6 +58,7 @@ def test_restarted_agent_continues_after_the_saved_transcript(client, container)
     send_audio(mic, [(2.0, 1.0), (2.0, 1.0)])
     assert recv_until(mic, lambda e: e["type"] == "transcript.final")[-1]["seq"] == 6  # 1번부터 다시 시작해 앞 대화를 덮지 않는다
     recv_until(mic, lambda e: e["type"] == "transcript.final" and e["seq"] == 7)
+    assert recv(connect(client, audio=False))["lastSeq"] == 7  # 뒤에 붙은 화면도 이어진 번호를 안다(빈 곳을 채울 수 있다)
     client.post(f"/internal/v1/rooms/{ROOM}/finalize", json={"postStt": True}, headers=INTERNAL)
     saved = [i for b in container.backend.of("utterances", ROOM) for i in b["items"]]
     assert [i["seq"] for i in saved] == [6, 7] and saved[0]["startMs"] >= 60000
@@ -65,6 +66,39 @@ def test_restarted_agent_continues_after_the_saved_transcript(client, container)
     body = container.backend.of("refined-transcript", ROOM)[0]
     assert body["afterSeq"] == 5 and [i["seq"] for i in body["items"]] == [6, 7]
     assert body["items"][0]["startMs"] >= 60000 and body["items"][0]["startMs"] == saved[0]["startMs"]
+
+
+def test_restart_with_audio_left_in_the_store_retranscribes_the_whole_interview(client, container):
+    """음성을 파일에 두면 죽기 전의 음성이 남는다: 사후 STT 는 그것까지 받아 적으므로 뒤에 붙이지 않고 1번부터 통째로 바꾼다(앞부분이 두 번 들어가지 않게)."""
+    client.portal.call(container.audio_store.append, str(ROOM), b"\0" * 32000)  # 다시 켜지기 전의 음성 1초
+    container.backend.context_overrides[ROOM] = {"lastSeq": 5, "lastEndMs": 60000}
+    mic = connect(client, audio=True)
+    recv_until(mic, lambda e: e["type"] == "status")
+    send_audio(mic, [(2.0, 1.0)])
+    assert recv_until(mic, lambda e: e["type"] == "transcript.final")[-1]["seq"] == 6  # 실시간 번호는 그대로 잇는다
+    client.post(f"/internal/v1/rooms/{ROOM}/finalize", json={"postStt": True}, headers=INTERNAL)
+    wait_for(lambda: len(container.backend.of("refined-transcript", ROOM)) == 1)
+    body = container.backend.of("refined-transcript", ROOM)[0]
+    assert body["afterSeq"] == 0 and body["items"][0]["seq"] == 1 and 1000 <= body["items"][0]["startMs"] < 60000
+
+
+def test_shutdown_during_post_stt_tells_the_backend_no_transcript_will_come(client, container):
+    """사후 STT 를 다시 시도하려고 기다리는 중에 서버를 끈다: 백엔드는 다시 청하지 않으므로, 오지 않는다고 알리고 끈다."""
+    live = container.settings.live
+    live.post_stt_max_attempts, live.post_stt_hold_minutes, live.post_stt_retry_interval_s = 1, 1, 30
+    stt = container.providers.stt_post
+    stt.config.max_retries, stt.config.cooldown_s = 0, 0.05
+    mic = connect(client, audio=True)
+    recv_until(mic, lambda e: e["type"] == "status")
+    send_audio(mic, [(2.0, 1.0)])
+    recv_until(mic, lambda e: e["type"] == "transcript.final")
+    stt.config.options["fail_every"] = 1
+    client.post(f"/internal/v1/rooms/{ROOM}/finalize", json={"postStt": True}, headers=INTERNAL)
+    wait_for(lambda: len(container.backend.of("events", ROOM)) == 1, timeout=15)  # 붙잡고 다시 시도한다는 알림
+    client.portal.call(container.rooms.shutdown)
+    wait_for(lambda: len(container.backend.of("events", ROOM)) == 2)
+    assert container.backend.of("events", ROOM)[1]["data"]["willRetry"] is False
+    assert container.audio_store.total_bytes() == 0
 
 
 def test_long_speech_without_a_pause_is_split_before_the_backend_limit(client, container, monkeypatch):

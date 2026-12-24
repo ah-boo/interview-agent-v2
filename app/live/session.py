@@ -61,7 +61,7 @@ class RoomSession:
         self._inflight = 0  # 작업자가 꺼내서 처리 중인 항목 수
         # 면접 도중 다시 켜졌으면 저장된 말의 끝부터 잇는다(번호가 1부터 다시 시작해 앞 대화를 덮지 않게). 처음이면 둘 다 0
         self._seq = self.after_seq = context.last_seq
-        self.base_ms = context.last_end_ms
+        self.base_ms, self.carried_ms = context.last_end_ms, 0  # carried_ms: 저장소에 남아 있던, 다시 켜지기 전의 음성 길이
         self._last_bus_error_at = 0.0
         self._tasks: list[asyncio.Task] = []
         self._last_status: tuple | None = None

@@ -85,20 +85,20 @@ async def room_socket(ws: WebSocket, room_id: str) -> None:
     await c.hub.join(room_id, conn)
     keeper = asyncio.create_task(_keep_audio_lock(c, room_id, holder, lock_ttl)) if ticket.audio else None
     try:
-        await conn.send(events.ready(ticket.room_id, ticket.audio, c.providers.stt_live.model, c.providers.llm_fast.model,
-                                     await c.state.last_seq(room_id)))
+        # 다시 켜진 뒤에는 저장소의 번호가 0부터다. 이 방이 이어 매긴 번호(저장된 말의 끝 · 받아 적은 말)와 견줘 큰 쪽을 알린다
+        local = session or c.rooms.sessions.get(room_id)
+        last_seq = max([await c.state.last_seq(room_id)] + ([local.after_seq, *local.utterances] if local else []))
+        await conn.send(events.ready(ticket.room_id, ticket.audio, c.providers.stt_live.model, c.providers.llm_fast.model, last_seq))
         if session is not None:
             if not context_ok:
                 await conn.send(events.error(events.BACKEND_UNAVAILABLE,
                                              "백엔드에서 방 정보를 읽지 못했습니다. 전사는 계속됩니다.", True))
             await session.set_audio_connected(True)
-        else:
-            local = c.rooms.sessions.get(room_id)
-            if local is not None:
-                await conn.send(local.status_event())
-            elif await c.state.audio_holder(room_id) is None:
-                # 마이크 단말이 붙은 적이 없는 방: 마이크가 없다고 알려야 화면이 "이어 받기"를 보여 준다
-                await conn.send(events.status(c.providers.stt_live.health, c.providers.llm_fast.health, 0, False))
+        elif local is not None:
+            await conn.send(local.status_event())
+        elif await c.state.audio_holder(room_id) is None:
+            # 마이크 단말이 붙은 적이 없는 방: 마이크가 없다고 알려야 화면이 "이어 받기"를 보여 준다
+            await conn.send(events.status(c.providers.stt_live.health, c.providers.llm_fast.health, 0, False))
         await _receive_loop(ws, c, conn, room_id, session)
     except WebSocketDisconnect:
         pass
