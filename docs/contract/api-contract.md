@@ -327,12 +327,17 @@
 
 ```json
 // 요청
-{ "track": "EXPERIENCED", "detail": "DETAILED", "basis": "REFINED", "interviewType": "JOB", "jobTitle": "...", "jdText": "...",
+{ "track": "EXPERIENCED", "detail": "DETAILED", "basis": "REFINED", "interviewType": "JOB", "applicantDetailType": "CORP_CAREER",
+  "jobTitle": "...", "jdText": "...",
   "transcript": [ ], "briefingSummary": { }, "aiEvaluation": { "scores": [], "overallComment": "" },
   "previousRounds": [ { "type": "JOB", "headline": "...", "checkPoints": [] } ],
-  "checkPoints": [ { "questionTypeName": "협업과 갈등 조정", "title": "...", "detail": "..." } ] }
+  "checkPoints": [ { "questionTypeName": "협업과 갈등 조정", "title": "...", "detail": "..." } ],
+  "reportSetting": { "items": [ { "id": "RPI2026122500000001", "name": "직무 전문성", "description": "맡은 일을 구조적으로 설명하는가" } ],
+                     "include": { "good": true, "bad": true, "quote": true, "unknown": false }, "prompt": "리포트 작성 지침" },
+  "askedQuestions": [ { "kind": "PREPARED", "text": "..." }, { "kind": "FOLLOW_UP", "text": "..." } ] }
 // checkPoints: 면접 전에 만든 그 면접 종류의 확인할 점(4.1 의 checkPoints 와 같은 모양. 2026-12-16 더함). 없으면 빈 배열
 // aiEvaluation · previousRounds 는 2026-12-06 부터 백엔드가 보내지 않는다(선택 항목)
+// applicantDetailType · reportSetting · askedQuestions 는 2026-12-25 더함(모두 선택. 아래 "2026-12-25")
 // 응답
 { "content": { /* ReportContent */ }, "model": "..." }
 ```
@@ -342,12 +347,13 @@
 { "headline": "한 줄 총평",
   "overallComment": "간단한 코멘트 (BRIEF는 3~5문장)",
   "strengths": ["..."], "concerns": ["..."],
-  "qaHighlights": [ { "question": "...", "answerSummary": "...", "seqs": [12, 13] } ],
+  "qaHighlights": [ { "question": "...", "answerSummary": "...", "seqs": [12, 13] } ],   // BRIEF 에서만 채운다(2026-12-25)
   // 아래는 DETAILED에서만 채운다. BRIEF에서는 빈 배열
-  "competencies": [ { "name": "...", "assessment": "...", "evidence": ["..."] } ],
-  "careerChecks": [ { "claim": "이력서의 주장", "finding": "면접에서 확인된 내용" } ],
+  "competencies": [ { "itemId": "RPI2026122500000001", "name": "직무 전문성", "description": "맡은 일을 구조적으로 설명하는가",
+                      "assessment": "잘 드러난 부분", "weakness": "미흡했던 부분", "undetermined": "판단할 수 없는 까닭", "evidence": ["지원자의 말"] } ],
+  "careerChecks": [ ],   // 2026-12-25 부터 만들지 않는다(늘 빈 배열)
   "nextRoundChecks": ["다음 차수에서 확인할 점"],
-  "risks": ["..."],
+  "risks": [ ],          // 2026-12-25 부터 만들지 않는다(늘 빈 배열)
   "checkResults": [ { "questionTypeName": "협업과 갈등 조정", "title": "...", "status": "CONFIRMED", "finding": "면접에서 드러난 내용", "quote": "지원자의 말", "seqs": [13] } ] }
 ```
 
@@ -356,6 +362,21 @@
   - `seqs` 는 근거가 된 지원자의 발화 번호다. 전사에 없는 번호는 빼고, 남는 근거가 없으면 `NOT_CONFIRMED` 로 바꾼다. `quote` 는 그 발화에 실제로 있는 글만 싣고, 없으면 빈 글이다.
 
 - `content` 의 `headline` · `overallComment` · `competencies` 에 글이 하나도 없으면 백엔드는 실패로 보고 다시 시도한다(2026-12-24).
+
+**2026-12-25: `DETAILED` 는 관리자가 정한 리포트 작성(7장)대로 쓴다.** 화면의 모양과 DB 칸은 바뀌지 않는다.
+
+- AI 를 두 번 부른다. 총평(`headline` · `overallComment` · `strengths` · `concerns` · `nextRoundChecks`. 프롬프트 작업 이름 `evaluation_overview`)과 리포트 항목 · 확인할 점(`competencies` · `checkResults`. `evaluation_report`)이다. 두 프롬프트는 18.3 의 프롬프트 조회로 고른다(지원자 유형 `EXPERIENCED` · `applicantDetailType` · `interviewType`). `applicantDetailType` 은 그 면접의 에이전트의 상세 유형(18.5 의 값)이고, 없거나 모르는 값이면 모든 유형의 프롬프트를 쓴다.
+- `qaHighlights` · `careerChecks` · `risks` 는 `DETAILED` 에서 만들지 않는다(빈 배열). 화면과 백엔드가 읽지 않던 값이다.
+- `reportSetting`: 그 면접의 에이전트의 리포트 작성(7.2 의 `items` · `include` · `prompt`. 고친 사람과 때는 싣지 않는다).
+  - `competencies` 는 `items` 하나에 하나씩, 같은 차례로 온다. `itemId` · `name` · `description` 은 요청의 `id` · `name` · `description` 그대로다.
+  - `assessment` 는 잘 드러난 부분, `weakness` 는 미흡했던 부분, `undetermined` 는 대화에 판단할 근거가 없을 때 그 까닭, `evidence` 는 근거가 된 지원자의 말이다.
+  - `include` 에서 끈 것은 AI 가 써도 비운다(`good` → `assessment`, `bad` → `weakness`, `unknown` → `undetermined`, `quote` → `evidence`).
+  - `evidence` 는 받아 적은 대화에서 지원자가 실제로 한 말에 있는 글만 남긴다(AI 가 지어내거나 고쳐 옮긴 인용은 뺀다).
+  - AI 가 빠뜨렸거나 아무 글도 쓰지 않은 항목은 글 없이 온다. `include.unknown` 이 켜져 있으면 `undetermined` 에 "면접에서 이 항목을 판단할 답변이 없었습니다."를 싣는다.
+  - `reportSetting` 이 없거나 `items` 가 비면 `competencies` 는 빈 배열이다(에이전트에는 리포트 항목이 하나 이상 있어, 백엔드는 늘 싣는다).
+  - `prompt`(작성 지침)는 AI 에 그대로 간다. 점수 · 등급 · 합격 여부를 쓰지 않는다는 규칙과 블라인드 규칙은 지침과 상관없이 Agent 가 붙인다.
+- `askedQuestions`: 그 면접의 면접위원들이 "물었음"으로 표시한 질문이다. `kind` 는 `PREPARED`(준비된 질문) · `FOLLOW_UP`(꼬리 질문), `text` 는 질문 글이다. 같은 질문은 한 번만 싣는다. AI 가 대화에서 질문을 찾을 때 참고만 한다. 표시가 없으면 빈 배열이다.
+- `checkResults` 의 규칙은 그대로다(위).
 
 ### 4.4 `POST /internal/v1/rooms/{roomId}/finalize`
 
@@ -1338,7 +1359,7 @@
 
 - `report`: 위의 작업 상태 + `{ model, content }`. `content` 는 만들어진 뒤에만 있다: `{ headline, overall, items[{ name, description, good, weak, quote, unknown }], checks[{ title, typeName, status, finding, quote }], basis{ interviewers, questions, asked } }`.
   - `basis`(2026-12-06 뜻을 적음): `interviewers` 는 그 면접의 면접위원 수, `questions` 는 면접위원마다의 질문 목록(17.3: 준비된 질문 + 채택한 꼬리 질문)에 나온 서로 다른 질문 수(같은 질문은 한 번), `asked` 는 그 가운데 면접위원이 자기 목록에서 물었음으로 표시한 질문 수다.
-  기존 리포트(2.8)의 내용을 옮긴 것이다: `overall` = `overallComment`, `items` = `competencies`(`good` = `assessment`, `quote` = `evidence` 의 첫 줄). `weak` · `unknown` · `description` 은 기존 리포트에 없어 `null` · 빈 글이다. 모든 항목의 `weak` · `unknown` 이 비어 있으면 화면은 `good` 을 "잘 드러남"이 아니라 "평가"로 보인다(2026-12-24).
+  기존 리포트(2.8)의 내용을 옮긴 것이다: `overall` = `overallComment`, `items` = `competencies`(`good` = `assessment`, `quote` = `evidence` 의 첫 줄, `weak` = `weakness`, `unknown` = `undetermined`, `description` = `description`. 2026-12-25 부터 리포트 항목마다 하나다: 4.3). 글이 없는 칸(리포트 작성에서 끈 칸, 2026-12-25 앞에 만든 리포트의 `weak` · `unknown`)은 `null`, `description` 은 빈 글이다. 모든 항목의 `weak` · `unknown` 이 비어 있으면 화면은 `good` 을 "잘 드러남"이 아니라 "평가"로 보인다(2026-12-24).
   `checks`(2026-12-16 더함)는 4.3 의 `checkResults` 를 옮긴 것이다: 면접 전에 만든 확인할 점이 면접에서 확인됐는가. `status` 는 `CONFIRMED` · `PARTIAL` · `NOT_CONFIRMED`, `quote` 는 없으면 `null`. 확인할 점이 없었거나 이 기능 전에 만든 리포트는 빈 배열이다.
 - `mails[]`: 면접위원 한 줄 + 작업 상태(`report` 와 같은 모양).
   - `status`: `PENDING`(다시 받아 적은 전사로 리포트가 만들어지기를 기다리거나, 보낼 차례를 기다린다) · `RUNNING`(보내는 중) · `RETRY`(실패해 `nextRetryAt` 에 다시 보낸다) · `SUCCEEDED`(`doneAt` 에 보냈다) · `FAILED`(`maxAttempts` 번 모두 실패했거나 받는 사람의 녹스 아이디가 없다. `error` 에 까닭) · `SKIPPED`.
@@ -2033,5 +2054,7 @@ Agent 가 만드는 동안 읽는 조회다. 모두 GET 이고 10초 안에 답�
 - **경력의 면접 중**: 새 Agent 의 경로(`WS /experienced/live/…`)를 통째로 옮기지 않는다(2026-12-24). 우리 면접 방(3장 · 5장 · 17장)의 흐름을 그대로 두고 없는 내용만 얹는다.
   - 얹는 것(2026-12-24. 백엔드는 모두 싣고 받는다. Agent 는 미리 만든 추천 · `checkPoints` · `lastSeq` · `lastEndMs` 를 모두 쓴다. 화면은 미리 만든 추천을 id 로 잇는다. 셋을 붙여 방 하나를 돌려 봤다: 모델은 실제, 받아 적기는 가짜 대본): 방 정보의 `checkPoints` · `questions[].followUps` · `lastSeq` · `lastEndMs`(5장), 미리 만든 예상 꼬리 질문의 `PREPARED` 추천과 `preparedQuestionId`(3.2 · 5장 · 17.1).
   - 옮기지 않는 것: 새 Agent 의 면접 중 경로와 그때 읽고 쓰는 백엔드 경로(꼬리 질문 지침, 저장된 사전 리포트, 방 정보, 입장권 확인, 발화 · 꼬리 질문 저장, 페르소나 하나). 같은 값은 우리 방 정보와 저장 경로(5장)로 오간다.
-- **경력의 면접 뒤 리포트**(`/experienced/evaluation_report`)와 그 조회(리포트 지침 등)는 아직 정하지 않았다. 그때까지 4.2 ~ 4.4 가 그대로 돈다.
+- **경력의 면접 뒤 리포트**: 새 Agent 의 경로(`/experienced/evaluation_report`)를 통째로 옮기지 않는다(2026-12-25). 우리 흐름(4.3 · 4.4 · 17.4: 말소리 구간으로 다시 받아 적기, 사람이 고친 화자, 두 번 만들기, 메일)을 그대로 두고 없는 내용만 얹는다.
+  - 얹는 것(2026-12-25): 관리자가 정한 리포트 작성(리포트 항목 · 항목마다 정리할 내용 · 작성 지침)대로 쓰기, 실제로 물은 질문, 프롬프트 표의 `evaluation_report` 프롬프트. 4.3 의 `reportSetting` · `askedQuestions` · `applicantDetailType` 과 `competencies` 의 `itemId` · `description` · `weakness` · `undetermined`.
+  - 옮기지 않는 것: 음성을 60초씩 잘라 통째로 다시 받아 적기, AI 로 화자 다시 나누기(`report_diarize`), Agent 가 백엔드에 물어 오는 조회(리포트 지침 · 저장된 사전 리포트 · 면접 자료)와 작업 조회 · 콜백. 같은 값은 4.3 의 요청에 실려 온다.
 - 화면이 받는 경력 응답은 11.2 에 적었다(2026-12-24. 사전 리포트의 `keyCareers` · `verificationItems`, 질문의 `rationale`). 질문 선정 근거는 저장하고(`ITV_EXP_QST_DTL.RATNL`), 첫 질문 지수의 까닭(`reason`)은 저장하지 않는다(2026-12-24 정함).
