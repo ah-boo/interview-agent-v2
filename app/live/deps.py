@@ -52,9 +52,14 @@ class Utterance:
                              end_ms=self.end_ms, matched_question_id=self.matched_question_id)
 
 
+# 한 발화의 글자 수 상한. 쉬지 않고 길게 말하면 강제 분할 청크가 한 발화로 이어지는데, 이 길이에 닿으면 다음 번호의 발화로 넘긴다:
+# 백엔드의 말 칸이 1,000자라 그 뒤는 기록 없이 잘린다(다듬은 글이 조금 길어져도 들어가게 여유를 둔다)
+MAX_UTTERANCE_CHARS = 900
+
+
 @dataclass
 class PendingUtterance:
-    """STT는 끝났고 다듬기·화자 판정을 기다리는 발화(강제 분할 청크는 여기에 이어 붙는다)."""
+    """STT는 끝났고 다듬기·화자 판정을 기다리는 발화(강제 분할 청크는 여기에 이어 붙는다. MAX_UTTERANCE_CHARS 까지)."""
 
     seq: int
     text: str

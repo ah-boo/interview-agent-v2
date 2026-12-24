@@ -9,7 +9,14 @@ import httpx
 
 from app.backend.client import FakeBackendClient, HttpBackendClient
 from app.backend.outbox import BackendOutbox
-from app.schemas.backend import BackendEvent, FollowUpItem, FollowUpsRequest, UtteranceItem, UtterancesRequest
+from app.schemas.backend import (
+    BackendEvent,
+    FollowUpItem,
+    FollowUpsRequest,
+    RefinedTranscriptRequest,
+    UtteranceItem,
+    UtterancesRequest,
+)
 from app.settings import BackendSettings
 from tests.conftest import INTERNAL
 from tests.test_graphs_live import CRITERIA, TRANSCRIPT
@@ -197,6 +204,23 @@ async def test_http_backend_client_follows_contract_paths():
     assert seen[3][3] == {"type": "QUESTION_ASKED", "message": "m", "data": {"questionId": 7001}}
 
 
+async def test_refined_transcript_waits_longer_than_other_calls():
+    """보정 전사는 면접 전체를 한 번에 저장한다: 다른 호출(5초)보다 오래 기다린다. 짧으면 저장됐는데도 실패로 보고 같은 글을 다시 보낸다."""
+    waits: dict[str, tuple] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        waits[request.method] = (request.extensions["timeout"]["connect"], request.extensions["timeout"]["read"])
+        return httpx.Response(204)
+
+    # 값을 여기서 준다(이 PC 의 환경변수에 다른 값이 있어도 같은 결과가 나오게)
+    settings = BackendSettings(mode="http", timeout_s=5.0, refined_timeout_s=60.0)
+    client = HttpBackendClient(settings, "k", transport=httpx.MockTransport(handler))
+    await client.post_event(9001, BackendEvent(type="AUDIO_DROPPED"))
+    await client.put_refined_transcript(9001, RefinedTranscriptRequest(stt_model="m", items=_utterances().items))
+    await client.close()
+    assert waits == {"POST": (5.0, 5.0), "PUT": (5.0, 60.0)}  # (연결, 답): 연결은 보정 전사도 5초
+
+
 async def test_outbox_retries_until_backend_recovers():
     backend = FakeBackendClient()
     backend.fail = True
@@ -208,6 +232,13 @@ async def test_outbox_retries_until_backend_recovers():
     assert await outbox.drain(timeout_s=2.0)
     assert len(backend.of("utterances", 9001)) == 1 and outbox.healthy and outbox.dropped == 0
     await outbox.stop()
+
+
+async def test_shutdown_sends_what_is_still_queued(container):
+    """서버를 정상으로 끌 때 큐에 남은 저장을 버리지 않고 보낸 뒤에 끈다(큐는 메모리에만 있다)."""
+    container.outbox.post_event(9001, BackendEvent(type="AUDIO_DROPPED"))
+    await container.shutdown()
+    assert len(container.backend.of("events", 9001)) == 1
 
 
 async def test_outbox_gives_up_after_max_attempts():

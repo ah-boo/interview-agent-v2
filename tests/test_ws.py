@@ -236,6 +236,24 @@ def test_second_microphone_is_rejected_with_4409_then_allowed_after_release(clie
     other_room.close()
 
 
+def test_muted_microphone_keeps_its_lock(client, container):
+    """소리를 보내지 않아도(음소거) 연결이 살아 있으면 마이크 잠금이 풀리지 않는다: 잠금 시간이 지난 뒤에도 다른 단말은 거절된다."""
+    container.settings.live.audio_lock_ttl_s = 1
+    mic = connect(client, audio=True)
+    recv_until(mic, lambda e: e["type"] == "status")
+    time.sleep(1.5)
+    second = connect(client, audio=True)
+    assert recv(second)["code"] == "AUDIO_ALREADY_CONNECTED"
+
+
+def test_listener_in_a_room_without_a_microphone_is_told_so(client):
+    """마이크 단말이 붙은 적이 없는 방에 들어온 듣기 전용 화면: 마이크가 없다고 알려야 "이어 받기" 단추가 나온다."""
+    listener = connect(client, audio=False)
+    assert recv(listener)["type"] == "ready"
+    status = recv(listener)
+    assert status["type"] == "status" and status["audioConnected"] is False
+
+
 def test_room_limit_closes_with_4429(client, container):
     container.settings.live.max_rooms = 1
     first = connect(client, audio=True, room=1)

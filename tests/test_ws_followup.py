@@ -41,8 +41,8 @@ def test_room_follow_up_settings_limit_live_suggestions(client, container, caplo
     assert guideline not in caplog.text and ban not in caplog.text
 
 
-def test_asked_text_question_ids_are_passed_as_already_asked(client, container):
-    """손으로 누른 '물었음'(글자 ID `EQI…`)과 말로 맞춘 질문은 꼬리 질문을 만들 때 "이미 물은 것"으로 넘긴다(같은 질문을 다시 추천하지 않게)."""
+def test_listed_questions_are_passed_as_not_to_be_suggested_again(client, container):
+    """면접위원 목록의 질문은 물은 것도 아직 묻지 않은 것도 꼬리 질문을 만들 때 "다시 내지 않을 것"으로 넘긴다(같은 질문을 추천하지 않게)."""
     seen: list[dict] = []
     real = container.graphs.followup
 
@@ -61,7 +61,7 @@ def test_asked_text_question_ids_are_passed_as_already_asked(client, container):
     session = container.rooms.sessions[str(ROOM)]
     assert DEMO_QUESTIONS[0]["id"] in session.asked_question_ids  # 말로 맞춘 질문도 글자 ID 그대로
     assert pressed["text"] in seen[-1]["asked"] and DEMO_QUESTIONS[0]["text"] in seen[-1]["asked"]
-    assert DEMO_QUESTIONS[4]["text"] not in seen[-1]["asked"]  # 묻지 않은 질문은 넘기지 않는다
+    assert DEMO_QUESTIONS[4]["text"] in seen[-1]["asked"]  # 묻지 않은 질문도 넘긴다: 곧 물을 질문과 같은 추천을 내지 않게
     mic.close()
 
 

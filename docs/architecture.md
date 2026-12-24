@@ -76,6 +76,7 @@ feed(PCM) ─▶ AudioStore.append            (방 전체 음성을 모은다: �
 
 - 작업자는 방마다 두 개(STT 단계, 확정 단계)이고 순서를 지킨다. 방끼리는 서로 기다리지 않는다. 모델 호출 수는 provider의 프로세스 전역 세마포어로 제한된다. `LLM_SERIAL` 을 켜면 LLM 은 역할 · 키 · 서버를 통틀어 한 번에 하나만 나간다([concurrency.md](concurrency.md) 2장).
 - 미리 만든 예상 꼬리 질문(2026-12-24): 준비된 질문이 물어지면(말로 맞음 `question.matched`, 화면에서 누름 `question.asked`) 방 정보의 `questions[].followUps` 를 모델을 부르지 않고 `origin: PREPARED` 로 바로 추천한다(`FollowUpScheduler.suggest_prepared`). id 는 `p-<예상 꼬리 질문 id>`, 한 방에서 한 번만, 금지 항목이 든 글은 빼고, 관리자의 추천 수는 걸지 않는다. LLM 줄이 밀려도 꼬리 질문 칸이 비지 않게 하려는 것이다.
+- 다시 내지 않을 질문(`followup_inputs` 의 `asked`. 2026-12-24): 면접위원 목록의 질문은 물은 것도 아직 묻지 않은 것도 넣는다(숨겨 둔 예상 꼬리 질문까지). 거기에 면접위원이 한 말 스무 개를 더한다. 앞에는 물은 것만 넣어, 곧 물을 준비된 질문과 같은 추천이 나왔다.
 - 지금 질문(2026-12-24. `FollowUpScheduler.current`): 면접위원이 지금 묻고 있는 질문을 기억한다. 준비된 질문이 말로 맞았거나(`question.matched`) 화면에서 눌렸으면(`question.asked`) 그 질문, 추천 꼬리 질문을 말로 물었으면(`followup.matched`) 그 추천(질문 유형은 앞 질문 것을 물려받는다. 채택해 목록에 오른 꼬리 질문도 같다: 그 `category` 는 질문 유형 이름이 아니다), 맞는 것이 없어도 묻는 말이면(`app/speaker/rules.py` 의 `asks`) 그 말 자체다. 묻는 말이 아니면("네 알겠습니다") 바꾸지 않는다. 꼬리 질문을 만들 때 지금 질문과 방 정보의 확인할 점(`checkPoints`)을 입력에 넣는다: 지금 질문의 질문 유형(`category`)을 알면 그 유형의 것만, 모르거나 그 유형의 것이 없으면 모두. 답으로 추천을 만들 때의 지금 질문은 그 답을 들을 때의 것이다(`question_for`): 그 뒤에 다음 질문으로 넘어갔어도 앞 답에 뒤 질문을 붙이지 않는다. 답을 듣고 화면에서 누른 질문은, 말로 물은 것이 준비된 질문과 맞지 않았던 답에만 그 답의 질문으로 붙인다(이미 준비된 질문의 답이면 다음 질문을 누른 것으로 본다).
 - 말로 다음 질문을 시작하면 지난 답으로 만들던 꼬리 질문은 그만둔다(늦게 나와 봐야 지난 이야기고 LLM 줄만 잡는다). 화면에서 누른 것은 답을 듣고 나서 누를 수도 있어 그만두지 않고, `followup.request` 로 직접 청한 것도 둔다.
 - 꼬리질문: 지원자 발화가 확정되고 1.5초(`LIVE_FOLLOWUP_DEBOUNCE_S`) 동안 새 말소리가 없으면 만든다. 그 사이에 다음 말이 시작되면 취소한다. 이어진 지원자 말이 20자(`LIVE_FOLLOWUP_MIN_CHARS`)보다 짧으면 만들지 않는다. `followup.request`가 오면 바로 만든다.
@@ -101,9 +102,11 @@ feed(PCM) ─▶ AudioStore.append            (방 전체 음성을 모은다: �
 
 1. 남은 음성을 끝까지 처리한다: 청크 분할기를 비우고, 두 큐가 빌 때까지 기다리고(제한 20초, `LIVE_FINALIZE_FLUSH_TIMEOUT_S`), 백엔드 저장 큐를 비운다(그 뒤 최대 5초). 여기까지가 `flushed`.
 2. 방의 모든 단말을 닫힘 코드 1000으로 닫는다.
-3. `postStt: true`이고 모아 둔 음성이 있으면 사후 STT를 백그라운드로 시작하고 `202`를 돌려준다.
-4. 사후 STT(`app/live/post_stt.py`): 방 전체 음성을 다시 청크로 자르고(최대 28초) → `stt.post`로 전사 → 다듬기 → 화자 판정 → `PUT /internal/v1/rooms/{roomId}/refined-transcript`. 실시간 전사에서 사람이 고친 화자(MANUAL)는 시간이 겹치는 발화에 물려준다. seq는 1부터 다시 매긴다.
-5. 끝나면 `AudioStore.release`: `MEMORY_ONLY`면 음성을 지운다. 실패하면 `POST_STT_FAILED` 이벤트를 백엔드에 보내고, 음성을 `LIVE_POST_STT_HOLD_MINUTES`(기본 30분) 동안 붙잡은 채 다시 시도한다. 그래도 안 되면 음성을 지운다(`docs/audio-pipeline.md`).
+3. `postStt: true`이고 모아 둔 음성이 있으면 사후 STT를 백그라운드로 시작하고 `202`를 돌려준다. 음성이 없으면(마이크가 붙은 적이 없는 방도) 보정 전사가 오지 않는다고 `POST_STT_FAILED`(`willRetry: false`)로 알린다.
+4. 사후 STT(`app/live/post_stt.py`): 방 전체 음성을 다시 청크로 자르고(최대 28초) → `stt.post`로 전사 → 다듬기 → 화자 판정 → `PUT /internal/v1/rooms/{roomId}/refined-transcript`. 실시간 전사에서 사람이 고친 화자(MANUAL)는 시간이 겹치는 발화에 물려준다. seq는 1부터 다시 매긴다. 받아 적은 말이 하나도 없으면 올리지 않고 `POST_STT_FAILED`(`willRetry: false`)로 알린다(백엔드는 실시간 전사로 만든 리포트로 메일을 보낸다).
+5. 백엔드가 보정 전사를 받았다고 답하면 `AudioStore.release`: `MEMORY_ONLY`면 음성을 지운다(재시도 큐에 넣고 잊지 않는다: 백엔드가 멈춰 있어도 글과 음성을 함께 잃지 않게). STT가 안 되거나 백엔드가 받지 못하면 `POST_STT_FAILED` 이벤트를 백엔드에 보내고, 음성을 `LIVE_POST_STT_HOLD_MINUTES`(기본 30분) 동안 붙잡은 채 다시 시도한다. 그래도 안 되면 음성을 지운다(`docs/audio-pipeline.md`).
+
+면접 도중 Agent 가 다시 켜졌을 때(`app/live/session.py`): 방 정보의 `lastSeq` · `lastEndMs`(그 방에 저장된 실시간 전사의 끝)부터 번호와 시각을 잇는다. 1부터 다시 매기면 백엔드가 같은 번호의 앞 대화를 덮는다. 다시 켜진 뒤의 음성만 남아 있으므로 보정 전사는 그 `lastSeq` 를 `afterSeq` 로 실어 보내고, 백엔드는 그 번호까지의 실시간 전사를 남긴 채 뒤에 붙인다. 방을 열 때 방 정보를 못 읽었으면 첫 발화의 번호를 매기기 전에 다시 읽힌 값으로 잇는다(그 전에 번호를 매겼으면 잇지 못한다). 붙는 단말에 알리는 `ready.lastSeq` 는 저장소의 번호와 이 방이 이어 매긴 번호 가운데 큰 쪽이다(다시 켜진 뒤 메모리 저장소의 번호는 0부터라, 그것만 알리면 다시 붙은 화면이 빈 곳을 채우지 못한다).
 
 백엔드는 `finalize` 응답을 받은 뒤 실시간 전사 기준(LIVE)으로 보고서를 만들고(평가는 2026-12-06 부터 부르지 않는다), `refined-transcript`를 받으면 보정본(REFINED) 보고서를 만든다.
 
@@ -119,7 +122,7 @@ feed(PCM) ─▶ AudioStore.append            (방 전체 음성을 모은다: �
 | 키 / 채널 | 내용 |
 | --- | --- |
 | `ia:room:{id}:seq` | 발화 번호 카운터 |
-| `ia:room:{id}:audio` | 마이크 잠금(단말 id, TTL 30초, 오디오가 오는 동안 갱신) |
+| `ia:room:{id}:audio` | 마이크 잠금(단말 id, TTL 30초, 그 연결이 살아 있는 동안 갱신. 2026-12-24 앞에는 소리가 올 때만 갱신해 30초 넘게 음소거하면 풀렸다) |
 | `ia:room:{id}:owner` | 방 주인 인스턴스 id |
 | `ia:room:{id}:events` (pub/sub) | 서버 → 클라이언트 이벤트 |
 | `ia:room:{id}:control` (pub/sub) | 명령, finalize |

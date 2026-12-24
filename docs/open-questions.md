@@ -34,7 +34,7 @@
 | 방 상태가 `LIVE`일 때만 오디오를 받는다. `CREATED`면 2초마다 백엔드 context를 다시 읽어 확인한다 | `app/live/session.py`의 `accepting_audio` |
 | `finalize` 뒤 방의 단말을 닫힘 코드 1000으로 닫는다 | `app/live/manager.py`의 `_finalize_local` |
 | `finalize` 응답은 남은 음성 처리(최대 20초)와 백엔드 저장 내보내기(그 뒤 최대 5초)가 끝난 뒤 돌려준다. 백엔드가 응답을 받고 바로 LIVE 기준 리포트를 만들기 시작하기 때문이다 | `LIVE_FINALIZE_FLUSH_TIMEOUT_S` |
-| 보정 전사의 seq는 1부터 다시 매긴다(실시간 전사의 seq와 다를 수 있다). 백엔드는 전사를 통째로 바꾸고 `REFINED` 리포트를 다시 만든다(API 명세 5장) | `app/live/post_stt.py`의 `build_refined_transcript` |
+| 보정 전사의 seq는 1부터 다시 매긴다(실시간 전사의 seq와 다를 수 있다). 백엔드는 전사를 통째로 바꾸고 `REFINED` 리포트를 다시 만든다(API 명세 5장). 면접 도중 Agent 가 다시 켜졌으면 그 전의 실시간 전사 뒤에 붙인다(`afterSeq`): 그 앞부분은 다시 받아 적지 못하고 실시간 전사 그대로다 | `app/live/post_stt.py`의 `build_refined_transcript` |
 | 사후 STT가 실패하면 음성을 30분 동안 메모리에 붙잡고 다시 시도한 뒤 지운다(`MEMORY_ONLY`, 디스크에 쓰지 않음). "녹음을 저장하지 않는다"는 원칙에서 이 시간이 허용되는지 현업·보안 확인이 필요하다 | `LIVE_POST_STT_HOLD_MINUTES`(0이면 즉시 지움), `app/live/post_stt.py`의 `run_post_stt` |
 | 꼬리질문은 지원자 말이 끝나고 1.5초 조용하면 만든다. 그 전에 다음 말이 시작되면 만들지 않는다. 이어진 지원자 말이 20자보다 짧으면(맞장구 등) 만들지 않는다 | `LIVE_FOLLOWUP_DEBOUNCE_S`, `LIVE_FOLLOWUP_MIN_CHARS`, `app/live/followups.py` |
 | 꼬리질문 id는 `f-<기준 seq>-<번호>` | `app/live/followups.py` |
@@ -44,7 +44,7 @@
 | 블라인드 기준은 임시(일반 원칙) | `config/blind_rules.yaml` ([blind-rules.md](blind-rules.md)) |
 | 실시간·보정 전사는 블라인드로 가리지 않는다(기록이므로) | 가려야 하면 `app/live/session.py`, `post_stt.py`에 단계 추가 |
 | 방의 음성과 대화 문맥은 주인 인스턴스의 메모리에만 둔다(인스턴스가 죽으면 그 방의 사후 STT는 못 한다) | 견뎌야 하면 `AudioStore`를 공유 저장소 구현으로, 문맥은 백엔드의 `/rooms/{id}/utterances`에서 복구 |
-| 백엔드 저장 재시도 큐는 메모리에 있다(6회, 최대 2000건) | `app/backend/outbox.py`, `BACKEND_RETRY_*` |
+| 백엔드 저장 재시도 큐는 메모리에 있다(6회, 최대 2000건). 서버를 정상으로 끌 때는 남은 것을 10초까지 기다려 보낸다(2026-12-24. `Container.shutdown`). 그 안에 못 보냈거나 서버가 죽으면 사라진다 | `app/backend/outbox.py`, `BACKEND_RETRY_*` |
 | 녹음은 저장하지 않는다 | [audio-pipeline.md](audio-pipeline.md) 7장 |
 
 ## 3. API 명세에 없어 이 레포가 정한 것

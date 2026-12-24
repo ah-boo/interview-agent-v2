@@ -17,7 +17,7 @@ import time
 from typing import Any
 
 from app.audio.chunker import AudioChunk, SpeechChunker
-from app.live.deps import LiveDeps, PendingUtterance, Utterance, glossary_from_context
+from app.live.deps import MAX_UTTERANCE_CHARS, LiveDeps, PendingUtterance, Utterance, glossary_from_context
 from app.live.followups import FollowUpScheduler
 from app.matching.matcher import KIND_FOLLOWUP, KIND_PREPARED, MatchCandidate, QuestionMatcher
 from app.providers.base import ProviderBusy, ProviderDown, ProviderError, SttRequest
@@ -59,7 +59,9 @@ class RoomSession:
         self._final_queue: asyncio.Queue[PendingUtterance] = asyncio.Queue()
         self._pending: PendingUtterance | None = None
         self._inflight = 0  # 작업자가 꺼내서 처리 중인 항목 수
-        self._seq = 0
+        # 면접 도중 다시 켜졌으면 저장된 말의 끝부터 잇는다(번호가 1부터 다시 시작해 앞 대화를 덮지 않게). 처음이면 둘 다 0
+        self._seq = self.after_seq = context.last_seq
+        self.base_ms, self.carried_ms = context.last_end_ms, 0  # carried_ms: 저장소에 남아 있던, 다시 켜지기 전의 음성 길이
         self._last_bus_error_at = 0.0
         self._tasks: list[asyncio.Task] = []
         self._last_status: tuple | None = None
@@ -91,7 +93,9 @@ class RoomSession:
     async def refresh_context(self) -> None:
         """백엔드에서 context를 다시 읽는다(방 상태 확인, 면접 중 추가된 질문 반영)."""
         try:
-            self.context = await self.deps.backend.get_context(self.room_id)
+            c = self.context = await self.deps.backend.get_context(self.room_id)
+            if not self._seq:  # 처음에 방 정보를 못 읽었으면 번호를 매기기 전인 지금이라도 잇는다
+                self._seq, self.after_seq, self.base_ms = c.last_seq, c.last_seq, c.last_end_ms
             self._load_candidates(self.context)
         except Exception as exc:  # noqa: BLE001
             log.warning("room %s context 다시 읽기 실패: %r", self.room_id, exc)
@@ -250,12 +254,14 @@ class RoomSession:
                 await self.emit(events.error(events.STT_FAILED, "음성 인식에 실패했습니다. 이 구간은 면접 뒤 보정본에서 채워집니다.", True))
                 await self.emit_status(force=True)
         if text:
+            if self._pending is not None and len(self._pending.text) + len(text) >= MAX_UTTERANCE_CHARS:
+                await self._flush_pending()  # 쉬지 않고 길게 말해도 한 줄이 백엔드 칸(1,000자)을 넘지 않게 다음 번호로 넘긴다
             if self._pending is None:
                 seq = await self._next_seq()
-                self._pending = PendingUtterance(seq, text, chunk.start_ms, chunk.end_ms, role, degraded, enqueued_at)
+                self._pending = PendingUtterance(seq, text, chunk.start_ms + self.base_ms, chunk.end_ms + self.base_ms, role, degraded)
             else:  # 강제로 잘린 발화의 다음 조각: 같은 seq에 이어 붙인다
                 self._pending.text = f"{self._pending.text} {text}"
-                self._pending.end_ms = chunk.end_ms
+                self._pending.end_ms = chunk.end_ms + self.base_ms
                 self._pending.degraded = self._pending.degraded or degraded
             if not degraded:
                 await self.emit(events.transcript_partial(self._pending.seq, self._pending.text))

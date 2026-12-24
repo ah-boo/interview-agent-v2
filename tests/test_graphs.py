@@ -52,6 +52,15 @@ async def test_structured_output_retries_once_then_fails():
     assert len(bad.chat.seen) == 2  # 재시도는 한 번뿐
 
 
+async def test_structured_output_error_does_not_carry_the_model_answer(caplog):
+    """형식이 틀린 답의 값(지원자 내용이 섞일 수 있다)은 로그에도 오류 글에도 남기지 않는다. 어느 칸이 어떤 오류인지만 남긴다."""
+    bad = ScriptedLLM([json.dumps({"headline": ["밖에 나가면 안 되는 답"]})] * 2)
+    with caplog.at_level("WARNING"), pytest.raises(StructuredOutputError) as exc:
+        await call_structured(bad, [], _Out)
+    assert "밖에 나가면 안 되는 답" not in caplog.text + str(exc.value)
+    assert "headline: string_type" in caplog.text and "headline: string_type" in str(exc.value)
+
+
 # ---------- 프롬프트 ----------
 def test_prompts_wrap_inputs_and_carry_guard():
     from app.prompts import evaluation as p

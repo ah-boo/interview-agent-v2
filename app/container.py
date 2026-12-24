@@ -68,6 +68,9 @@ class Container:
 
     async def shutdown(self) -> None:
         await self.rooms.shutdown()
+        # 서버를 정상으로 끌 때: 백엔드에 보낼 것(받아 적은 말 · 추천 · 알림)이 남았으면 잠깐 기다린다. 큐는 메모리에만 있어 끄면 사라진다
+        if not await self.outbox.drain(10.0):
+            log.warning("끄는 동안 백엔드에 보내지 못한 저장이 %d건 남았다(버린다).", self.outbox.pending)
         await self.outbox.stop()
         await self.backend.close()
         await self.bus.close()

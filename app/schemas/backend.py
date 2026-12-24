@@ -61,6 +61,9 @@ class RoomContext(CamelModel):
     persona: PersonaSetting | None = None
     # 면접 전에 만든 확인할 점(API 명세 5장. 2026-12-24). 꼬리 질문을 만들 때 입력으로 넣는다. 없으면 넣지 않는다
     check_points: list[CheckPoint] = Field(default_factory=list)
+    # 그 방에 저장된 실시간 전사의 마지막 seq 와 그 말의 endMs(API 명세 5장). 면접 도중 Agent 가 다시 켜지면 그 뒤부터 잇는다
+    last_seq: int = 0
+    last_end_ms: int = 0
 
     @field_validator("check_points", mode="before")
     @classmethod
@@ -119,6 +122,8 @@ class FollowUpsRequest(CamelModel):
 class RefinedTranscriptRequest(CamelModel):
     stt_model: str
     items: list[UtteranceItem]
+    # 이 번호까지의 실시간 전사는 그대로 두고 그 뒤에 items 를 붙인다(API 명세 5장). 0 이면 통째로 바꾼다
+    after_seq: int = 0
 
 
 class BackendEvent(CamelModel):
