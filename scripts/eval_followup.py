@@ -4,9 +4,11 @@
   python scripts/eval_followup.py --dialogue room.json --limit 0 --out result.md
   python scripts/eval_followup.py --env-file .env --out result.md   # .env 에 적은 실제 모델로(서버의 --env-file 과 같다)
 
-대화 파일: {"utterances": [{speaker, text, questionId?}], "questions": [{id, text}], "context"?: {방 정보에 더 실을 칸}}
-  - `context` 에는 API 명세 5장 방 정보의 칸을 적는다(candidateBrief · jobTitle · followUp · persona).
-  - `questionId` 는 그 말이 물은 준비된 질문이다(이미 한 질문으로 넘어간다).
+대화 파일: {"utterances": [{speaker, text, questionId?}], "questions": [{id, text, category?}], "context"?: {방 정보에 더 실을 칸}}
+  - `context` 에는 API 명세 5장 방 정보의 칸을 적는다(candidateBrief · jobTitle · followUp · persona · checkPoints).
+  - `questionId` 는 그 말이 물은 준비된 질문이다(이미 한 질문으로 넘어가고, 지금 질문이 된다).
+  - 지금 질문은 면접 방과 같이 잡는다: 준비된 질문을 물은 말, 아니면 면접위원의 묻는 말 그 자체.
+    질문의 `category`(질문 유형 이름)가 확인할 점의 `questionTypeName` 과 같은 것만 입력에 들어간다.
 지원자의 답이 끝난 자리(다음 말이 지원자가 아니고, 이어진 답이 `LIVE_FOLLOWUP_MIN_CHARS` 이상)마다 만든다.
 방식은 `VARIANTS` 에 더한다: 면접 방이 만든 입력을 받아 고친 입력을 돌려주는 함수다.
 `llm.fast` 가 fake 면 정해 둔 답이 나온다. 틀이 도는지만 보고, 견주는 것은 실제 모델로 한다.
@@ -30,7 +32,7 @@ from app.blind.filter import BlindFilter  # noqa: E402
 from app.blind.rules import BlindRules  # noqa: E402
 from app.graphs.runner import GraphRunner  # noqa: E402
 from app.live.deps import Utterance  # noqa: E402
-from app.live.followups import answer_chars, followup_inputs  # noqa: E402
+from app.live.followups import answer_chars, current_after, followup_inputs  # noqa: E402
 from app.providers.registry import build_providers  # noqa: E402
 from app.schemas.backend import RoomContext  # noqa: E402
 from app.schemas.common import Speaker, SpeakerMethod  # noqa: E402
@@ -40,7 +42,11 @@ FIXTURE = ROOT / "tests" / "fixtures" / "speaker_dialogue.json"
 CANDIDATE, INTERVIEWER = Speaker.CANDIDATE.value, Speaker.INTERVIEWER.value
 
 # 방식 이름 → 면접 방이 만든 입력을 고치는 함수. "지금"은 면접 방이 지금 보내는 그대로다
-VARIANTS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {"지금": lambda inputs: inputs}
+VARIANTS: dict[str, Callable[[dict[str, Any]], dict[str, Any]]] = {
+    # 지금 질문 · 확인할 점을 넣기 전의 입력(2026-12-24 앞. 지시문도 그때와 같다)
+    "앞": lambda inputs: {**inputs, "current_question": "", "check_points": []},
+    "지금": lambda inputs: inputs,
+}
 
 
 async def run(data: dict, graphs: GraphRunner, settings: Settings, *, limit: int = 0,
@@ -50,7 +56,8 @@ async def run(data: dict, graphs: GraphRunner, settings: Settings, *, limit: int
     live = settings.live
     context = RoomContext.model_validate(
         {"roomId": "eval", "questions": data.get("questions", []), **data.get("context", {})})
-    ids = {str(q.id): q.id for q in context.questions}  # 대화 파일의 질문 id 를 방 정보의 것과 같은 모양으로
+    questions = {str(q.id): q for q in context.questions}  # 대화 파일의 질문 id 를 방 정보의 것과 같은 모양으로
+    current = None  # 지금 질문(면접 방의 FollowUpScheduler.current 와 같은 규칙)
     items = data["utterances"]
     utterances: dict[int, Utterance] = {}
     asked_ids: set = set()
@@ -58,12 +65,15 @@ async def run(data: dict, graphs: GraphRunner, settings: Settings, *, limit: int
     rows: list[dict] = []
     for seq, u in enumerate(items, 1):
         utterances[seq] = Utterance(seq, u["speaker"], SpeakerMethod.MANUAL, u["text"], u["text"], 0, 0)
-        if str(u.get("questionId")) in ids:
-            asked_ids.add(ids[str(u["questionId"])])
+        question = questions.get(str(u.get("questionId")))
+        if question is not None:
+            asked_ids.add(question.id)
+        if u["speaker"] == INTERVIEWER:
+            current = current_after(current, u["text"], question)
         answer_goes_on = seq < len(items) and items[seq]["speaker"] == CANDIDATE
         if u["speaker"] != CANDIDATE or answer_goes_on or answer_chars(utterances, seq) < live.followup_min_chars:
             continue
-        base = followup_inputs(utterances, seq, context, asked_ids, live.followup_context_utterances)
+        base = followup_inputs(utterances, seq, context, asked_ids, live.followup_context_utterances, current)
         asked_now = [x for x in items[:seq] if x["speaker"] == INTERVIEWER]
         row = {"seq": seq, "question": asked_now[-1]["text"] if asked_now else "", "answer": _answer(items, seq),
                "results": {}}

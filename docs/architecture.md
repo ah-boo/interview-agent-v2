@@ -76,6 +76,8 @@ feed(PCM) ─▶ AudioStore.append            (방 전체 음성을 모은다: �
 
 - 작업자는 방마다 두 개(STT 단계, 확정 단계)이고 순서를 지킨다. 방끼리는 서로 기다리지 않는다. 모델 호출 수는 provider의 프로세스 전역 세마포어로 제한된다. `LLM_SERIAL` 을 켜면 LLM 은 역할 · 키 · 서버를 통틀어 한 번에 하나만 나간다([concurrency.md](concurrency.md) 2장).
 - 미리 만든 예상 꼬리 질문(2026-12-24): 준비된 질문이 물어지면(말로 맞음 `question.matched`, 화면에서 누름 `question.asked`) 방 정보의 `questions[].followUps` 를 모델을 부르지 않고 `origin: PREPARED` 로 바로 추천한다(`FollowUpScheduler.suggest_prepared`). id 는 `p-<예상 꼬리 질문 id>`, 한 방에서 한 번만, 금지 항목이 든 글은 빼고, 관리자의 추천 수는 걸지 않는다. LLM 줄이 밀려도 꼬리 질문 칸이 비지 않게 하려는 것이다.
+- 지금 질문(2026-12-24. `FollowUpScheduler.current`): 면접위원이 지금 묻고 있는 질문을 기억한다. 준비된 질문이 말로 맞았거나(`question.matched`) 화면에서 눌렸으면(`question.asked`) 그 질문, 추천 꼬리 질문을 말로 물었으면(`followup.matched`) 그 추천(질문 유형은 앞 질문 것을 물려받는다), 맞는 것이 없어도 묻는 말이면(`app/speaker/rules.py` 의 `asks`) 그 말 자체다. 묻는 말이 아니면("네 알겠습니다") 바꾸지 않는다. 꼬리 질문을 만들 때 지금 질문과 방 정보의 확인할 점(`checkPoints`)을 입력에 넣는다: 지금 질문의 질문 유형(`category`)을 알면 그 유형의 것만, 모르거나 그 유형의 것이 없으면 모두.
+- 말로 다음 질문을 시작하면 지난 답으로 만들던 꼬리 질문은 그만둔다(늦게 나와 봐야 지난 이야기고 LLM 줄만 잡는다). 화면에서 누른 것은 답을 듣고 나서 누를 수도 있어 그만두지 않고, `followup.request` 로 직접 청한 것도 둔다.
 - 꼬리질문: 지원자 발화가 확정되고 1.5초(`LIVE_FOLLOWUP_DEBOUNCE_S`) 동안 새 말소리가 없으면 만든다. 그 사이에 다음 말이 시작되면 취소한다. 이어진 지원자 말이 20자(`LIVE_FOLLOWUP_MIN_CHARS`)보다 짧으면 만들지 않는다. `followup.request`가 오면 바로 만든다.
 - 만든 꼬리질문은 백엔드에 저장을 부탁할 때(`POST /internal/v1/rooms/{roomId}/follow-ups`) 만든 모델 이름 `model`(`llm.fast`)을 함께 보낸다. 백엔드가 추천 줄에 모델 이름과 지시문 판을 남긴다(2026-12-15. API 명세 5장).
 - 면접 흐름을 멈추지 않는 장치(큐 역압, 다듬기 건너뛰기, 저장 재시도)는 [concurrency.md](concurrency.md).

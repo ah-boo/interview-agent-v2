@@ -7,7 +7,7 @@ from typing import Any
 from pydantic import Field, field_validator
 
 from app.schemas.common import CamelModel, FollowUpOrigin, InterviewMode, InterviewType, RoomStatus, Speaker, Track, WireId
-from app.schemas.internal import PersonaSetting
+from app.schemas.internal import CheckPoint, PersonaSetting
 
 
 class ContextFollowUp(CamelModel):
@@ -59,6 +59,16 @@ class RoomContext(CamelModel):
     follow_up: FollowUpConfig | None = None  # 없거나 null 이면 관리자 설정 없이 만든다
     # 이 면접에 적용되는 페르소나(API 명세 5장). 꼬리 질문의 표현에 반영한다. 없거나 null 이면 반영하지 않는다
     persona: PersonaSetting | None = None
+    # 면접 전에 만든 확인할 점(API 명세 5장. 2026-12-24). 꼬리 질문을 만들 때 입력으로 넣는다. 없으면 넣지 않는다
+    check_points: list[CheckPoint] = Field(default_factory=list)
+
+    @field_validator("check_points", mode="before")
+    @classmethod
+    def _lenient_check_points(cls, value: Any) -> Any:
+        """모양이 어긋난 확인할 점은 방 정보를 막지 않고 버린다: 글자인 칸만 받고, 제목도 내용도 없으면 뺀다."""
+        items = [{k: v for k, v in item.items() if isinstance(v, str)}
+                 for item in (value if isinstance(value, list) else []) if isinstance(item, dict)]
+        return [i for i in items if (i.get("title") or "").strip() or (i.get("detail") or "").strip()]
 
     @field_validator("persona", mode="before")
     @classmethod

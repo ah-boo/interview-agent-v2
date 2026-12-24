@@ -1,6 +1,7 @@
 """꼬리질문 생성 시점 관리.
 
 준비된 질문이 물어지면 그 질문의 숨겨 둔 예상 꼬리 질문을 모델 없이 바로 추천한다(PREPARED).
+면접위원이 지금 묻고 있는 질문("지금 질문")을 기억해, 그 질문과 같은 유형의 확인할 점을 입력에 넣는다.
 지원자 발화가 확정되고 `followup_debounce_s` 동안 새 말소리가 없으면 "답이 끝났다"고 보고 꼬리질문을 만든다.
 면접관이 `followup.request`를 보내면 기다리지 않고 바로 만든다. 한 방에서 동시에 하나만 만든다.
 """
@@ -9,19 +10,40 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from app.graphs.followup import admin_settings
 from app.matching.matcher import KIND_FOLLOWUP, MatchCandidate
 from app.schemas import ws as events
-from app.schemas.backend import FollowUpItem, FollowUpsRequest, RoomContext
+from app.schemas.backend import ContextQuestion, FollowUpItem, FollowUpsRequest, RoomContext
 from app.schemas.common import FollowUpOrigin, Speaker
+from app.speaker.rules import asks
 
 if TYPE_CHECKING:
     from app.live.deps import Utterance
     from app.live.session import RoomSession
 
 log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class CurrentQuestion:
+    """면접위원이 지금 묻고 있는 질문. category 는 준비된 질문의 질문 유형 이름(모르면 빈 글)."""
+
+    text: str
+    category: str = ""
+
+
+def current_after(current: CurrentQuestion | None, text: str,
+                  question: ContextQuestion | None = None) -> CurrentQuestion | None:
+    """면접위원의 말 text 뒤의 지금 질문. question 은 그 말이 물은 준비된 질문(말로 맞았거나 화면에서 눌렀다).
+
+    준비된 질문이 아니어도 묻는 말이면 그 말이 지금 질문이다(즉석 질문). 묻는 말이 아니면("네 알겠습니다") 그대로 둔다.
+    """
+    if question is not None:
+        return CurrentQuestion(question.text, question.category)
+    return CurrentQuestion(text.strip()) if asks(text) else current
 
 
 def answer_chars(utterances: dict[int, "Utterance"], seq: int) -> int:
@@ -35,7 +57,7 @@ def answer_chars(utterances: dict[int, "Utterance"], seq: int) -> int:
 
 
 def followup_inputs(utterances: dict[int, "Utterance"], seq: int, context: RoomContext, asked_ids: set,
-                    limit: int) -> dict[str, Any]:
+                    limit: int, current: CurrentQuestion | None = None) -> dict[str, Any]:
     """seq 까지의 대화로 꼬리 질문 그래프에 넣을 값을 만든다. 면접 방과 scripts/eval_followup.py 가 함께 쓴다."""
     seqs = sorted(q for q in utterances if q <= seq)[-limit:]
     qa = [{"seq": q, "speaker": utterances[q].speaker, "text": utterances[q].refined_text} for q in seqs]
@@ -46,8 +68,13 @@ def followup_inputs(utterances: dict[int, "Utterance"], seq: int, context: RoomC
     admin = admin_settings(config.prompt, config.ban, config.count) if config is not None else None
     # 이 면접에 적용되는 페르소나(방 정보의 persona). 없으면 표현을 바꾸지 않는다
     persona = context.persona.to_wire() if context.persona is not None else None
+    # 확인할 점: 지금 질문의 질문 유형을 알면 그 유형의 것만, 모르거나 그 유형의 것이 없으면 모두
+    points = [p.to_wire() for p in context.check_points]
+    if current is not None and current.category:
+        points = [p for p in points if p["questionTypeName"] == current.category] or points
     return {"qa": qa, "candidate_brief": context.candidate_brief, "asked": asked, "admin": admin,
-            "persona": persona, "job_title": context.job_title}
+            "persona": persona, "job_title": context.job_title,
+            "current_question": current.text if current is not None else "", "check_points": points}
 
 
 class FollowUpScheduler:
@@ -55,6 +82,8 @@ class FollowUpScheduler:
         self.s = session
         self._timer: asyncio.Task | None = None
         self._running: asyncio.Task | None = None
+        self._explicit = False  # 지금 만드는 것이 면접위원이 직접 청한 것인가(followup.request)
+        self.current: CurrentQuestion | None = None  # 지금 질문
         self.suggested: list[str] = []
         self.matched: set[str] = set()  # 면접관이 말로 물은 꼬리질문의 id(followup.matched를 한 번만 내기 위해)
         self.prepared_sent: set[int | str] = set()  # 이미 추천한 예상 꼬리 질문의 id(한 방에서 한 번만)
@@ -76,6 +105,23 @@ class FollowUpScheduler:
         self.speech_started()
         if utt.speaker == Speaker.CANDIDATE.value:
             self._timer = asyncio.create_task(self._debounced(utt.seq))
+
+    def now_asking(self, text: str = "", question_id: Any = None, *, follow_up: bool = False) -> None:
+        """면접위원이 물은 것으로 지금 질문을 바꾼다. text 는 말로 물었을 때의 그 말(화면에서 눌렀으면 빈 글).
+
+        follow_up 이면 text 는 말로 물은 추천 꼬리 질문이다: 앞 질문에 이어 묻는 것이라 질문 유형을 물려받는다.
+        """
+        before = self.current
+        if follow_up:
+            self.current = CurrentQuestion(text, before.category if before else "")
+        else:
+            question = next((q for q in self.s.context.questions if q.id == question_id), None)
+            self.current = current_after(before, text, question)
+        # 말로 다음 질문을 시작했다: 지난 답으로 만들던 것은 그만둔다(늦게 나와 봐야 지난 이야기고, LLM 줄만 잡는다).
+        # 화면에서 누른 것은 답을 듣고 나서 누를 수도 있어 그만두지 않는다. 직접 청한 것도 둔다
+        if text and self.current is not before and not self._explicit and self._running is not None \
+                and not self._running.done():
+            self._running.cancel()
 
     async def suggest_prepared(self, question_id: int | str, seq: int) -> None:
         """준비된 질문이 물어졌다: 그 질문의 숨겨 둔 예상 꼬리 질문을 모델을 부르지 않고 추천한다(API 명세 3.2).
@@ -118,6 +164,7 @@ class FollowUpScheduler:
             if not explicit:
                 return
             self._running.cancel()
+        self._explicit = explicit
         self._running = asyncio.create_task(self._generate(seq, explicit))
 
     async def _generate(self, seq: int, explicit: bool) -> None:
@@ -125,7 +172,7 @@ class FollowUpScheduler:
         if not explicit and answer_chars(s.utterances, seq) < s.live.followup_min_chars:
             return
         inputs = followup_inputs(s.utterances, seq, s.context, s.asked_question_ids,
-                                 s.live.followup_context_utterances)
+                                 s.live.followup_context_utterances, self.current)
         try:
             # 바깥 제한: 자리 · LLM 문(LLM_SERIAL)에서 줄 선 시간까지 넣어 끊는다(몇 분 뒤의 꼬리 질문은 쓸모가 없다)
             items = await asyncio.wait_for(

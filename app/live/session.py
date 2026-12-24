@@ -325,11 +325,13 @@ class RoomSession:
         fresh = bool(ref) and ref not in self.followups.matched
         if fresh and followup.similarity >= threshold and followup.similarity > p_sim:
             self.followups.matched.add(ref)
-            await self.emit(events.followup_matched(utt.seq, ref, followup.similarity))
-        elif p_sim >= threshold:
+            self.followups.now_asking(followup.candidate.text, follow_up=True)
+            return await self.emit(events.followup_matched(utt.seq, ref, followup.similarity))
+        if p_sim >= threshold:
             utt.matched_question_id = prepared.candidate.question_id
             self.asked_question_ids.add(utt.matched_question_id)
             await self.emit(events.question_matched(utt.seq, utt.matched_question_id, prepared.similarity))
+        self.followups.now_asking(utt.refined_text, utt.matched_question_id)  # 맞는 것이 없어도 묻는 말이면 지금 질문이다
 
     def save(self, utt: Utterance) -> None:
         self.deps.outbox.save_utterances(self.room_id, UtterancesRequest(items=[utt.to_item(self.rule_as)]))
@@ -362,6 +364,7 @@ class RoomSession:
             type="QUESTION_ASKED", message="면접관이 질문을 했다고 표시함", data={"questionId": question_id, "seq": last_seq}))
         if question_id not in {q.id for q in self.context.questions}:
             await self.refresh_context()  # 면접 중에 추가된 질문일 수 있다
+        self.followups.now_asking(question_id=question_id)
         await self.followups.suggest_prepared(question_id, last_seq)
 
     async def _fix_speaker(self, seq: Any, speaker: Any) -> None:

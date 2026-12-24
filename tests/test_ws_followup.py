@@ -144,3 +144,62 @@ def test_prepared_follow_ups_are_suggested_without_the_model(client, container):
     session = container.rooms.sessions[str(ROOM)]
     assert any(c.ref == "p-EQI2026120600008001" for c in session.matcher.candidates)
     mic.close()
+
+
+def test_current_question_and_check_points_reach_live_suggestions(client, container):
+    """지금 질문과 그 질문 유형의 확인할 점이 꼬리 질문 입력에 들어간다. 즉석 질문이면 그 말과 확인할 점 모두(API 명세 5장)."""
+    spoken = DEMO_QUESTIONS[0]  # 질문 유형 "프로젝트"
+    points = [{"questionTypeName": "프로젝트", "title": "맡은 범위", "detail": "혼자 한 것과 함께 한 것"},
+              {"questionTypeName": "직무", "title": "기초", "detail": "원리를 자기 말로 설명하는지"}]
+    container.backend.context_overrides[ROOM] = {"checkPoints": points}
+    seen: list[dict] = []
+    real = container.graphs.followup
+
+    async def spy(**kwargs):
+        seen.append(kwargs)
+        return await real(**kwargs)
+
+    container.graphs.followup = spy
+    mic = connect(client, audio=True)
+    recv_until(mic, lambda e: e["type"] == "status")
+    send_audio(mic, [(2.0, 1.0), (4.0, 2.0)])  # 준비된 질문이 아닌 묻는 말("자기소개 부탁드립니다") · 답
+    recv_until(mic, lambda e: e["type"] == "followup.suggested" and e["basedOnSeq"] == 2)
+    session = container.rooms.sessions[str(ROOM)]
+    assert seen[-1]["current_question"] == session.utterances[1].refined_text and seen[-1]["check_points"] == points
+    send_audio(mic, [(2.0, 1.0), (4.0, 2.0)])  # 준비된 질문과 비슷한 말 · 답
+    recv_until(mic, lambda e: e["type"] == "followup.suggested" and e["basedOnSeq"] == 4)
+    assert seen[-1]["current_question"] == spoken["text"] and seen[-1]["check_points"] == points[:1]
+    # 화면에서 누르면 그 질문이 지금 질문이 된다(답은 그대로 둔다). 다음에 만들 때 그 유형의 확인할 점이 간다
+    mic.send_json({"type": "question.asked", "questionId": DEMO_QUESTIONS[3]["id"]})
+    wait_for(lambda: session.followups.current.text == DEMO_QUESTIONS[3]["text"])
+    made = len(seen)
+    mic.send_json({"type": "followup.request"})
+    wait_for(lambda: len(seen) > made)  # 가짜 모델은 같은 답을 내 중복으로 걸러진다: 이벤트가 아니라 입력을 본다
+    assert seen[-1]["current_question"] == DEMO_QUESTIONS[3]["text"] and seen[-1]["check_points"] == points[1:]
+    mic.close()
+
+
+async def test_spoken_next_question_stops_the_running_generation():
+    """말로 다음 질문을 시작하면 지난 답으로 만들던 것을 그만둔다. 묻는 말이 아니거나 화면에서 누른 것, 직접 청한 것은 둔다."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.live.followups import CurrentQuestion, FollowUpScheduler
+    from app.schemas.backend import ContextQuestion
+
+    question = ContextQuestion(id="EQI1", category="경험", text="맡으신 역할이 무엇이었나요?")
+    sched = FollowUpScheduler(SimpleNamespace(context=SimpleNamespace(questions=[question])))
+    cases = [  # (직접 청한 것인가, 부르는 값, 그만두는가, 그 뒤의 지금 질문)
+        (False, {"text": "그때 팀원은 몇 명이었죠"}, True, CurrentQuestion("그때 팀원은 몇 명이었죠")),
+        (False, {"text": "네 알겠습니다"}, False, CurrentQuestion("그때 팀원은 몇 명이었죠")),
+        (False, {"question_id": "EQI1"}, False, CurrentQuestion(question.text, "경험")),  # 화면에서 누름
+        (False, {"text": "그 역할에서 직접 결정한 것은요", "follow_up": True}, True,
+         CurrentQuestion("그 역할에서 직접 결정한 것은요", "경험")),  # 추천을 말로 물음: 질문 유형을 물려받는다
+        (True, {"text": "맡으신 역할이 무엇이었나요", "question_id": "EQI1"}, False, CurrentQuestion(question.text, "경험")),
+    ]
+    for explicit, call, stopped, current in cases:
+        sched._running, sched._explicit = asyncio.create_task(asyncio.sleep(30)), explicit
+        sched.now_asking(**call)
+        await asyncio.sleep(0)
+        assert sched._running.cancelled() is stopped and sched.current == current, call
+        sched.cancel()

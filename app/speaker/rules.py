@@ -41,13 +41,23 @@ def _reverse_phase(ctx: SpeakerContext) -> bool:
     return any(r.speaker == Speaker.INTERVIEWER.value and _INVITES_QUESTION.search(r.text) for r in ctx.recent)
 
 
+def _is_question(text: str) -> bool:
+    if _QUESTION_END.search(text) and not _GREETING.search(text):
+        return True
+    return bool(_WH.search(text)) and not _FORMAL_STATEMENT_END.search(text)
+
+
+def asks(text: str) -> bool:
+    """묻거나 시키는 말인가(인사는 아니다). 화자 규칙과 면접 방의 "지금 질문"(app/live/followups.py)이 함께 쓴다."""
+    text = text.strip()
+    return _is_question(text) or bool(_REQUEST_END.search(text))
+
+
 def rule_score(ctx: SpeakerContext) -> tuple[float, list[str]]:
     """(점수, 근거 목록). 양수 = 면접관."""
     text = ctx.text.strip()
     score, why = 0.0, []
-    is_question = bool(_QUESTION_END.search(text)) and not _GREETING.search(text)
-    if not is_question and _WH.search(text) and not _FORMAL_STATEMENT_END.search(text):
-        is_question = True
+    is_question = _is_question(text)
     is_request = bool(_REQUEST_END.search(text))
     asks = is_question or is_request
     prev = ctx.recent[-1] if ctx.recent else None

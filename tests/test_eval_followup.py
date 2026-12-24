@@ -10,8 +10,10 @@ from app.providers.registry import build_providers
 from app.settings import Settings
 
 DIALOGUE = {
-    "questions": [{"id": "EQI1", "text": "가상 메모리에 대해 설명해 주세요."}],
-    "context": {"candidateBrief": "임베디드 펌웨어 3년", "followUp": {"prompt": "수치를 물어 주세요", "count": 1}},
+    "questions": [{"id": "EQI1", "category": "개념", "text": "가상 메모리에 대해 설명해 주세요."}],
+    "context": {"candidateBrief": "임베디드 펌웨어 3년", "followUp": {"prompt": "수치를 물어 주세요", "count": 1},
+                "checkPoints": [{"questionTypeName": "개념", "title": "기초 이해", "detail": "원리를 자기 말로 설명하는지"},
+                                {"questionTypeName": "경험", "title": "맡은 범위", "detail": "혼자 한 것과 함께 한 것"}]},
     "utterances": [
         {"speaker": "INTERVIEWER", "text": "가상 메모리에 대해 설명해 주세요", "questionId": "EQI1"},
         {"speaker": "CANDIDATE", "text": "가상 메모리는 프로세스마다 독립된 주소 공간을 주는 방법입니다"},
@@ -45,6 +47,13 @@ async def test_makes_followups_where_an_answer_ends():
     first = seen[0]  # 면접 방이 만드는 입력 그대로다
     assert [x["seq"] for x in first["qa"]] == [1, 2, 3] and first["candidate_brief"] == "임베디드 펌웨어 3년"
     assert first["asked"][0] == "가상 메모리에 대해 설명해 주세요." and first["admin"]["count"] == 1
+    # 지금 질문: 준비된 질문을 물었으면 그 질문과 같은 유형의 확인할 점만, 즉석 질문이면 그 말과 확인할 점 모두
+    assert first["current_question"] == "가상 메모리에 대해 설명해 주세요."
+    assert [p["title"] for p in first["check_points"]] == ["기초 이해"]
+    assert seen[2]["current_question"] == "실제로 써 본 적이 있나요"  # "네 알겠습니다"는 묻는 말이 아니라 넘어간다
+    assert [p["title"] for p in seen[2]["check_points"]] == ["기초 이해", "맡은 범위"]
+    before = eval_followup.VARIANTS["앞"](dict(first))  # 견줄 앞 판: 둘을 비운 입력
+    assert before["current_question"] == "" and before["check_points"] == [] and before["qa"] == first["qa"]
     assert "(없음)" in eval_followup.render([{**rows[0], "results": {"지금": {"items": [], "seconds": 0.1}}}], title="t")
 
 
