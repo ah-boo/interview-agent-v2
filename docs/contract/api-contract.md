@@ -375,7 +375,7 @@
 | GET | `/internal/v1/rooms/{roomId}/context` | 방을 열 때 한 번 읽는다 |
 | POST | `/internal/v1/rooms/{roomId}/utterances` | 확정 전사 저장(묶음). `(roomId, seq)`가 같으면 덮어쓴다 |
 | POST | `/internal/v1/rooms/{roomId}/follow-ups` | 꼬리질문 후보 저장 |
-| PUT | `/internal/v1/rooms/{roomId}/refined-transcript` | 사후 STT 보정 전사 전체. `seq`는 1부터 다시 매긴다(실시간 전사의 seq와 다를 수 있다). 받으면 백엔드가 보정 전사를 통째로 바꾸고, 방이 끝났으면 `REFINED` 리포트를 다시 만든다(17.4). `afterSeq`(선택. 2026-12-24)가 있으면 그 번호까지의 실시간 전사는 그대로 두고(보정 전사 쪽에 옮겨 적는다) 그 뒤에 `items` 를 붙인다. 이때 `items` 의 `seq` 는 `afterSeq` 다음부터다. 같은 요청이 다시 와도 결과가 같다: 앞에 받은 것과 글이 같으면 리포트를 다시 만들지 않는다(메일도 다시 나가지 않는다). Agent 는 백엔드가 받았다고 답한 뒤에 음성을 지운다. 이 호출만 답을 60초까지 기다린다(다른 콜백은 5초. `BACKEND_REFINED_TIMEOUT_S`) |
+| PUT | `/internal/v1/rooms/{roomId}/refined-transcript` | 사후 STT 보정 전사 전체. `seq`는 1부터 다시 매긴다(실시간 전사의 seq와 다를 수 있다). 받으면 백엔드가 보정 전사를 통째로 바꾸고, 방이 끝났으면 `REFINED` 리포트를 다시 만든다(17.4). `afterSeq`(선택. 2026-12-24)가 있으면 그 번호까지의 실시간 전사는 그대로 두고(보정 전사 쪽에 옮겨 적는다) 그 뒤에 `items` 를 붙인다. 이때 `items` 의 `seq` 는 `afterSeq` 다음부터다. 같은 요청이 다시 와도 결과가 같다: 앞에 받은 것과 글이 같으면 리포트를 다시 만들지 않는다(메일도 다시 나가지 않는다. 리포트가 실패로 끝나 있을 때만 다시 만든다). Agent 는 백엔드가 받았다고 답한 뒤에 음성을 지운다. 이 호출만 답을 60초까지 기다린다(다른 콜백은 5초. `BACKEND_REFINED_TIMEOUT_S`. 연결은 이 호출도 5초) |
 | POST | `/internal/v1/rooms/{roomId}/events` | `{ "type": "POST_STT_FAILED" \| "AUDIO_DROPPED" \| "QUESTION_ASKED", "message", "data" }`. `POST_STT_FAILED` 의 `data.willRetry` 가 `false` 면 보정 전사가 오지 않는다(끝내 실패했다 · 모아 둔 음성이 없다 · 받아 적은 말이 없다 · 받아 적는 도중에 Agent 를 껐다): 백엔드는 실시간 전사로 만든 리포트로 메일을 보낸다(17.4. 2026-12-24). `true` 면 Agent 가 음성을 붙잡고 다시 시도하는 중이다 |
 
 ```json
