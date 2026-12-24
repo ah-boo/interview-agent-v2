@@ -40,6 +40,8 @@ class BackendSettings(BaseSettings):
     timeout_s: float = 5.0
     # 보정 전사는 면접 전체의 말을 한 번에 저장한다. 짧게 두면 저장은 됐는데 답을 못 받아 같은 글을 30분 동안 다시 보낸다
     refined_timeout_s: float = 60.0
+    # 사전 리포트 · 질문의 프롬프트를 어디서 읽나. backend: 프롬프트 표를 먼저 묻고 없으면 파일, file: 파일만(API 명세 18.3)
+    prompt_source: Literal["backend", "file"] = "backend"
     retry_max_attempts: int = 6
     retry_base_delay_s: float = 1.0
     retry_queue_size: int = 2000

@@ -19,14 +19,21 @@ def connect(settings: Settings, providers: ProviderSet, blind: BlindFilter) -> N
 
     들여온 코드의 설정(config.py)은 따로 채우지 않는다: 백엔드 주소 · 키 · mock 여부를 이 서버의 값에 맞춘다.
     """
-    from app.dsagent import llm
+    from jinja2 import StrictUndefined
+    from jinja2.sandbox import ImmutableSandboxedEnvironment
+
+    from app.dsagent import llm, prompts
     from app.dsagent.config import settings as config
 
     config.use_mock_backend = settings.backend.mode == "fake"
     config.backend_base_url = settings.backend.base_url
     config.backend_api_key = settings.security.internal_api_key
     config.prompt_dir = _PROMPT_DIR
-    # 백엔드에 프롬프트 조회가 아직 없다: 없는 경로를 작업마다 묻지 않게 파일만 쓴다.
-    # DB 프롬프트를 쓰게 되면 원본의 채우기(prompts.fill)를 샌드박스로 바꾼 뒤에 연다
-    config.prompt_source = "file"
+    # 프롬프트 표의 글을 먼저 쓰고 없으면 파일을 쓴다(BACKEND_PROMPT_SOURCE). 표의 글은 배포 없이 바뀌므로
+    # 값을 채우는 틀을 샌드박스로 바꾼다: 글이 객체 안쪽(__class__ 등)에 닿으려 하면 오류가 나고 파일의 프롬프트로 대신한다
+    config.prompt_source = settings.backend.prompt_source
+    sandbox = ImmutableSandboxedEnvironment(undefined=StrictUndefined, autoescape=False)
+    sandbox.filters["to_json"] = prompts._jinja.filters["to_json"]
+    prompts._jinja = sandbox
+    prompts.clear_cache()
     llm.connect(providers, blind)
