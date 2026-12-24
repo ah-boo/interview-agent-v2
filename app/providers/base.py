@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import logging
 import time
 from abc import ABC, abstractmethod
@@ -52,6 +53,11 @@ class RoleConfig:
     backoff_base_s: float = 0.5
     cooldown_s: float = 30.0  # DOWN이 되면 이만큼 호출을 쉰다. 0이면 차단기를 끈다
     options: dict[str, Any] = field(default_factory=dict)
+
+
+# 이 작업(task)이 LLM 문(app/providers/serial.py)에서 줄 선 시간의 합(초). 대신 쓸 모델의 "느림" 판정에서 뺀다:
+# 줄 선 것은 모델이 느린 것이 아니다
+GATE_WAIT_S: contextvars.ContextVar[float] = contextvars.ContextVar("llm_gate_wait_s", default=0.0)
 
 
 class _Limited:
@@ -142,10 +148,12 @@ class _Limited:
                 try:
                     if gate is not None:  # 기다리는 시간은 자리 대기처럼 제한 시간에 넣지 않는다
                         self.waiting += 1
+                        asked = time.monotonic()
                         try:
                             await gate.acquire(timeout)
                         finally:
                             self.waiting -= 1
+                            GATE_WAIT_S.set(GATE_WAIT_S.get() + time.monotonic() - asked)
                     started = time.monotonic()
                     try:
                         result = await asyncio.wait_for(call(), timeout=timeout)

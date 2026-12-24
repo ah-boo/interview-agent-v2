@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Callable
 
@@ -80,8 +81,11 @@ class LlmJudge(SpeakerJudge):
     async def judge(self, ctx: SpeakerContext) -> SpeakerDecision | None:
         recent = [{"seq": r.seq, "speaker": r.speaker, "text": r.text} for r in ctx.recent[-self.context_utterances:]]
         try:
-            verdict = await call_structured(self.llm, prompts.build_speaker(utterance=ctx.text, recent=recent),
-                                            _LlmVerdict, retries=0, timeout_s=self.timeout_s)
+            # 바깥 제한: 자리 · LLM 문(LLM_SERIAL)에서 줄 선 시간까지 넣어 끊는다. 이 판정이 늦으면 그 방의 확정 전사가 멈춘다
+            verdict = await asyncio.wait_for(
+                call_structured(self.llm, prompts.build_speaker(utterance=ctx.text, recent=recent),
+                                _LlmVerdict, retries=0, timeout_s=self.timeout_s),
+                timeout=self.timeout_s + 0.5)
         except Exception as exc:  # noqa: BLE001 - 화자 판정 실패가 전사를 막지 않게
             log.warning("LLM 화자 판정 실패: %r", exc)
             return None

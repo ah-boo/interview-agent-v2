@@ -12,6 +12,7 @@ import json
 from typing import Any
 
 import pytest
+from redis.exceptions import LockNotOwnedError
 from fastapi.testclient import TestClient
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
@@ -21,10 +22,13 @@ from app.container import Container
 from app.dsagent import mock_backend
 from app.main import create_app
 from app.providers.base import LLMProvider, ProviderError, RoleConfig
+from app.providers.failover import FailoverLLMProvider, SlowRule
 from app.providers.keypool import KeyPoolLLMProvider
-from app.providers.serial import HOLD_MARGIN_S, attach_gates
+from app.providers.serial import HOLD_MARGIN_S, LlmGate, attach_gates
 from app.settings import Settings
 from app.settings.sections import ProviderSettings
+from app.speaker.base import SpeakerContext
+from app.speaker.chain import LlmJudge
 
 KEY = {"X-API-Key": "dev-internal-key"}
 MESSAGES = [HumanMessage(content="안녕하세요")]
@@ -83,13 +87,20 @@ class _FakeLock:
     def __init__(self, redis: "_FakeRedis", name: str) -> None:
         self.redis, self.name = redis, name
 
-    async def acquire(self) -> bool:
+    async def acquire(self, token: bytes | None = None) -> bool:
         if self.redis.down:
             raise ConnectionError("redis 에 붙지 못함")
         await self.redis.locks.setdefault(self.name, asyncio.Lock()).acquire()
+        self.redis.owner[self.name] = token
+        await asyncio.sleep(self.redis.reply_delay)  # 서버는 잡았고 답이 오는 중
         return True
 
-    async def release(self) -> None:
+    async def do_release(self, token: bytes) -> None:
+        if self.redis.down:
+            raise ConnectionError("redis 에 붙지 못함")
+        if self.redis.owner.get(self.name) != token:
+            raise LockNotOwnedError("내 잠금이 아니다")
+        del self.redis.owner[self.name]
         self.redis.locks[self.name].release()
 
 
@@ -99,7 +110,9 @@ class _FakeRedis:
     def __init__(self) -> None:
         self.locks: dict[str, asyncio.Lock] = {}
         self.asked: list[tuple[str, float]] = []  # (잠금 이름, 잡아 두는 시간)
+        self.owner: dict[str, bytes | None] = {}  # 잠금 이름 → 잡은 쪽의 표
         self.down = False
+        self.reply_delay = 0.0
 
     def lock(self, name: str, timeout: float | None = None, **_: Any) -> _FakeLock:
         self.asked.append((name, timeout or 0.0))
@@ -161,6 +174,65 @@ async def test_gate_is_returned_after_failure_and_cancel():
 
     assert await asyncio.wait_for(good.complete(MESSAGES), timeout=1) == "답"
     assert box["now"] == 0 and good.waiting == 0
+
+
+async def test_redis_lock_is_given_back_when_cut_while_taking_it():
+    redis = _FakeRedis()
+    redis.reply_delay = 0.05
+    gate = LlmGate(redis, "t:llm-gate")
+    taking = asyncio.create_task(gate.acquire(5))
+    await asyncio.sleep(0.01)  # Redis 는 이미 잡았고 답을 기다리는 중에 끊는다
+    taking.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await taking
+    assert redis.owner == {}  # 잡힌 채 남지 않았다
+    redis.reply_delay = 0.0
+    await asyncio.wait_for(gate.acquire(5), timeout=1)
+    await gate.release()
+
+
+async def test_redis_lock_is_given_back_on_second_try():
+    redis = _FakeRedis()
+    gate = LlmGate(redis, "t:llm-gate")
+    await gate.acquire(5)
+    redis.down = True
+    asyncio.get_running_loop().call_later(0.01, setattr, redis, "down", False)
+    real = _FakeLock.do_release
+
+    async def slow_first(self: _FakeLock, token: bytes) -> None:  # 첫 번째는 끊긴 채, 두 번째는 살아난 뒤에
+        try:
+            await real(self, token)
+        except ConnectionError:
+            await asyncio.sleep(0.02)
+            raise
+
+    _FakeLock.do_release = slow_first  # type: ignore[method-assign]
+    try:
+        await gate.release()
+    finally:
+        _FakeLock.do_release = real  # type: ignore[method-assign]
+    assert redis.owner == {}
+
+
+async def test_waiting_in_line_is_not_counted_as_slow():
+    box = _box()
+    primary, fallback = _Counting(box, role="llm.fast"), _Counting(box, role="llm.fb")
+    llm = FailoverLLMProvider(primary, fallback, SlowRule(ratio=0.01, min_s=0.05, count=2))  # 0.05초 넘으면 느림
+    attach_gates([llm], None, "t", per_key=False)
+    await asyncio.gather(*(llm.complete(MESSAGES) for _ in range(8)))  # 한 건 0.02초, 줄 끝은 0.16초쯤 기다린다
+    assert (llm.slow_switched, fallback.calls) == (0, 0)
+
+
+async def test_speaker_judge_gives_up_when_the_line_is_long():
+    llm = _Counting(_box(), role="llm.fast")
+    attach_gates([llm], None, "t", per_key=False)
+    await llm.gate.acquire(5)  # 긴 호출(사전 리포트)이 줄을 잡고 있다
+    try:
+        judge = LlmJudge(llm, timeout_s=0.05)
+        assert await asyncio.wait_for(judge.judge(SpeakerContext(text="네 그렇습니다")), timeout=2) is None
+    finally:
+        await llm.gate.release()
+    assert llm.waiting == 0
 
 
 async def test_per_key_lines():

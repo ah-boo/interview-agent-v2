@@ -13,7 +13,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import uuid
 from typing import Any
+
+from redis.exceptions import LockNotOwnedError
 
 log = logging.getLogger(__name__)
 
@@ -27,31 +30,45 @@ class LlmGate:
         self._local = asyncio.Lock()
         self._redis = redis
         self._name = name
-        self._held: Any = None  # 지금 쥐고 있는 Redis 잠금
+        self._held: Any = None  # 지금 쥐고 있는 Redis 잠금과 그 표: (lock, token)
 
     async def acquire(self, call_timeout_s: float) -> None:
         await self._local.acquire()
         if self._redis is None:
             return
+        # 호출은 제한 시간에 끊기므로 잠금을 그보다 길게 잡으면 부르는 중에 저절로 풀리지 않는다.
+        # shortcut: 서버가 부르다 죽으면 다른 서버가 이 시간만큼 기다린다, 그게 문제 되면 짧게 잡고 주기적으로 늘린다
+        lock = self._redis.lock(self._name, timeout=call_timeout_s + HOLD_MARGIN_S, sleep=0.2, thread_local=False)
+        token = uuid.uuid4().hex.encode()  # 표를 우리가 정한다: 잡는 도중에 끊겨도 이 표로 돌려줄 수 있다
         try:
-            # 호출은 제한 시간에 끊기므로 잠금을 그보다 길게 잡으면 부르는 중에 저절로 풀리지 않는다.
-            # shortcut: 서버가 부르다 죽으면 다른 서버가 이 시간만큼 기다린다, 그게 문제 되면 짧게 잡고 주기적으로 늘린다
-            lock = self._redis.lock(self._name, timeout=call_timeout_s + HOLD_MARGIN_S, sleep=0.2, thread_local=False)
-            await lock.acquire()
-            self._held = lock
+            await lock.acquire(token=token)
+            self._held = (lock, token)
         except BaseException:
-            self._local.release()
+            # 잡는 도중에 끊기면(취소 등) Redis 에는 잡힌 채 남았을 수 있다: 한 번 돌려주고 나간다
+            try:
+                await asyncio.shield(self._give_back(lock, token, tries=1, quiet=True))
+            finally:
+                self._local.release()
             raise
 
     async def release(self) -> None:
-        lock, self._held = self._held, None
+        held, self._held = self._held, None
         try:
-            if lock is not None:
-                await lock.release()
-        except Exception as exc:  # noqa: BLE001 - 못 돌려줘도 잡아 둔 시간이 지나면 풀린다
-            log.warning("LLM 잠금을 돌려주지 못함(잡아 둔 시간이 지나면 풀린다): %r", exc)
+            if held is not None:  # shield: 돌려주는 도중에 호출이 취소돼도 끝까지 돌려준다
+                await asyncio.shield(self._give_back(*held, tries=2, quiet=False))
         finally:
             self._local.release()
+
+    async def _give_back(self, lock: Any, token: bytes, *, tries: int, quiet: bool) -> None:
+        for left in range(tries - 1, -1, -1):
+            try:
+                await lock.do_release(token)
+                return
+            except LockNotOwnedError:  # 잡지 못했거나 이미 풀렸다
+                return
+            except Exception as exc:  # noqa: BLE001 - 못 돌려줘도 잡아 둔 시간이 지나면 풀린다
+                if not left and not quiet:
+                    log.warning("LLM 잠금을 돌려주지 못함(잡아 둔 시간이 지나면 풀린다): %r", exc)
 
 
 def attach_gates(providers: list[Any], redis: Any, prefix: str, *, per_key: bool) -> None:

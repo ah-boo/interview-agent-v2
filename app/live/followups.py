@@ -92,9 +92,12 @@ class FollowUpScheduler:
         # 이 면접에 적용되는 페르소나(방 정보의 persona). 없으면 표현을 바꾸지 않는다
         persona = s.context.persona.to_wire() if s.context.persona is not None else None
         try:
-            items = await s.deps.graphs.followup(qa=qa, candidate_brief=s.context.candidate_brief, asked=asked,
-                                                 suggested=self.suggested[-12:], admin=admin, persona=persona,
-                                                 job_title=s.context.job_title, timeout_s=s.live.followup_timeout_s)
+            # 바깥 제한: 자리 · LLM 문(LLM_SERIAL)에서 줄 선 시간까지 넣어 끊는다(몇 분 뒤의 꼬리 질문은 쓸모가 없다)
+            items = await asyncio.wait_for(
+                s.deps.graphs.followup(qa=qa, candidate_brief=s.context.candidate_brief, asked=asked,
+                                       suggested=self.suggested[-12:], admin=admin, persona=persona,
+                                       job_title=s.context.job_title, timeout_s=s.live.followup_timeout_s),
+                timeout=s.live.followup_timeout_s + 0.5)
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - 꼬리질문 실패는 전사에 영향을 주지 않는다
