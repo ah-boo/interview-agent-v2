@@ -35,6 +35,7 @@
 | `app/matching/` | 질문 유사도 | `QuestionMatcher` |
 | `app/state/` | 방 상태, 이벤트 중계 | `RoomStateStore`, `EventBus` |
 | `app/backend/` | 백엔드 호출(API 명세 5장)과 재시도 큐 | `BackendClient`, `BackendOutbox` |
+| `app/dsagent/` | 새 Agent 에서 들여온 코드: 신입 사전 리포트 · 질문(API 명세 18장) | `app/dsagent/routes/new_grad.py` 의 `router`, `llm.generate` |
 
 ## 3. 면접 전: 브리핑
 
@@ -67,6 +68,17 @@ blind_filter ─▶ generate ─▶ check
 - 모델은 `llm.quality`, 프롬프트는 `briefing.follow_ups_again`이다([prompts.md](prompts.md)).
 
 `POST /internal/v1/briefings/restyle` → `GraphRunner.restyle` → 그래프(`app/graphs/restyle.py`). API 명세 4.1.2(2026-12-15)다. 신입 페르소나 묶음: 만든 질문 · 예상 꼬리질문의 말투만 바꾼다. 모델은 `llm.fast`, 프롬프트는 `briefing.restyle`. 수가 맞지 않으면 502 `RESTYLE_FAILED`(백엔드가 다시 시도), 바꾼 글이 비었거나 금지 항목이 있으면 원래 글을 둔다.
+
+### 신입 사전 리포트 · 질문: 새 Agent 코드 (2026-12-24)
+
+`POST /new_grad/pre_report` · `pre_questions` · `regenerate_question` · `regenerate_follow_up` · `persona_questions` → `app/dsagent/` 의 그래프. API 명세 18장이다.
+
+- 위의 브리핑과 방향이 반대다. 백엔드는 지원자 pk 와 유형만 보내고, 그래프가 백엔드에 지원자 · 질문 유형 · JD · 생성 설정 · 페르소나를 묻는다(`app/dsagent/backend.py` → 백엔드의 `/internal/v1/...`).
+- 프롬프트는 저장소 맨 위 `prompts/` 폴더의 파일이다([prompts.md](prompts.md) 5장).
+- 모델 호출은 `app/dsagent/llm.py` 의 `generate()` 한 곳을 지난다. 거기서 블라인드(넣기 전 · 결과)를 하고 `llm.quality` provider 로 부른다.
+- 개수 · 순서 · 우선순위는 모델의 답을 믿지 않고 코드로 맞춘다(`app/dsagent/graphs/shared/steps.py`). 페르소나 판은 페르소나마다 한 번씩 부르고, 한 페르소나가 실패해도 나머지는 돌려준다.
+- 백엔드는 사전 리포트(`pre_report`. 지원자마다 한 번)와 처음부터 만드는 질문(`pre_questions`. 지원자 × 면접 종류마다 한 번, 페르소나별 판도 여기서 받는다)에 이 경로를 부른다(2026-12-24). 고른 질문 · 예상 꼬리질문만 다시 만들기(`regenerate_question` · `regenerate_follow_up`. 고른 것마다 한 번)와 판이 오지 않은 페르소나의 질문(`persona_questions`)도 이 경로다. 백엔드는 신입에 위의 브리핑 · 말투 바꾸기 경로를 부르지 않는다(그 경로의 신입 쪽 처리는 정리하면서 지운다).
+- 원본과 다른 점, 새 판을 받는 법은 `app/dsagent/README.md`.
 
 ## 4. 면접 중: 방 파이프라인
 

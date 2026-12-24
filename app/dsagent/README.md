@@ -1,0 +1,50 @@
+# app/dsagent: 새 Agent 에서 들여온 코드
+
+사내 다른 팀이 만든 새 Agent(dsinterview-agent)의 코드를 **원본 모양 그대로** 들여온 폴더다.
+지금 들여온 것은 신입 사전 리포트 · 질문이다(API 명세 18장). 경력과 실시간은 옮길 때 더한다.
+
+## 흐름
+
+```
+백엔드 ─ POST /new_grad/... (지원자 pk 와 유형만) ─> routes/new_grad.py ─> graphs/
+   ^                                                                        │
+   └── GET /internal/v1/... (지원자 · 질문 유형 · JD · 생성 설정 · 페르소나) ──┘  backend.py
+                                                                            │
+        프롬프트(저장소 맨 위 prompts/ 폴더) ─> llm.generate() ─> 코드로 검수 ─> 응답
+```
+
+이 레포의 옛 경로(`/internal/v1/briefings`)와 방향이 반대다. 옛 경로는 백엔드가 자료를 모아 보낸다.
+
+## 파일
+
+| 파일 | 출처 | 고칠 때 |
+| --- | --- | --- |
+| `config.py` `domain.py` `errors.py` `backend.py` `mock_backend.py` `prompts.py` `graphs/` `routes/new_grad.py` `schemas/` | 원본 그대로. import 의 `app.` 만 `app.dsagent.` 으로 바꿨다 | 여기서 고치지 않는다. `scripts/sync_dsagent.py` 로 다시 받는다 |
+| 저장소 맨 위 `prompts/` | 원본의 프롬프트 파일 그대로 | 위와 같다 |
+| `__init__.py` | 우리가 씀 | 이 서버의 설정 · 모델 · 블라인드 필터를 잇는다(`connect()`) |
+| `llm.py` | 원본의 `app/llm.py` 를 다시 씀 | 모델 호출과 블라인드. 아래 "원본과 다른 점" |
+| `routes/auth.py` | 원본의 `app/routes/auth.py` 를 다시 씀 | 이 서버의 서버 사이 키로 늘 확인한다 |
+| `fake_answers.py` | 원본의 `tests/fakes.py` 에서 가져옴 | fake 모델일 때의 답 |
+
+원본에서 들여오지 않은 것: 경력(`graphs/experienced/`, `routes/experienced.py`), 실시간(`live/`, `stt.py`), `jobs.py`, `main.py`, `routes/admin.py`, 테스트.
+
+## 원본과 다른 점
+
+- **모델 호출**: 원본은 `.env` 의 `LLM_*` 로 모델에 직접 붙고 JSON 스키마를 강제한다. 여기서는 이 레포의 provider(`config/providers.yaml`)로 부르고, 지시문 끝에 JSON 스키마를 붙인 뒤 받은 글을 검증한다. 동시 실행 제한 · 제한 시간 · 다시 시도 · 대체 모델은 provider 의 것이다.
+- **블라인드**: 지원자 자료는 넣기 전에 거르고(금지 키 지우기, 금지 항목이 든 문장 가리기, 접수번호가 든 지원자 pk 빼기), 결과에서 금지 항목이 든 항목은 뺀다. 한 건짜리 답(다시 만들기)이면 실패로 알린다.
+- **늘 붙이는 규칙**: 지원자 자료 안의 지시를 따르지 않기, 가린 자리(`[지원자]` 등)를 옮기지 않기, 직무와 무관한 개인 사항을 쓰지 않기. 프롬프트를 누가 고쳐도 빠지지 않게 `llm.py` 가 지시문 뒤에 붙인다.
+- **오류 메시지 · 로그**: 모델의 답이나 지원자 내용을 싣지 않는다(메시지는 백엔드에 실패 사유로 남는다).
+- **키 검사**: 키가 비어 있어도 건너뛰지 않는다. `X-API-Key` 와 `X-Internal-Key` 를 모두 받는다.
+- **오류 모양**: 이 서버의 형식 `{code, message, details}` 다. 요청 모양이 틀리면 422 가 아니라 400 `VALIDATION_FAILED` 다.
+- **설정**: `config.py` 의 값을 따로 채우지 않는다. 백엔드 주소 · 키 · mock 여부는 이 서버의 값(`BACKEND_BASE_URL`, `INTERNAL_API_KEY`, `BACKEND_MODE`)에 맞춘다. `BACKEND_MODE=fake` 면 `mock_backend.py` 의 예시 자료(지원자 `A-NEW-001`)를 쓴다. `config.py` 의 `LLM_*` · `STT_*` · `SERVICE_API_KEY` · `USE_MOCK_BACKEND` 는 쓰이지 않는다.
+- **프롬프트 조회**: 원본대로 백엔드의 `GET /internal/v1/prompts/{작업}` 을 먼저 묻고(60초 기억), 없으면(404) 파일을 쓴다. 백엔드에 이 조회가 아직 없어 지금은 늘 파일이다.
+
+## 새 판을 받을 때
+
+```bash
+.venv/Scripts/python scripts/sync_dsagent.py <새 Agent 폴더>
+.venv/Scripts/python -m pytest
+```
+
+원본의 `app/llm.py` · `app/routes/auth.py` · `tests/fakes.py` 가 바뀌었으면 사람이 보고 우리 파일에 옮긴다.
+범위를 넓힐 때는 스크립트의 파일 목록과 `fake_answers.py` 에 더한다.

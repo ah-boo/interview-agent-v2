@@ -259,7 +259,7 @@
 
 모두 동기 호출이고 상태를 남기지 않는다. 백엔드는 트랙별 제한 시간으로 부른다(신입 보고서 120초, 경력 보고서 3600초까지 설정 가능).
 
-신입의 사전 리포트 · 질문은 18.2 의 `/new_grad/…` 로 옮기는 중이다(2026-12-24). 다 옮기면 4.1 ~ 4.1.2 는 경력만 쓴다.
+신입의 사전 리포트 · 질문은 18.2 의 `/new_grad/…` 로 옮겼다(2026-12-24). 백엔드는 신입에 4.1 ~ 4.1.2 를 부르지 않는다(경력만 쓴다. Agent 에 남은 신입 쪽 처리는 정리하면서 지운다).
 
 | 메서드 | 경로 | 설명 |
 | --- | --- | --- |
@@ -303,7 +303,7 @@
   "excluded": ["family"], "model": "..." }
 ```
 
-- **신입의 면접 종류별 요약 · 확인할 점과 거기서 만드는 질문(2026-12-14 더함)**: 신입은 ① 공통 요약(`parts: ["SUMMARY"]`) → ② 면접 종류마다 요약 + 확인할 점 → ③ 질문의 순서로 부른다. **경력도 2026-12-15 부터 같은 순서로 부른다**(`track: EXPERIENCED`. 요청 · 응답의 모양은 같다). 아래 값을 보내지 않으면 지금까지와 같다(응답의 `kindSummary` 는 null, `checkPoints` 는 `[]`).
+- **신입의 면접 종류별 요약 · 확인할 점과 거기서 만드는 질문(2026-12-14 더함)**: 신입은 ① 공통 요약(`parts: ["SUMMARY"]`) → ② 면접 종류마다 요약 + 확인할 점 → ③ 질문의 순서로 부른다. **2026-12-24 부터 신입의 ① · ②는 18.2 의 `/new_grad/pre_report` 한 번으로 바뀌었다**(③도 18.2 의 `/new_grad/pre_questions` 로 바뀌었다. 신입은 이 경로를 쓰지 않는다). **경력도 2026-12-15 부터 같은 순서로 부른다**(`track: EXPERIENCED`. 요청 · 응답의 모양은 같다). 아래 값을 보내지 않으면 지금까지와 같다(응답의 `kindSummary` 는 null, `checkPoints` 는 `[]`).
   - ② `parts: ["KIND_SUMMARY", "CHECK_POINTS"]`: 그 면접 종류(`interviewType` · `questionSetting`)의 질문 유형마다 **요약 한 칸**(`kindSummary.items`)과 **확인할 점 하나**(`checkPoints[]`)를 만든다. 질문은 만들지 않는다. 백엔드는 공통 요약(`summary`)을 함께 싣는다(없으면 없이 만든다).
     - 요약: 들어가는 질문 유형은 지원자가 대상 조건에 해당하는 것만이다(`target: ALL` 은 늘. 판단이 어려우면 `unsure` 를 따른다). 순서는 `questionSetting.types` 의 순서. 한 칸은 지원자 정보에 **적혀 있는 사실**만 1 ~ 2문장(`summary`)과 근거가 된 지원자 정보 항목 이름(`sources`, 「지원자 정보.항목」 모양)이다. 면접에서 물어 확인할 것은 쓰지 않는다. `questionTypeName` 은 `types[].name` 그대로.
     - 학력 · 경력 요약(2026-12-15 더함): `kindSummary.career` `{ headline, text }`. 지원자 정보의 학력 · 경력 · 활동 가운데 **이 면접 종류에서 볼 것**을 적힌 사실만으로, `headline` 은 한 줄(40자 안팎), `text` 는 1 ~ 2문장. 쓸 것이 없으면 null.
@@ -1027,7 +1027,7 @@
                                      "items": [ { "questionTypeName": "협업과 갈등 조정", "summary": "…", "sources": ["대내외활동.활동내용"],
                                                   "checkPoint": { "title": "…", "detail": "…" } } ] },
                     "questions": [ { "id": "NGI2026112800000914", "order": 1, "text": "…", "followUps": ["…", "…"], "typeName": "직무", "priority": 1, "basis": [], "fallback": false,
-                                     "checkPoint": { "title": "…", "detail": "…" }, "firstScore": 63, "answerTypes": ["…"], "guide": ["…"] } ] } ],
+                                     "checkPoint": { "title": "…", "detail": "…" }, "firstScore": 63, "answerTypes": ["…"], "guide": ["…"], "rationale": "…" } ] } ],
   "questionState": "OK" }
 ```
 
@@ -1047,12 +1047,14 @@
 - 면접 종류의 `kindOff` 는 쓰다가 끈 것일 때만 `true` 로 온다(아니면 필드가 없다).
 - **면접 종류별 리포트: 요약과 확인할 점(2026-12-14 더함)**: 사전 리포트의 공통 부분(`brief`. 지원자마다 하나) 다음에, 면접 종류마다 "면접 종류별 리포트"를 만든다(표 `ITV_NEW_TYPE_RPT`. 2026-12-15 부터 요약과 확인할 점은 그 줄의 JSON 칸 `SUMM_ITM` · `CHK_PNT` 에 둔다). 질문 유형마다 요약 한 칸과 확인할 점 하나가 짝이다. 질문의 `checkPoint` 는 묶음을 만들 때 쓴 리포트에서 질문 유형이 같은 것이다(응답 모양은 그대로).
   - `interviews[].kindSummary`: `{ status, generatedAt, reason, items[{ questionTypeName, summary, sources[], checkPoint }] }`. `status` 는 `briefInfo.status` 와 같은 값(`NONE` · `RUNNING` · `RETRY` · `SUCCEEDED` · `FAILED`, 가장 최근에 만들려던 것), `items` 는 지금 쓰는 것(없으면 `[]`. 질문 유형의 순서), `reason` 은 실패 · 다시 시도의 까닭. `career`(2026-12-15 더함): 그 면접 종류에서 볼 학력 · 경력 요약 `{ headline, text }`(4.1 의 `kindSummary.career`). 지금 쓰는 리포트에 없으면(이 날 전에 만든 것 포함) null 이고, 화면은 그때 `brief` 의 학력 · 경력을 보인다. `summary` 는 지원자 정보에 적힌 사실, `checkPoint` 는 면접에서 물어 확인할 것 `{ title, detail }`(만들지 못한 칸은 `null`)이다.
+    - **신입: 핵심 이력과 검증해야 할 내용(2026-12-24 더함. 새 Agent 가 만든다. 18장)**: `kindSummary.keyCareers[{ title, summary, evidence[{ source, quote }] }]` 와 `kindSummary.verificationItems[{ questionTypeId, questionTypeName, issue, reason, priority, evidence[{ source, quote }] }]`(우선순위가 높은 것부터. 맞는 질문 유형이 없으면 `questionTypeId` 는 null, `questionTypeName` 은 `""`). 이 날부터 만든 신입 리포트는 이 둘에 내용이 있고 `career` 는 null 이다. `items` 는 화면을 바꿀 때까지 검증해야 할 내용을 옮겨 둔 것이다(`summary` 는 `""`, `sources` 는 근거의 `source`, `checkPoint` 는 `{ title: issue, detail: reason }`). 공통 요약이 없어져 `brief.points` · `brief.checks` 는 빈 배열이다. 그전에 만든 리포트와 경력은 두 배열이 `[]` 다(옛 모양을 새 모양으로 바꾸지 않는다. 다시 만들면 채워진다).
   - `questions[].checkPoint`: 그 질문의 바탕 확인할 점 `{ title, detail }`. 대체 질문 · 확인할 점 없이 만든 질문은 `null` 이다. 고른 질문만 다시 만들면 옮겨 온 질문은 앞의 확인할 점을 그대로 가리킨다.
   - `questions[].firstScore` · `answerTypes` · `guide`(2026-12-15 더함): Agent 응답(4.1)의 같은 칸을 저장한 것. 첫 질문 지수(0 ~ 100 또는 `null`), 예상 답변 유형 · 평가 가이드(글 배열, 없으면 `[]`). 확인할 점에서 만든 준비된 질문에만 있다(대체 질문 · 칸을 더하기 전에 만든 질문은 `null` · `[]`). 고른 질문만 다시 만들면 옮겨 온 질문은 앞의 값을 그대로 가진다. 관리자의 질문 상세(신입 질문 탭)가 쓴다. 면접위원 경로(12.1)의 질문 줄도 같은 모양이라 이 칸이 함께 오지만 면접위원 화면은 아직 보이지 않는다.
+  - `questions[].rationale`(2026-12-24 더함): 질문 선정 근거. 새 Agent(18.2 `pre_questions`)가 질문마다 쓴 글이다(이 질문을 고른 까닭). 앞의 방식으로 만든 질문은 `null`. 새 Agent 로 만든 질문은 `firstScore` 가 `null`, `answerTypes` 가 `[]` 이고 `guide` 는 한 문단(원소 하나)이며 대체 질문이 없다(`fallback` 은 늘 false). `checkPoint` 는 앞과 같이 같은 질문 유형의 검증해야 할 내용이다(질문을 거기서 만든 것은 아니다). 면접위원 경로(12.1)의 질문 줄에도 함께 온다.
 - **페르소나 질문(2026-12-15 더함. 질문 상세의 페르소나 칩)**:
   - `interviews[].personas[]`: 사용 중인 페르소나마다(만든 순서) `{ id, name, tone, state }`. `state`: `READY`(지금 쓰는 기본 질문으로 만든 페르소나 질문이 있다) · `RUNNING`(만드는 중 · 다시 시도 기다림) · `FAILED`(만들지 못했다) · `NONE`(아직 없다). 지금 쓰는 기본 질문이 없거나 사용하지 않는 면접 종류면 빈 배열.
   - `personaId` 쿼리: 주면 각 면접 종류의 `questions[]` 가 그 페르소나의 질문(지금 쓰는 페르소나 묶음)이고 `interviews[].personaId` 가 그 값이다. 그 페르소나의 질문이 아직 없으면 `questions[]` 는 빈 배열이고 `note` 에 까닭("만드는 중입니다." 등)을 둔다. 만드는 중 · 실패라도 앞의 기본 질문으로 만든 페르소나 질문이 있으면 그것을 보이고 `personaStale: true`. 주지 않으면 기본 질문이고 `personaId` 는 null, `personaStale` 은 false, `note` 는 "". 없는 페르소나면 404 `PERSONA_NOT_FOUND`, 사용하지 않는 페르소나면 400 `PERSONA_NOT_AVAILABLE`.
-  - 페르소나 질문의 `id` 는 그 묶음의 질문 id 이고 `defaultQuestionId` 가 짝인 기본 질문 id 다(기본 질문이면 null). 순서 · 유형 · `checkPoint` · `firstScore` · `answerTypes` · `guide` · `fallback` 은 기본 질문과 같고 `text` · `followUps` 만 다르다. 고르기 · 다시 만들기는 기본 질문에서만 한다(페르소나 질문의 id 는 받지 않는다: 409 `QUESTION_CHANGED`).
+  - 페르소나 질문의 `id` 는 그 묶음의 질문 id 이고 `defaultQuestionId` 가 짝인 기본 질문 id 다(기본 질문이면 null). 순서 · 유형 · `checkPoint` · `firstScore` · `answerTypes` · `guide` · `rationale` · `fallback` 은 기본 질문과 같고 `text` · `followUps` 만 다르다. 고르기 · 다시 만들기는 기본 질문에서만 한다(페르소나 질문의 id 는 받지 않는다: 409 `QUESTION_CHANGED`).
   - 만드는 순서: 공통 부분 → 면접 종류별 리포트(요약 → 확인할 점. 공통 부분의 요약을 보고 만든다) → 그 면접 종류의 질문(저장된 확인할 점 하나에서 질문 하나). 질문 묶음을 만들 때 공통 부분이나 그 면접 종류의 리포트가 없거나 "다시 만들 것"이면 함께 만든다. 면접 종류별 리포트가 끝내 실패하면 질문은 확인할 점 없이 지금까지와 같이 만든다.
   - `briefInfo.status` 는 공통 부분과 면접 종류별 리포트를 묶은 것이다: 하나라도 만드는 중 · 다시 시도 기다림이면 그 값, 아니면 공통 부분의 값.
   - "사전 리포트만 다시 만들기"(10.3)는 잠기지 않은 것(공통 부분과 면접 종류별 리포트)을 모두 새로 만든다. 면접 종류별 리포트는 그 면접 종류의 질문이 잠기면(`interviews[].locked`) 잠기고, 공통 부분은 면접 종류 가운데 하나라도 잠기면 잠긴다. `briefInfo.locked` 는 모두 잠겼을 때(또는 마감한 시즌) `true` 다. 일부만 잠겼으면 잠기지 않은 것만 만든다.
@@ -1147,8 +1149,9 @@
 - 지원자 파일을 올리면 기본사항의 접수번호마다 그 시즌의 지원자 한 명이 된다. 프로필은 8종의 줄로 만든다.
 - 파일을 올리는 것만으로는 질문을 만들지 않는다(`app.new-grad.generate-on-upload=false`. 파일 8개를 하나씩 올리기 때문이다). 처음에는 모두 `NONE` 이고, 다시 만들기로 만든다. 설정을 켜면 올릴 때마다 아직 만든 적이 없는 것을 접수한다.
 - **다시 만들기**: `interviewType` 을 주면 그 면접 종류(정상이어도), 안 주면 확인이 필요한 면접 종류 모두. 응답은 접수한 뒤의 모습(`RUNNING`)이다. 신입은 AI 작업(`BRIEFING`)을 거치지 않고 자기 표(사전 리포트 · 질문 묶음)에 상태를 두고 만든다(2026-12-05). 사전 리포트는 없거나 "다시 만들 것"일 때만 함께 다시 만든다. 만드는 중이거나 다시 시도를 기다리는 면접 종류는 받지 않는다(409 `QUESTION_RUNNING`).
-  - **고른 질문만 다시 만들기(2026-12-06 더함)**: body `{ interviewType, questionIds: ["질문 id", …] }`. 그 면접 종류의 지금 질문(`interviews[].questions[]`) 가운데 고른 질문(과 그 질문의 예상 꼬리 질문)만 새로 만들고 나머지는 그대로 둔다. 사전 리포트는 다시 만들지 않는다. **예상 꼬리 질문만 고를 수도 있다(2026-12-09 더함)**: `questionIds` 에 `"질문 id#f순번"`(순번은 그 질문의 `followUps[]` 의 0부터 자리)을 넣으면 그 꼬리 질문만 새로 만들고 질문과 나머지 꼬리 질문은 그대로 둔다(백엔드가 Agent 의 4.1.1 을 부른다). 질문과 그 질문의 꼬리 질문을 함께 고르면 질문과 함께 새로 만든다. 새로 만든 꼬리 질문은 `questions[].followRegenerated[]`(`followUps` 와 같은 순서 · 같은 수)가 `true` 다(질문과 함께 새로 나온 꼬리 질문도 `true`). `questionIds` 가 없거나 비어 있으면 앞과 같다.
+  - **고른 질문만 다시 만들기(2026-12-06 더함)**: body `{ interviewType, questionIds: ["질문 id", …] }`. 그 면접 종류의 지금 질문(`interviews[].questions[]`) 가운데 고른 질문(과 그 질문의 예상 꼬리 질문)만 새로 만들고 나머지는 그대로 둔다. 사전 리포트는 다시 만들지 않는다. **예상 꼬리 질문만 고를 수도 있다(2026-12-09 더함)**: `questionIds` 에 `"질문 id#f순번"`(순번은 그 질문의 `followUps[]` 의 0부터 자리)을 넣으면 그 꼬리 질문만 새로 만들고 질문과 나머지 꼬리 질문은 그대로 둔다(신입은 2026-12-24 부터 아래의 새 Agent 경로다). 질문과 그 질문의 꼬리 질문을 함께 고르면 질문과 함께 새로 만든다. 새로 만든 꼬리 질문은 `questions[].followRegenerated[]`(`followUps` 와 같은 순서 · 같은 수)가 `true` 다(질문과 함께 새로 나온 꼬리 질문도 `true`). `questionIds` 가 없거나 비어 있으면 앞과 같다.
     - **기다리지 않는다(2026-12-09 바뀜. 그전에는 요청 안에서 Agent 를 불러 끝난 모습을 돌려줬다)**: 접수한 뒤의 지원자 팝업을 돌려준다. 그 면접 종류는 `partialRunning: true` 이고 `status` · `questions[]` 는 앞의 질문 그대로다(`RUNNING` 이 아니다). 다 만들면 고른 질문을 바꾼 새 묶음이 지금 쓰는 묶음이 되고 `partialRunning` 이 `false` 가 된다. 화면은 다시 읽어 바뀐 것을 본다. `round` 는 접수할 때 1 오른다. 바뀐 질문의 `regenerated` 가 `true` 다(12.1 과 같은 뜻. 관리자 화면의 `questions[]` 에도 더했다).
+    - **새 Agent 로 하나씩 만든다(2026-12-24 바뀜. 18.2)**: 고른 질문마다 `/new_grad/regenerate_question` 을, 고른 꼬리 질문마다 `/new_grad/regenerate_follow_up` 을 차례로 한 번씩 부른다(그 면접 종류의 지금 질문 전체를 함께 보낸다. 앞에서 새로 만든 글도 넣어 보낸다. 4.1 · 4.1.1 은 부르지 않는다). 다시 만든 질문의 순서 · 질문 유형은 앞의 것 그대로이고, 선정 근거 · 예상 꼬리 질문 · 평가 가이드는 새로 온다. 만들지 못한 것(Agent 가 두 번 만들어도 앞과 같은 글인 것 포함)은 앞의 것을 그대로 두고, 하나도 만들지 못했을 때만 그 묶음이 실패다.
     - 만드는 동안(`partialRunning`) 그 면접 종류의 다시 만들기(통째 · 고른 질문)는 409 `QUESTION_RUNNING` 이다. 사전 리포트만 다시 만들기는 막지 않는다(고른 질문은 접수할 때의 지금 쓰는 사전 리포트로 만든다).
     - `interviewType` 이 없으면 400 `VALIDATION`. 지금 정상으로 만들어진 질문(`OK` · `SHORT` · `FALLBACK`)이 없거나 고른 id 가 그 질문이 아니면 409 `QUESTION_CHANGED`(화면은 지원자를 새로 읽는다). `"질문 id#f순번"` 의 질문이 지금 질문이 아니거나 그런 순번의 꼬리 질문이 없어도 같은 409 다. 잠김 · 만드는 중 · 없는 면접 종류는 앞과 같은 409.
     - 질문의 순서와 수는 그대로다. 새 질문은 Agent 가 새로 만든 묶음에서 같은 질문 유형의 것을 먼저 가져온다. 만들지 못하면(Agent 오류, 가져올 것이 없음, 서버가 멈춤) 그 면접 종류가 `FAILED` · `showingPrevious: true` 가 되고 앞의 질문이 그대로 쓰인다(다시 시도하지 않는다. 2026-12-09 전에는 502 `REGEN_FAILED` 였다).
@@ -1196,9 +1199,10 @@
 | 409 | `BRIEF_RUNNING` | 이미 사전 리포트를 만드는 중이거나 다시 시도를 기다리는 중이다(2026-12-09 더함) |
 
 - **페르소나 묶음(2026-12-15 더함. 12/14 설계 6-2 의 3 · 6-3 의 1)**:
-  - 기본 질문 묶음이 결과(`OK` · `SHORT` · `FALLBACK`)를 내 지금 쓰는 줄이 되면, 같은 트랜잭션에서 사용 중인 페르소나마다 페르소나 묶음을 만드는 중으로 넣고 Agent 4.1.2 로 **말투만** 바꿔 채운다. 질문 수 · 순서 · 유형 · 확인할 점은 기본 묶음과 같고 줄마다 짝인 기본 질문을 가리킨다. 결과는 `OK` · `FAILED` 뿐이고, 페르소나마다 따로 다시 시도한다(최대 시도 횟수는 질문과 같다).
-  - 기본 묶음은 **페르소나 없이** 만든다(4.1 의 `persona` 를 보내지 않는다. 2026-12-15 바뀜. 그전에는 사용 중인 첫 페르소나로 만들었다).
-  - 고른 질문만 다시 만들면 새 기본 묶음에서 다시 만든 질문(과 그 꼬리질문)만 말투를 바꾸고, 나머지는 그 페르소나의 앞 묶음에서 옮겨 적는다.
+  - 기본 질문 묶음이 결과(`OK` · `SHORT` · `FALLBACK`)를 내 지금 쓰는 줄이 되면, 같은 트랜잭션에서 사용 중인 페르소나마다 페르소나 묶음을 넣는다. 질문 수 · 순서 · 유형은 기본 묶음과 같고 **말투만** 다르며 줄마다 짝인 기본 질문을 가리킨다. 결과는 `OK` · `FAILED` 뿐이고, 최대 시도 횟수는 질문과 같다.
+  - **글은 새 Agent 가 질문과 함께 준다(2026-12-24 바뀜. 18.2 의 `persona_versions`)**: 모든 줄의 글이 온 페르소나의 묶음은 그 자리에서 `OK` 로 넣는다. 글이 오지 않았거나 모자란 페르소나의 묶음은 만드는 중으로 두고 `/new_grad/persona_questions` 로 따로 만든다(한 번 부르면 그 기본 묶음의 만드는 중인 페르소나 묶음을 모두 채운다. 이 경로는 사용 중인 페르소나를 언제나 모두 만든다).
+  - 기본 묶음은 **페르소나 없이** 만든다(2026-12-15 바뀜. 그전에는 사용 중인 첫 페르소나로 만들었다).
+  - 고른 질문만 다시 만들면 새 기본 묶음에서 다시 만든 질문(과 그 꼬리질문)만 새 말투 글을 쓰고(다시 만들 때 함께 온다), 나머지는 그 페르소나의 앞 묶음에서 옮겨 적는다. 앞 묶음이 없는 페르소나는 묶음 전체를 따로 만든다.
   - 저녁 자동 생성: 잠기지 않은 면접의 지금 쓰는 기본 묶음에 사용 중인 페르소나의 묶음이 없으면(새로 더하거나 다시 켠 페르소나, 이 기능 전에 만든 질문) 그 페르소나 묶음만 만든다. 만들다 실패한 것은 다시 고르지 않는다.
   - 기본 묶음이 그사이 다시 만들어졌으면 끝난 페르소나 묶음은 지금 쓰는 줄이 되지 않는다. 페르소나를 끄거나 지워도 만든 묶음은 남는다. 지원자 목록 · 요약 · 확인 필요는 기본 묶음만 센다.
 
@@ -1824,15 +1828,15 @@ Agent `/health` 응답에 더한 값(4장):
 
 ## 18. 신입 사전 리포트 · 질문: 새 Agent (2026-12-24. 옮기는 중)
 
-다른 팀이 만든 새 Agent 를 신입 사전 리포트 · 질문부터 옮긴다. **새 Agent 의 약속을 그대로 따르고, 다른 점은 백엔드가 맞춘다.** 이 장의 경로는 아직 코드에 없다(명세를 먼저 적었다). 다 옮길 때까지 신입도 4.1 ~ 4.1.2 를 쓰고, 다 옮기면 4.1 ~ 4.1.2 에서 신입 것을 지운다. 경력은 그대로 4장이다.
+다른 팀이 만든 새 Agent 를 신입 사전 리포트 · 질문부터 옮긴다. **새 Agent 의 약속을 그대로 따르고, 다른 점은 백엔드가 맞춘다.** 18.3 의 조회는 백엔드에, 18.2 의 경로는 Agent 에 있다(2026-12-24). 백엔드는 신입의 사전 리포트(`/new_grad/pre_report`), 처음부터 만드는 질문(`/new_grad/pre_questions`. 함께 온 페르소나별 판도 저장한다), 고른 질문 · 예상 꼬리질문만 다시 만들기(`/new_grad/regenerate_question` · `/new_grad/regenerate_follow_up`), 판이 오지 않은 페르소나의 질문(`/new_grad/persona_questions`)을 모두 18.2 로 만든다(2026-12-24). 신입은 4.1 ~ 4.1.2 를 쓰지 않는다. 경력은 그대로 4장이다.
 
 지금까지와 다른 점:
 
 - **자료를 주는 방향이 반대다.** 백엔드는 지원자 pk 와 유형만 보내고(18.2), Agent 가 필요한 자료를 백엔드에 다시 묻는다(18.3). 백엔드는 Agent 의 답을 기다리는 동안 이 조회에 답한다.
 - **글자 모양**: 이 장의 본문 칸 이름은 snake_case, 조회의 쿼리 이름은 camelCase 다. 다른 장은 그대로다.
-- **인증 헤더**: 두 방향 모두 `X-API-Key` 다. 값은 지금의 서버 사이 키와 같다. 백엔드는 `/internal/v1/**` 에서 `X-Internal-Key` 나 `X-API-Key` 가운데 하나가 맞으면 받는다. Agent 는 키가 비어 있어도 검사를 건너뛰지 않는다.
+- **인증 헤더**: 두 방향 모두 `X-API-Key` 다. 값은 지금의 서버 사이 키와 같다. 백엔드는 `/internal/v1/**` 에서 `X-Internal-Key` 나 `X-API-Key` 가운데 하나가 맞으면 받는다. Agent 도 두 이름 가운데 하나가 맞으면 받고, 키가 비어 있어도 검사를 건너뛰지 않는다.
 - **질문 유형은 이름이 아니라 코드로 잇는다.** `question_type_code` 는 에이전트 관리의 질문 유형 ID(`QTP…`)다.
-- 블라인드 검사(넣기 전에 지우기, 결과 다시 검사)는 Agent 안에서 한다. 약속의 모양에는 드러나지 않는다.
+- 블라인드 검사(넣기 전에 지우기, 결과 다시 검사)는 Agent 안에서 한다. 약속의 모양에는 드러나지 않는다. 지원자 pk 는 조회에만 쓰고 AI 지시문에는 넣지 않는다(접수번호가 들어 있다). 결과에서 금지 항목이 든 항목(이력 · 검증 내용 · 질문 · 꼬리질문)은 Agent 가 빼고 준다. 그래서 질문이 모자라면 `status` 가 `SHORT` 이고, 한 건만 만드는 경로(다시 만들기)는 `GENERATION_FAILED` 다.
 
 ### 18.1 값
 
@@ -1890,6 +1894,7 @@ Agent `/health` 응답에 더한 값(4장):
 - `used_jd` 는 `JOB` 이면 `true` 다. 맞는 JD 가 없어 직무 이름만 받은 때에도 `true` 이므로, 실제로 JD 를 썼는지는 백엔드가 자기 기록으로 안다.
 - `verification_items` 는 우선순위가 높은(숫자가 작은) 것부터다. `question_type_code` 는 맞는 유형이 없으면 `null`, `priority` 는 그 유형의 순위다.
 - 공통 요약(4.1 의 `summary`)과 질문 유형별 요약(`kindSummary`)은 없다.
+- 백엔드는 지원자마다 한 번 부르고 받은 `reports` 를 면접 종류별 리포트에 나눠 저장한다(화면에는 10.2 의 `kindSummary.keyCareers` · `verificationItems`). 면접 종류 하나만 다시 만들 때도 이 경로를 부르고 그 면접 종류의 것만 쓴다. 응답에 없는 면접 종류는 빈 리포트로 저장하고, `reports` 가 비었으면 실패로 본다. 실패하면 백엔드가 정한 횟수만큼 다시 부른다.
 
 **질문** `POST /new_grad/pre_questions`
 
@@ -1960,27 +1965,28 @@ Agent 가 만드는 동안 읽는 조회다. 모두 GET 이고 10초 안에 답�
 | 경로 | 언제 | 응답 |
 | --- | --- | --- |
 | `/applicants/{applicantId}?applicantType=NEW_GRAD` | 페르소나별 판만 다시 만들기를 뺀 모든 작업 | `{ applicant_id, job_id, profile, attachments }` |
-| `/question-type-rules?applicantType=&detailType=&interviewType=` | 사전 리포트, 질문, 질문 다시 만들기 | 배열. `{ code, name, description, generation_criteria, priority, examples[], banned_questions[] }` |
-| `/jobs/{jobId}/jd` | `JOB` 일 때만(페르소나별 판만 다시 만들기는 부르지 않는다) | `{ job_id, title, responsibilities, requirements, preferred }` |
+| `/question-type-rules?applicantType=&detailType=&interviewType=` | 사전 리포트, 질문, 질문 다시 만들기 | 배열. `{ code, name, description, generation_criteria, priority, examples[], banned_questions[], purpose, target_condition }` |
+| `/jobs/{jobId}/jd` | `JOB` 일 때만(페르소나별 판만 다시 만들기는 부르지 않는다) | `{ job_id, title, responsibilities, requirements, preferred, introduction, recommended_courses }` |
 | `/generation-settings?applicantType=&detailType=&interviewType=` | 질문, 질문 다시 만들기 | `{ max_questions, max_follow_ups, banned_questions[] }` |
-| `/personas` | 질문, 두 다시 만들기, 페르소나별 판 | 배열. `{ persona_id, name, style, question_length, follow_up_guide, banned_rules[] }` |
+| `/personas` | 질문, 두 다시 만들기, 페르소나별 판 | 배열. `{ persona_id, name, style, question_length, follow_up_guide, banned_rules[], description }` |
 
-- **지원자**: `profile` 은 지금 4.1 의 `candidate.profile` 과 같은 것이다(에이전트 관리의 대상 조건에 든 항목만, 이름 · 학교명 · 연락처는 가린 값). 구조는 백엔드가 정하고 Agent 는 받은 그대로 프롬프트에 넣는다. `attachments` 는 신입은 빈 배열이다. 없는 지원자는 404.
-- **질문 유형**: 그 구분 × 유형 × 면접 종류의 에이전트가 쓰는 유형만, `priority` 는 순위(작을수록 먼저)다. 에이전트가 없거나 꺼져 있으면 빈 배열이다(그 면접 종류는 만들지 않는다).
-- **JD**: 신입 JD 표에서 지원자의 지원부문 · 지원직군이 같은 줄을 준다(`title` 직무 이름, `responsibilities` 수행 업무, `requirements` 필요 역량, `preferred` 우대 역량). **맞는 줄이 없으면 404 가 아니라 `title`(지원직군)만 채우고 나머지는 빈 글로 답한다.** 그래야 JD 가 없어도 기술면접 질문이 만들어진다.
-- **생성 설정**: 그 에이전트의 질문 수(1 ~ 10), 예상 꼬리질문 수(0 ~ 4), 공통 금지 질문이다.
-- **페르소나**: 사용 중인 것만, 화면의 순서대로다. 페르소나별 결과는 이 순서로 나온다. 없으면 빈 배열이다.
+- **지원자**: `profile` 은 지금 4.1 의 `candidate.profile` 과 같은 것이다(에이전트 관리의 대상 조건에 든 항목만, 이름 · 학교명 · 연락처는 가린 값). 구조는 백엔드가 정하고 Agent 는 받은 그대로 프롬프트에 넣는다. `attachments` 는 신입은 빈 배열이다. 없는 지원자는 404 `APPLICANT_NOT_FOUND`. `applicantType` 이 `NEW_GRAD` 가 아니면 400 이다(경력은 아직 받지 않는다. 유형을 받는 다른 조회도 같다).
+- **질문 유형**: 그 구분 × 유형 × 면접 종류의 에이전트가 쓰는 유형만, `priority` 는 순위(작을수록 먼저)다. `examples` · `banned_questions` 는 여러 줄 글을 줄마다 나눈 것이다. `purpose`(확인하려는 것)와 `target_condition`(이 유형을 쓸 지원자의 조건 글. 모든 지원자면 빈 글)은 우리가 더 싣는 칸이다. 에이전트가 없거나 꺼져 있으면 빈 배열이다(그 면접 종류는 만들지 않는다).
+- **JD**: 신입 JD 표에서 지원자의 지원부문 · 지원직군이 같은 줄을 준다(`title` 지원직군, `responsibilities` 담당업무, `requirements` 필요역량, `preferred` 우대역량. 더 싣는 칸: `introduction` 직무 소개, `recommended_courses` 추천 과목). **맞는 줄이 없으면 404 가 아니라 `title`(지원직군)만 채우고 나머지는 빈 글로 답한다.** 그래야 JD 가 없어도 기술면접 질문이 만들어진다.
+- **생성 설정**: 그 에이전트의 질문 수(1 ~ 10), 예상 꼬리질문 수(0 ~ 4), 공통 금지 질문(줄마다)이다. 에이전트가 없거나 꺼져 있으면 404 `AGENT_NOT_FOUND`.
+- **페르소나**: 사용 중인 것만, 화면의 순서대로다. 페르소나별 결과는 이 순서로 나온다. 없으면 빈 배열이다. `question_length` 는 코드(`SHORT` · `MEDIUM` · `LONG`)가 아니라 글(한 문장 / 두 문장 안팎 / 상황 설명을 붙여 세 문장 안팎)로 준다. `banned_rules` 는 지켜야 할 것을 줄마다 나눈 것이고, `description` 은 더 싣는 칸이다.
 - 프롬프트 조회(`/prompts/{task}`)는 아직 만들지 않는다. Agent 는 404 를 받으면 함께 배포된 파일의 프롬프트를 쓴다.
 
 ### 18.4 규칙과 오류
 
 - 백엔드의 작업 줄 · 다시 시도 · 저녁 자동 · 예약 · 상태 표시는 지금 그대로다(10장). 부르는 경로와 저장하는 모양만 바뀐다.
 - 질문 한 번에 Agent 는 AI 를 "1 + 페르소나 수"만큼 부른다. 백엔드의 제한 시간은 설정으로 두고 실제 AI 로 잰 뒤 정한다(지금 신입은 120초).
-- 오류 본문은 `{ "code", "message" }` 다. 키가 틀렸을 때(401)와 요청 모양이 틀렸을 때(422)는 FastAPI 기본 모양 `{ "detail" }` 이다.
+- 오류 본문은 1장과 같은 `{ "code", "message", "details" }` 다. `details` 는 요청 모양이 틀렸을 때만 어긋난 칸이 들고 그 밖에는 `{}` 다. `message` 에 AI 의 답이나 지원자 내용은 싣지 않는다.
 
 | 상태 | code | 언제 |
 | --- | --- | --- |
-| 401 | (없음) | `X-API-Key` 가 없거나 틀리다 |
+| 400 | `VALIDATION_FAILED` | 요청 본문의 모양이 틀리다(빠진 칸, 없는 값) |
+| 401 | `UNAUTHORIZED` | 키가 없거나 틀리다 |
 | 404 | `NOT_FOUND` | 백엔드 조회가 404 를 줬다(없는 지원자 등) |
 | 422 | `INVALID_TYPE_COMBINATION` | 신입 경로에 신입 것이 아닌 `detail_type` |
 | 422 | `NO_INTERVIEW_TYPE` | 그 유형에 질문 유형이 든 면접 종류가 하나도 없다 |

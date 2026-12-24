@@ -36,7 +36,7 @@ class BriefingSummary(CamelModel):
 
 
 class KindSummaryItem(CamelModel):
-    """신입 면접 종류별 요약의 한 칸: 질문 유형 하나에 지원자 정보에 적힌 사실 1 ~ 2문장과 근거 항목(API 명세 4.1. 2026-12-14)."""
+    """면접 종류별 요약의 한 칸: 질문 유형 하나에 지원자 정보에 적힌 사실 1 ~ 2문장과 근거 항목(API 명세 4.1. 2026-12-14)."""
 
     question_type_name: str = ""
     summary: str = ""
@@ -137,7 +137,7 @@ class BriefingRequest(CamelModel):
     predicted_follow_ups: int | None = Field(default=None, ge=0, le=10)
     # 확인할 점만 만들 때(parts 에 CHECK_POINTS, KIND_SUMMARY 없이) 백엔드가 싣는 그 면접 종류의 요약. 없으면 대상 조건을 직접 판단한다
     kind_summary: KindSummary | None = None
-    # 신입 질문을 저장된 확인할 점에서 만들 때 백엔드가 싣는다(parts = ["QUESTIONS"]). 앞에서부터 확인할 점 하나에 질문 하나
+    # 질문을 저장된 확인할 점에서 만들 때 백엔드가 싣는다(parts = ["QUESTIONS"]). 앞에서부터 확인할 점 하나에 질문 하나
     check_points: list[CheckPoint] | None = None
     previous_interviews: list[PreviousInterview] = Field(default_factory=list)  # 앞 면접의 결과(4.1. 2026-12-21). 없으면 빈 목록
 
@@ -168,7 +168,7 @@ class GeneratedQuestion(CamelModel):
     intent: str = ""
     fallback: bool = False  # 질문 유형의 대체 질문을 넣은 것인가
     follow_ups: list[str] = Field(default_factory=list)  # 예상 꼬리질문(요청의 predictedFollowUps 만큼. 없으면 빈 배열)
-    # 신입 확인할 점에서 만든 질문만(2026-12-15. v9 목업의 질문 상세). 대체 질문 · 그 밖의 길은 null · 빈 배열
+    # 확인할 점에서 만든 질문만(2026-12-15. v9 목업의 질문 상세). 대체 질문 · 그 밖의 길은 null · 빈 배열
     first_score: int | None = None  # 첫 질문 지수 0 ~ 100: 면접의 첫 질문으로 얼마나 알맞은가
     answer_types: list[str] = Field(default_factory=list)  # 예상 답변 유형(0 ~ 4개)
     guide: list[str] = Field(default_factory=list)  # 평가 가이드(0 ~ 4개)

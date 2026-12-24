@@ -1,7 +1,7 @@
 # interview-agent-v2 오픈소스 라이선스 목록
 
-- 기준 파일: `requirements.lock.txt`(pip freeze, 간접 의존 포함 60개), `requirements.txt`(실행 직접 의존 13개), `requirements-dev.txt`(개발 직접 의존 2개)
-- 패키지 수: 60개 (직접 의존 15개, 간접 의존 45개). 실행 54개, 개발 6개
+- 기준 파일: `requirements.lock.txt`(pip freeze, 간접 의존 포함 62개), `requirements.txt`(실행 직접 의존 14개), `requirements-dev.txt`(개발 직접 의존 2개)
+- 패키지 수: 62개 (직접 의존 16개, 간접 의존 46개). 실행 56개, 개발 6개
 
 ## 1. 직접 의존 (requirements.txt, requirements-dev.txt에 적힌 것)
 
@@ -9,6 +9,7 @@
 | --- | --- | --- | --- |
 | fastapi | 0.162.5 | MIT | 실행 |
 | httpx | 0.28.1 | BSD-3-Clause | 실행 |
+| Jinja2 | 3.1.6 | BSD-3-Clause | 실행 |
 | langchain-core | 1.8.0 | MIT | 실행 |
 | langchain-openai | 1.7.4 | MIT | 실행 |
 | langgraph | 1.2.21 | MIT | 실행 |
@@ -49,6 +50,7 @@
 | langgraph-prebuilt | 1.1.1 | MIT | 실행 |
 | langgraph-sdk | 0.4.14 | MIT | 실행 |
 | langsmith | 0.14.17 | MIT | 실행 |
+| MarkupSafe | 3.0.4 | BSD-3-Clause | 실행 |
 | openai | 3.50.0 | Apache-2.0 | 실행 |
 | opentelemetry-api | 1.45.2 | Apache-2.0 | 실행 |
 | orjson | 3.13.0 | MPL-2.0 AND (Apache-2.0 OR MIT) | 실행 |
