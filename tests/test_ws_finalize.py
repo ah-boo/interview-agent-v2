@@ -82,6 +82,22 @@ def test_restart_with_audio_left_in_the_store_retranscribes_the_whole_interview(
     assert body["afterSeq"] == 0 and body["items"][0]["seq"] == 1 and 1000 <= body["items"][0]["startMs"] < 60000
 
 
+def test_whole_interview_retranscription_keeps_the_speaker_fixed_by_hand(client, container):
+    """통째로 다시 받아 적을 때도 사람이 고친 화자는 그 말에 물려준다. 남아 있던 음성(8초)과 저장된 말의 끝(5초)이 달라 두 시각이 어긋난다."""
+    client.portal.call(container.audio_store.append, str(ROOM), b"\0" * 32000 * 8)
+    container.backend.context_overrides[ROOM] = {"lastSeq": 5, "lastEndMs": 5000}
+    mic = connect(client, audio=True)
+    recv_until(mic, lambda e: e["type"] == "status")
+    send_audio(mic, [(2.0, 1.0), (4.0, 1.0), (2.0, 1.0)])
+    recv_until(mic, lambda e: e["type"] == "transcript.final" and e["seq"] == 8)
+    mic.send_json({"type": "utterance.fix", "seq": 7, "speaker": "INTERVIEWER"})  # 가운데 말(답)을 면접위원으로 고친다
+    recv_until(mic, lambda e: e["type"] == "transcript.updated")
+    client.post(f"/internal/v1/rooms/{ROOM}/finalize", json={"postStt": True}, headers=INTERNAL)
+    wait_for(lambda: len(container.backend.of("refined-transcript", ROOM)) == 1)
+    items = container.backend.of("refined-transcript", ROOM)[0]["items"]
+    assert [i["speakerMethod"] == "MANUAL" for i in items] == [False, True, False] and items[1]["speaker"] == "INTERVIEWER"
+
+
 def test_shutdown_during_post_stt_tells_the_backend_no_transcript_will_come(client, container):
     """사후 STT 를 다시 시도하려고 기다리는 중에 서버를 끈다: 백엔드는 다시 청하지 않으므로, 오지 않는다고 알리고 끈다."""
     live = container.settings.live

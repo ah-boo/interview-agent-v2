@@ -118,6 +118,8 @@ async def build_refined_transcript(session: RoomSession) -> RefinedTranscriptReq
     whole = session.carried_ms > 0
     # 이 음성의 0이 방의 몇 ms인가(다시 켜지기 전의 길이 + 앞에서 버린 길이)
     base_ms = (0 if whole else session.base_ms) + audio.offset_ms
+    # 통째로일 때 실시간 전사의 시각(저장된 말의 끝부터 센다)과 이 음성의 시각(남아 있던 음성 뒤부터)이 다르다: 견줄 때 맞춘다
+    to_live = session.base_ms - session.carried_ms if whole else 0
     # 메모리 상한 때문에 앞부분 음성을 버렸다면, 그 구간은 실시간 전사를 그대로 쓴다
     items: list[Utterance] = [replace(u) for u in live if audio.offset_ms and u.end_ms <= base_ms]
     recent = [RecentUtterance(u.seq, u.speaker, u.refined_text) for u in items][-8:]
@@ -125,7 +127,7 @@ async def build_refined_transcript(session: RoomSession) -> RefinedTranscriptReq
         start, end = seg.start_ms + base_ms, seg.end_ms + base_ms
         match = await session.matcher.best(seg.text)
         decision = await session.chain.decide(SpeakerContext(
-            text=seg.text, role_override=_manual_speaker(live, start, end), match=match, recent=recent[-8:],
+            text=seg.text, role_override=_manual_speaker(live, start + to_live, end + to_live), match=match, recent=recent[-8:],
             duration_ms=end - start))
         utt = Utterance(len(items) + 1, decision.speaker.value, decision.method, seg.text, refined, start, end)
         if utt.speaker == Speaker.INTERVIEWER.value:
