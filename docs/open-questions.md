@@ -8,13 +8,14 @@
 
 | 항목 | 지금 상태 | 처음 확인할 때 볼 문서 |
 | --- | --- | --- |
-| 사내 LLM 실제 호출 | 못 했다. `openai_http`는 가짜 서버로 요청 모양만 테스트했다. `openai_compatible`(ChatOpenAI)은 객체가 만들어지는 것까지만 확인했다 | [providers.md](providers.md) 5장 |
+| 사내 LLM 실제 호출 | 못 했다. `openai_http`는 가짜 서버로 요청 모양만 테스트했다. `openai_compatible`(ChatOpenAI)은 객체가 만들어지는 것까지만 확인했다. 2026-12-24: 사전 리포트 · 질문은 OpenAI 형식의 외부 모델을 실제로 불러 끝까지 돌려 봤다. 신입 이식분은 사내에 들여가 사내 LLM 으로 돌려 봤고, 동시에 부르면 10분쯤 잠기는 것이 나왔다 | [providers.md](providers.md) 5장 |
 | DS API Hub Whisper 실제 호출 | 못 했다. 규격을 모른다. `whisper_http`는 가짜 서버로 multipart 모양만 테스트했다 | [providers.md](providers.md) 4장 |
 | 실제 Redis (pub/sub, 잠금, Sentinel) | 못 했다(Redis 없음). `RedisRoomStateStore`, `RedisEventBus`는 가짜 Redis 객체로 코드 경로만 돌려 봤고, `build_redis_client`(연결·Sentinel)는 실행해 본 적이 없다. 인스턴스 두 대의 동작은 메모리 구현을 공유시켜 흉내 낸 테스트로만 확인했다 | [setup.md](setup.md) 5장 |
+| LLM 을 한 번에 하나만(`LLM_SERIAL`) | `process` 는 외부 모델로 확인했다(2026-12-24, 호출이 하나씩 나간다). `redis`(서버 사이 잠금)는 가짜 Redis 객체로 코드 경로만 봤다. 사내 LLM 이 이것으로 잠기지 않는지, 잠김이 키 단위인지(`LLM_SERIAL_PER=key` 를 쓸 수 있는지), 끊은 호출을 사내 LLM 이 계속 처리해 다음 호출과 겹치는지, 서버가 여러 대일 때 한 서버가 줄을 독차지하는지는 모른다 | [concurrency.md](concurrency.md) 2장, [setup.md](setup.md) 4장 |
 | 실제 백엔드와의 연동 | **확인했다(2026-11-13, 로컬).** 백엔드(local, H2)와 함께 띄워 context 조회 → 전사·꼬리질문 저장 → finalize → 사후 STT → refined-transcript 콜백 → 백엔드의 AI 평가·보고서(LIVE, REFINED)까지 돌렸다. 모델은 fake였다. 2026-12-06 에 다시 붙여 보고 `null`로 오는 칸(`jdText` 등) 때문에 요청이 400 이 되던 것을 찾아 고쳤다 | API 명세 5장 |
 | 실제 음성(VAD 임계값, 청크 경계) | 못 했다. 합성 소리로만 확인했다 | [audio-pipeline.md](audio-pipeline.md) |
 | 실제 면접 대화의 화자 판정 정확도 | 못 했다. 합성 대화 수치만 있다 | [speaker-separation.md](speaker-separation.md) |
-| 프롬프트 품질 | 못 봤다. fake LLM으로 흐름만 확인했다 | [prompts.md](prompts.md) 4장 |
+| 프롬프트 품질 | 못 봤다. 면접 중 · 뒤의 프롬프트는 fake LLM으로 흐름만 확인했다. 사전 리포트 · 질문(새 Agent)은 2026-12-24 에 외부 모델로 모양과 흐름만 봤다 | [prompts.md](prompts.md) 4장 |
 | 프로세스 메모리 사용량 | 재지 않았다. 음성 크기의 계산값만 있다 | [audio-pipeline.md](audio-pipeline.md) 6장 |
 | 실제 모델 지연에서의 동시 20개 방 | fake 지연(가정값)으로만 쟀다 | [concurrency.md](concurrency.md) |
 | 리눅스 서버에서의 실행 | Windows 개발 PC에서만 돌렸다 | [setup.md](setup.md) |

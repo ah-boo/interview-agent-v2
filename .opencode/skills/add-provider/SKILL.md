@@ -29,7 +29,7 @@ description: LLM·STT·임베딩 provider를 새로 더하거나, fake에서 사
 2. 경로·필드 이름·인증 헤더·응답 위치가 다르면 `options`로 바꾼다(각 구현 파일 맨 위 주석에 목록이 있다).
 3. `GET /health`의 `llm`, `stt` 값이 바뀐 impl 이름인지 본다.
 4. `scripts/ws_demo_client.py`로 실제 전사가 오는지, `POST /internal/v1/follow-ups/test`로 꼬리질문이 오는지 본다.
-5. `max_concurrency`, `timeout_s`를 실제 응답 시간에 맞추고 `scripts/load_test.py`가 아니라 **실제 모델로** 방 몇 개를 돌려 본다(부하 테스트 스크립트는 fake 지연만 흉내 낸다).
+5. 사내 LLM 은 동시에 부르면 10분쯤 잠긴다(2026-12-24): `LLM_SERIAL`(서버가 여럿이면 `redis`)을 켠다(`docs/concurrency.md` 2장). `max_concurrency`, `timeout_s`를 실제 응답 시간에 맞추고 `scripts/load_test.py`가 아니라 **실제 모델로** 방 몇 개를 돌려 본다(부하 테스트 스크립트는 fake 지연만 흉내 낸다).
 
 기본값(`providers.yaml`의 fake)은 바꾸지 않는다. 배포 환경의 환경변수나 배포용 YAML(`PROVIDERS_FILE`)로 바꾼다.
 
@@ -53,6 +53,6 @@ description: LLM·STT·임베딩 provider를 새로 더하거나, fake에서 사
 - [ ] `GET /health`에 새 impl 이름이 보인다
 - [ ] 키가 코드·YAML·로그에 없다
 - [ ] 모델 서버를 일부러 내렸다 올려 본다: `status`가 `DOWN`이 되고, `cooldown_s` 뒤에 스스로 돌아온다
-- [ ] 실패했을 때 `ProviderError`로 올라오고(REST는 502 `MODEL_FAILED`, WebSocket은 `STT_FAILED` / `LLM_FAILED`) 면접 흐름은 이어진다
+- [ ] 실패했을 때 `ProviderError`로 올라오고(REST는 502 `MODEL_FAILED`, 사전 리포트 · 질문 경로는 502 `GENERATION_FAILED`, WebSocket은 `STT_FAILED` / `LLM_FAILED`) 면접 흐름은 이어진다
 - [ ] STT를 바꿨으면 `ready.sttModel`과 `refined-transcript`의 `sttModel`이 기대한 이름이다
 - [ ] 한국어 고유명사 힌트(`SttRequest.prompt`)를 모델이 받는지, 무음에서 지어내는 문장이 있으면 `drop_phrases`에 넣었는지

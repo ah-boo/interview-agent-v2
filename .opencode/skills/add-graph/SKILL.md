@@ -10,7 +10,8 @@ description: 새 AI 작업(LLM을 쓰는 기능)을 더할 때 쓴다. 프롬프
 ## 0. 먼저 정할 것
 
 - API 명세에 있는 API인가? 없으면 `change-api-contract` skill부터.
-- 면접 중에 도는가(빨라야 함 → `llm.fast`), 면접 전후인가(품질 → `llm.quality`)?
+- 면접 전(사전 리포트 · 질문)의 작업이면 이 절차가 아니다. `app/dsagent/` 의 들여온 코드가 만들므로 `app/dsagent/README.md` 를 따른다.
+- 면접 중에 도는가(빨라야 함 → `llm.fast`), 면접 뒤인가(품질 → `llm.quality`)?
 - 지원자 자료나 전사가 입력으로 들어가는가? 그러면 블라인드 입력 필터·출력 검사가 필요하다.
 
 ## 1. 프롬프트 — `app/prompts/<작업>.py`

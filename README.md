@@ -25,7 +25,7 @@ curl http://localhost:8000/health                               # {"status":"UP"
 .venv/Scripts/python scripts/eval_speaker.py                    # 화자 판정 정확도 표
 ```
 
-fake일 때 일어나는 일: fake STT는 음성 내용을 읽지 못하므로 `app/demo/script.py`의 면접 대본을 청크마다 한 줄씩 돌려준다. fake LLM은 프롬프트의 `<task>` 태그를 보고 규칙으로 모양이 맞는 결과를 낸다(품질이 아니라 흐름 확인용). fake 백엔드는 데모 context를 돌려주고 저장 요청은 로그로만 남긴다.
+fake일 때 일어나는 일: fake STT는 음성 내용을 읽지 못하므로 `app/demo/script.py`의 면접 대본을 청크마다 한 줄씩 돌려준다. fake LLM은 프롬프트의 `<task>` 태그를 보고 규칙으로 모양이 맞는 결과를 낸다(품질이 아니라 흐름 확인용). fake 백엔드는 데모 context를 돌려주고 저장 요청은 로그로만 남긴다. 사전 리포트 · 질문(`/new_grad` · `/experienced`)은 fake 일 때 모델을 부르지 않고 `app/dsagent/fake_answers.py` 의 정해진 답과 `app/dsagent/mock_backend.py` 의 예시 지원자(신입 `A-NEW-001`, 경력 `A-EXP-001`)로 돈다.
 
 사내 모델을 붙이는 법은 [docs/providers.md](docs/providers.md), 설치와 실행 상세는 [docs/setup.md](docs/setup.md).
 
@@ -40,7 +40,7 @@ fake일 때 일어나는 일: fake STT는 음성 내용을 읽지 못하므로 `
 | `APP_CORS_ORIGINS` | `http://localhost:5173` | CORS 허용 출처(쉼표로 구분) |
 | `APP_LOG_LEVEL` | `INFO` | 로그 수준 |
 | `APP_INSTANCE_ID` | (무작위) | 서버가 여러 대일 때 인스턴스 이름 |
-| `BACKEND_MODE` | `fake` | `fake`(단독 실행) \| `http` |
+| `BACKEND_MODE` | `fake` | `fake`(단독 실행) \| `http`. 사전 리포트 · 질문이 지원자 자료를 읽어 오는 곳도 이 값이 정한다(`fake` 면 Agent 안의 예시 지원자) |
 | `BACKEND_BASE_URL` | `http://localhost:8080` | 백엔드 주소(`/internal/v1`은 붙이지 않는다) |
 | `PROVIDERS_FILE` | `config/providers.yaml` | 모델 설정 파일 |
 | `PROVIDERS__<종류>__<역할>__<키>` | - | 모델 설정 덮어쓰기. 예: `PROVIDERS__LLM__FAST__IMPL=openai_compatible` |
@@ -55,6 +55,8 @@ fake일 때 일어나는 일: fake STT는 음성 내용을 읽지 못하므로 `
 | `AUDIO_STORE` | `memory` | `memory` \| `file` |
 | `AUDIO_MAX_MINUTES_PER_ROOM` | `90` | 방마다 모아 두는 음성 상한(분) |
 | `AUDIO_MIN_SILENCE_MS`, `AUDIO_MAX_CHUNK_MS`, `AUDIO_VAD_THRESHOLD_DB` … | `700`, `15000`, `-40` | 청크 기준. 전체는 [docs/audio-pipeline.md](docs/audio-pipeline.md) |
+| `LLM_SERIAL` | `off` | LLM 을 한 번에 하나만 부른다. `off` \| `process`(이 서버 안에서) \| `redis`(모든 서버 통틀어, `STATE_REDIS_*` 로 붙는다). 사내 LLM 은 동시에 부르면 잠긴다. [docs/concurrency.md](docs/concurrency.md) 2장 |
+| `LLM_SERIAL_PER` | `all` | `all`(전체가 한 줄) \| `key`(키마다 한 줄. 잠김이 키 단위일 때만) |
 | `LIVE_MAX_ROOMS` | `40` | 인스턴스 하나가 받는 방 수 상한 |
 | `LIVE_STT_QUEUE_SOFT`, `LIVE_STT_QUEUE_HARD` | `3`, `8` | 방별 큐 역압 기준. [docs/concurrency.md](docs/concurrency.md) |
 | `LIVE_MAX_CHUNK_WAIT_S` | `20` | 이보다 오래 기다린 청크는 실시간 전사를 건너뛴다(사후 STT가 채운다) |
@@ -112,3 +114,5 @@ AGENTS.md          OpenCode가 읽는 규칙
 | [docs/prompts.md](docs/prompts.md) | 프롬프트 목록과 규칙 |
 | [docs/open-questions.md](docs/open-questions.md) | 가정으로 구현한 것과 바꿀 위치, API 명세의 선택 항목을 반영한 기록(6장) |
 | [docs/contract/api-contract.md](docs/contract/api-contract.md) | API 명세(세 레포 공통 원본의 복사본) |
+| [app/dsagent/README.md](app/dsagent/README.md) | 새 Agent 에서 들여온 코드: 원본과 다른 점, 다시 받는 법 |
+| [docs/licenses.md](docs/licenses.md) | 오픈소스 라이선스 목록 |

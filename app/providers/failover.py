@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import BaseMessage
 
-from app.providers.base import LLMProvider, ProviderBusy, ProviderError
+from app.providers.base import GATE_WAIT_S, LLMProvider, ProviderBusy, ProviderError
 
 log = logging.getLogger(__name__)
 
@@ -141,16 +141,17 @@ class FailoverLLMProvider(LLMProvider):
             return out
 
         limit = self._slow_limit(timeout_s)
+        GATE_WAIT_S.set(0.0)
         started = time.monotonic()
         try:
             out = await self.primary.complete(messages, timeout_s=timeout_s, max_retries=max_retries)
-            self._record(time.monotonic() - started, limit)
+            self._record(time.monotonic() - started - GATE_WAIT_S.get(), limit)
             self.last_used = "primary"
             return out
         except ProviderBusy:
             raise
         except ProviderError as exc:
-            self._record(time.monotonic() - started, limit)
+            self._record(time.monotonic() - started - GATE_WAIT_S.get(), limit)
             self.switched += 1
             log.warning("provider %s: 원래 모델(%s) 실패, 대신 쓸 모델(%s)로 보낸다: %s",
                         self.config.role, self.primary.model, self.fallback.model, exc)

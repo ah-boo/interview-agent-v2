@@ -5,6 +5,8 @@
 #
 # 공통 키: impl, model, max_concurrency(프로세스 전역 동시 호출 수), timeout_s, max_retries, backoff_base_s,
 #          cooldown_s(연속 3번 실패하면 이만큼 호출을 쉰다. 기본 30, 0이면 끔), options
+# LLM 을 역할 · 키 · 서버를 통틀어 한 번에 하나만 부르게 하려면 max_concurrency 가 아니라 환경변수 LLM_SERIAL 을 쓴다
+# (docs/concurrency.md 2장)
 
 llm:
   # 다듬기·화자 판정·꼬리질문 (면접 중, 빨라야 한다)

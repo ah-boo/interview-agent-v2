@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import logging
 import time
 from abc import ABC, abstractmethod
@@ -54,8 +55,15 @@ class RoleConfig:
     options: dict[str, Any] = field(default_factory=dict)
 
 
+# 이 작업(task)이 LLM 문(app/providers/serial.py)에서 줄 선 시간의 합(초). 대신 쓸 모델의 "느림" 판정에서 뺀다:
+# 줄 선 것은 모델이 느린 것이 아니다
+GATE_WAIT_S: contextvars.ContextVar[float] = contextvars.ContextVar("llm_gate_wait_s", default=0.0)
+
+
 class _Limited:
     """세마포어 + 제한 시간 + 재시도 + 차단기 + 상태 기록."""
+
+    gate: Any = None  # LLM 을 한 번에 하나만 부르게 하는 문(app/providers/serial.py). 없으면 지금까지처럼 돈다
 
     def __init__(self, config: RoleConfig) -> None:
         self.config = config
@@ -136,11 +144,24 @@ class _Limited:
                     raise ProviderBusy(f"{self.config.role}: 동시 실행 자리를 얻지 못함") from None
                 finally:
                     self.waiting -= 1
-                started = time.monotonic()
+                gate = self.gate
                 try:
-                    result = await asyncio.wait_for(call(), timeout=timeout)
+                    if gate is not None:  # 기다리는 시간은 자리 대기처럼 제한 시간에 넣지 않는다
+                        self.waiting += 1
+                        asked = time.monotonic()
+                        try:
+                            await gate.acquire(timeout)
+                        finally:
+                            self.waiting -= 1
+                            GATE_WAIT_S.set(GATE_WAIT_S.get() + time.monotonic() - asked)
+                    started = time.monotonic()
+                    try:
+                        result = await asyncio.wait_for(call(), timeout=timeout)
+                    finally:
+                        self.last_latency_s = time.monotonic() - started
+                        if gate is not None:
+                            await gate.release()
                 finally:
-                    self.last_latency_s = time.monotonic() - started
                     self._semaphore().release()
                 self.calls += 1
                 if self._open_until:

@@ -82,7 +82,7 @@
 | 라이선스 | 전체 | 그중 실행 |
 | --- | --- | --- |
 | MIT | 27 | 24 |
-| BSD-3-Clause | 14 | 14 |
+| BSD-3-Clause | 16 | 16 |
 | Apache-2.0 | 5 | 4 |
 | BSD-2-Clause | 2 | 1 |
 | MPL-2.0 | 1 | 1 |
@@ -97,7 +97,7 @@
 | MIT OR Apache-2.0 | 1 | 1 |
 | MIT License (License 칸에 든 본문의 첫 줄) | 1 | 1 |
 | PSF-2.0 | 1 | 1 |
-| 합계 | 60 | 54 |
+| 합계 | 62 | 56 |
 
 ## 4. 카피레프트(GPL, AGPL, LGPL, MPL, EPL, CDDL)
 
@@ -108,8 +108,8 @@ MPL-2.0이 2개 있다. GPL, AGPL, LGPL, EPL, CDDL은 없다.
 
 ## 5. 자료를 얻은 방법과 불확실한 점
 
-- 이름과 버전은 `requirements.lock.txt`에서 읽었다. 라이선스는 `interview-agent/.venv/Lib/site-packages/*.dist-info/METADATA`에서 읽었다(`interview-agent-v2`가 아니라 옆 폴더 `interview-agent`의 가상 환경이다). 60개 모두 그 가상 환경에 lock 파일과 같은 버전으로 설치돼 있었다.
-- 읽은 칸의 순서: `License-Expression` → 한 줄짜리 `License` → `Classifier: License ::`. 각각 42개, 16개, 1개다. 나머지 1개(`tiktoken`)는 `License` 칸에 라이선스 본문 전체가 들어 있어 그 첫 줄을 적었다.
+- 이름과 버전은 `requirements.lock.txt`에서 읽었다. 라이선스는 `interview-agent/.venv/Lib/site-packages/*.dist-info/METADATA`에서 읽었다(`interview-agent-v2`가 아니라 옆 폴더 `interview-agent`의 가상 환경이다). 2026-12-24 에 더한 둘(Jinja2 · MarkupSafe)은 이 레포의 `.venv` 에서 읽었다. 62개 모두 lock 파일과 같은 버전으로 설치돼 있었다.
+- 읽은 칸의 순서: `License-Expression` → 한 줄짜리 `License` → `Classifier: License ::`. 각각 43개, 16개, 2개다(Jinja2 는 Classifier 가 `BSD License` 뿐이라, 함께 든 LICENSE 파일의 BSD-3-Clause 로 적었다). 나머지 1개(`tiktoken`)는 `License` 칸에 라이선스 본문 전체가 들어 있어 그 첫 줄을 적었다.
 - 확인 못 함: 0개.
-- 구분(실행/개발)은 설치된 메타데이터의 `Requires-Dist`를 따라가 정했다. `requirements.txt`의 13개에서 닿는 것은 실행, `requirements-dev.txt`의 pytest·pytest-asyncio에서만 닿는 것은 개발이다. extra 조건이 붙은 의존은 따라가지 않았다.
+- 구분(실행/개발)은 설치된 메타데이터의 `Requires-Dist`를 따라가 정했다. `requirements.txt`의 14개에서 닿는 것은 실행, `requirements-dev.txt`의 pytest·pytest-asyncio에서만 닿는 것은 개발이다. extra 조건이 붙은 의존은 따라가지 않았다.
 - 불확실한 점: 메타데이터에 적힌 값만 봤고 LICENSE 파일 본문은 확인하지 않았다. `Classifier`만 있는 패키지는 "BSD License"처럼 조항 수가 없는 이름이다(colorama). lock 파일은 Windows에서 만든 것이라, 리눅스 서버에서는 `colorama`가 빠지는 등 목록이 조금 다를 수 있다(lock 파일 머리말에 적혀 있다). numpy 같은 바이너리 휠 안에 묶인 라이브러리의 라이선스는 numpy의 `License-Expression`에 적힌 것까지만 반영됐다.

@@ -41,7 +41,7 @@
 `/internal/v1/blind/check` 응답(처음에는 이 레포가 정했고, 지금은 API 명세 4장에 있다):
 
 ```json
-{ "clean": false, "rulesVersion": "draft-2026-11",
+{ "clean": false, "rulesVersion": "draft-2026-12",
   "results": [ { "index": 0, "clean": false,
                  "violations": [ { "topic": "marriage", "label": "결혼·출산", "matched": "결혼", "ruleType": "keyword" } ] } ] }
 ```
@@ -49,7 +49,7 @@
 ## 3. 규칙 파일의 모양
 
 ```yaml
-version: "draft-2026-11"
+version: "draft-2026-12"
 topics:
   - code: family                    # 응답에 나가는 값(영문). 이미 쓰는 값은 바꾸지 않는다
     label: 가족                     # 화면에 보이는 이름

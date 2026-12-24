@@ -46,6 +46,11 @@ class BackendSettings(BaseSettings):
 class ProviderSettings(BaseSettings):
     model_config = _cfg("")
     providers_file: str = str(REPO_ROOT / "config" / "providers.yaml")
+    # LLM 을 한 번에 하나만 부른다(사내 LLM 은 동시에 부르면 잠긴다. docs/concurrency.md 2장).
+    # off = 끔, process = 이 서버 안에서만, redis = Redis 잠금으로 모든 서버 통틀어(STATE_REDIS_* 로 붙는다)
+    llm_serial: Literal["off", "process", "redis"] = "off"
+    # all = 전체가 한 줄, key = 키마다 한 줄(잠김이 키 단위일 때만)
+    llm_serial_per: Literal["all", "key"] = "all"
 
 
 class AudioSettings(BaseSettings):

@@ -23,7 +23,8 @@ def build_redis_client(settings: StateSettings) -> Any:
             nodes.append((host, int(port or 26379)))
         sentinel = Sentinel(nodes, socket_timeout=2.0, password=password, sentinel_kwargs={"password": password})
         return sentinel.master_for(settings.redis_sentinel_master, db=settings.redis_db, password=password)
-    return aioredis.from_url(settings.redis_url, password=password)
+    # 붙는 데만 제한을 둔다(응답 없는 주소에서 끝없이 기다리지 않게). 읽기 제한(socket_timeout)은 조용한 pub/sub 을 끊어 두지 않는다
+    return aioredis.from_url(settings.redis_url, password=password, socket_connect_timeout=5.0)
 
 
 def build_state(settings: StateSettings) -> tuple[RoomStateStore, EventBus, Any]:

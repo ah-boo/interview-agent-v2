@@ -8,7 +8,7 @@
 | 레포 | 일 | 이 레포와의 관계 |
 | --- | --- | --- |
 | `interview-frontend` (Vue) | 화면 | WebSocket `/ws/v1/rooms/{roomId}`로 직접 붙는다(API 명세 3장) |
-| `interview-backend` (Spring, Oracle) | 기록의 주인, 권한, 작업(AiJob) 관리 | 우리를 REST로 부르고(4장), 우리가 저장을 부탁한다(5장) |
+| `interview-backend` (Spring, Oracle) | 기록의 주인, 권한, 작업(AiJob) 관리 | 우리를 REST로 부르고(4장 · 18장), 우리가 저장을 부탁하고(5장), 사전 리포트 · 질문을 만들 때는 우리가 자료를 물어 온다(18.3) |
 | `interview-agent` (여기) | AI와 음성: 요약·질문·전사·화자 판정·꼬리질문·보고서(평가는 2026-12-06 부터 백엔드가 부르지 않는다. 경로와 그래프는 남아 있다) | |
 
 스택: Python 3.12, FastAPI, LangChain / LangGraph, pydantic v2, httpx, redis, numpy, pytest.
@@ -92,7 +92,7 @@
 
 1. 원본은 세 레포 공통 문서의 `03-api-contract.md`이고, 이 레포의 `docs/contract/api-contract.md`는 복사본이다.
 2. 바꿔야 하면 먼저 제안을 올린다(무엇을, 왜, 어느 레포가 영향을 받는지). 세 명이 합의한 뒤에 고친다.
-3. 합의되면 API 명세 네 개(원본과 세 레포의 복사본)를 **같은 날** 같은 내용으로, 문서만 담은 PR로 먼저 올린다(제목에 `[API 변경]`, 세 명 모두 확인). 이 레포의 코드(`app/schemas/`, 구현, 테스트: `tests/test_api_backend.py`, `tests/test_ws.py`의 모양 검사)는 그 뒤에 따로 올리고, 다른 레포와 같은 날이 아니어도 된다.
+3. 합의되면 API 명세 네 개(원본과 세 레포의 복사본)를 **같은 날** 같은 내용으로, 문서만 담은 PR로 먼저 올린다(제목에 `[API 변경]`, 세 명 모두 확인). 이 레포의 코드(`app/schemas/`, 구현, 테스트: `tests/test_api_backend.py`, `tests/test_ws.py`의 모양 검사. 18장은 `app/dsagent/schemas/` 와 `tests/test_dsagent_new_grad.py` · `tests/test_dsagent_experienced.py`)는 그 뒤에 따로 올리고, 다른 레포와 같은 날이 아니어도 된다.
 4. 필드를 더하는 것은 기능 플래그 없이 가능하다(받는 쪽이 모르는 필드는 무시한다: `CamelModel`의 `extra="ignore"`. `null`로 온 칸은 오지 않은 것으로 보고 기본값을 쓴다. 꼭 있어야 하는 칸이 `null`이면 형식 오류다. `app/schemas/common.py`, 2026-12-06). 이름을 바꾸거나 지우는 것은 받는 쪽이 먼저 둘 다 받게 한 뒤에 한다.
 5. API 명세에 없는데 이 레포가 정해서 쓰는 것은 `docs/open-questions.md`에 적고 API 명세에 더해 달라고 제안한다. (`blind/check` 응답 모양과 `/internal/v1/stats`는 그렇게 API 명세 4장에 들어갔다.)
 
@@ -121,7 +121,7 @@
 
 ## 9. 지금 알아야 할 상태
 
-- **확인하지 못한 것**: 사내 LLM·Whisper 실제 호출, 실제 Redis(pub/sub·Sentinel), 실제 면접 음성의 VAD·화자 판정 정확도. 처음 붙일 때 `docs/providers.md`와 `docs/open-questions.md`의 확인 항목을 따른다. 백엔드와의 연동은 로컬에서 fake 모델로 한 번 끝까지 확인했다(2026-11-13, `docs/open-questions.md` 1장).
+- **확인하지 못한 것**: 이 레포에서 사내 LLM·Whisper 를 직접 부른 적은 없다(사전 리포트 · 질문은 2026-12-24 에 외부 모델로 끝까지 돌려 봤고, 신입 이식분은 사내에 들여가 사내 LLM 으로 돌려 봤다. 품질은 보지 않았다), 실제 Redis(pub/sub·Sentinel), 실제 면접 음성의 VAD·화자 판정 정확도. 처음 붙일 때 `docs/providers.md`와 `docs/open-questions.md`의 확인 항목을 따른다. 백엔드와의 연동은 로컬에서 fake 모델로 한 번 끝까지 확인했다(2026-11-13, `docs/open-questions.md` 1장).
 - 화자 판정의 규칙 판정은 API 명세의 `SpeakerMethod.RULE`로 나간다(`SPEAKER_RULE_WIRE_METHOD`로 바꿀 수 있다).
 - 경력 화상 면접(Knox Teams)은 음성을 받는 방법이 정해지지 않아 브라우저가 음성을 보낸다고 가정했다. 트랙이 나뉘어 오게 되면 `app/speaker/chain.py`의 `ChannelJudge`와 오디오 수신부를 잇는다.
 - 면접 종류는 `JOB`, `PERSONALITY` 두 가지다(`app/schemas/common.py`의 `InterviewType`).
@@ -130,6 +130,7 @@
 - **신입 사전 리포트 · 질문은 새 Agent 코드가 만든다(2026-12-24)**: `POST /new_grad/` 아래 다섯 경로가 있다(API 명세 18장, `app/dsagent/`). 백엔드에서 자료를 받아 오는 방식이라 `BACKEND_MODE=http` 여야 실제 지원자로 돈다. 백엔드는 신입에 이 다섯 경로만 부른다(사전 리포트, 처음부터 만드는 질문, 고른 질문 · 예상 꼬리질문만 다시 만들기, 판이 오지 않은 페르소나의 질문). 옛 경로(`/internal/v1/briefings` 아래)는 2026-12-24 에 지웠다.
 - **경력 사전 리포트 · 질문도 새 Agent 코드가 만든다(2026-12-24)**: `POST /experienced/` 아래 다섯 경로가 있다(API 명세 18.5, `app/dsagent/routes/experienced.py`). 신입과 다른 것은 사전 리포트가 면접 종류 하나만 만드는 것과 질문마다 붙는 첫 질문 지수다. **백엔드는 경력에도 이 다섯 경로만 부른다(사전 리포트, 처음부터 만드는 질문, 고른 질문 · 예상 꼬리질문만 다시 만들기, 판이 오지 않은 페르소나의 질문). 옛 경로(`/internal/v1/briefings` 와 그 아래 `follow-ups` · `restyle`)는 2026-12-24 에 그래프 · 프롬프트 · 가짜 응답 · 테스트까지 지웠다.** HR면접이 보는 기술면접의 결과는 지원자 조회의 `profile` 에 「앞선 기술면접 결과」 항목으로 온다(이 코드는 따로 다루지 않는다). 면접 중 · 면접 뒤 리포트 · 평가는 옮기지 않았고 `/internal/v1` 의 경로(`app/graphs/`)가 그대로 한다.
 - 연속으로 실패한 모델을 잠시 부르지 않는 차단기가 있다(`app/providers/base.py`). 주 모델이 실패하거나 느릴 때 대신 쓸 모델로 넘어가는 것도 있다(`app/providers/failover.py`. 값을 `.env`에 넣어야 돈다. `docs/providers.md`의 "대신 쓸 모델").
+- **사내 LLM 은 동시에 부르면 10분쯤 잠긴다(2026-12-24)**: `LLM_SERIAL`(off · process · redis)을 켜면 모든 LLM 호출이 문 하나를 지나 한 번에 하나만 나간다(`app/providers/serial.py`, `docs/concurrency.md` 2장). 그래프의 동시 실행은 그대로 둔다(들여온 코드를 고치지 않는다). 모델을 부르는 새 길을 만들 때도 `LLMProvider.complete()` 를 거쳐야 이 문을 지난다.
 
 ## 10. 문서 위치
 
@@ -145,5 +146,7 @@
 | 프롬프트 목록·규칙 | `docs/prompts.md` |
 | 가정한 것과 바꿀 위치 | `docs/open-questions.md` |
 | API 명세 | `docs/contract/api-contract.md` |
+| 새 Agent 에서 들여온 코드(원본과 다른 점, 다시 받는 법) | `app/dsagent/README.md` |
+| 오픈소스 라이선스 목록 | `docs/licenses.md` |
 
 문서는 사실만 짧게 쓰고, 코드·측정값과 다르면 문서를 고친다. 코드를 바꾸면 같은 PR에서 해당 문서를 고친다.
