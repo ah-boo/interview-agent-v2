@@ -6,7 +6,7 @@
 
 ```
 백엔드 ──REST /new_grad · /experienced (X-API-Key)──▶ app/dsagent/routes ──▶ 그래프 ──▶ llm.generate() ──▶ LLMProvider ──▶ 사내 LLM
-백엔드 ◀──GET /internal/v1/… (지원자 · 질문 유형 · JD · 생성 설정 · 페르소나)── app/dsagent/backend.py
+백엔드 ◀──GET /internal/v1/… (지원자 · 질문 유형 · JD · 생성 설정 · 페르소나 · 프롬프트)── app/dsagent/backend.py
 
 백엔드 ──REST /internal/v1 (X-Internal-Key)──▶ app/api ──▶ GraphRunner ──▶ LangGraph 그래프 ──▶ LLMProvider ──▶ 사내 LLM
                                                                ▲                    │
@@ -51,7 +51,7 @@
 경력도 같은 이름의 다섯 경로가 `POST /experienced/` 아래에 있다(2026-12-24. API 명세 18.5). 사전 리포트는 요청에서 받은 면접 종류 하나만 만들고, 질문에는 첫 질문 지수가 붙는다(AI 를 한 번 더 부른다. 프롬프트 `prompts/first_question_index/default.md`). 백엔드는 경력에도 이 다섯 경로만 부른다(사전 리포트, 질문 전체, 고른 질문 · 예상 꼬리질문만 다시 만들기, 질문과 함께 오지 않은 질문 스타일별 판).
 
 - 옛 브리핑(백엔드가 자료를 모아 보냈다)과 방향이 반대다. 백엔드는 지원자 pk 와 유형만 보내고(다시 만들기 둘 · 페르소나 판은 지금의 기본 질문 `questions` 도 싣는다), 그래프가 백엔드에 지원자 · 질문 유형 · JD · 생성 설정 · 페르소나를 묻는다(`app/dsagent/backend.py` → 백엔드의 `/internal/v1/...`).
-- 프롬프트는 저장소 맨 위 `prompts/` 폴더의 파일이다([prompts.md](prompts.md) 5장).
+- 프롬프트는 백엔드의 프롬프트 표(`GET /internal/v1/prompts/{작업}`)가 먼저이고, 맞는 줄이 없으면 저장소 맨 위 `prompts/` 폴더의 파일이다([prompts.md](prompts.md) 5장). 표에 줄이 있으면 파일만 고쳐서는 바뀌지 않는다.
 - 모델 호출은 `app/dsagent/llm.py` 의 `generate()` 한 곳을 지난다. 거기서 블라인드(넣기 전 · 결과)를 하고 `llm.quality` provider 로 부른다.
 - 개수 · 순서 · 우선순위는 모델의 답을 믿지 않고 코드로 맞춘다(`app/dsagent/graphs/shared/steps.py`). 페르소나 판은 페르소나마다 따로 부르고(짝이 안 맞거나 실패하면 한 번 더), 한 페르소나가 실패해도 나머지는 돌려준다.
 - 백엔드는 사전 리포트(`pre_report`. 지원자마다 한 번)와 처음부터 만드는 질문(`pre_questions`. 지원자 × 면접 종류마다 한 번, 페르소나별 판도 여기서 받는다)에 이 경로를 부른다(2026-12-24). 고른 질문 · 예상 꼬리질문만 다시 만들기(`regenerate_question` · `regenerate_follow_up`. 고른 것마다 한 번)와 판이 오지 않은 페르소나의 질문(`persona_questions`)도 이 경로다.

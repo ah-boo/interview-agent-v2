@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Any, TypeVar
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -26,7 +27,7 @@ from app.blind.filter import BlindFilter
 from app.dsagent import fake_answers, prompt_guard
 from app.dsagent.domain import GenerationKey
 from app.dsagent.errors import GenerationError
-from app.dsagent.schemas.backend_data import Applicant
+from app.dsagent.schemas.backend_data import Applicant, JobDescription
 from app.graphs.structured import StructuredOutputError, call_structured
 from app.prompts.common import FAIRNESS, JSON_ONLY
 from app.providers.base import ProviderError
@@ -45,6 +46,16 @@ _blind: BlindFilter | None = None
 def connect(providers: ProviderSet, blind: BlindFilter) -> None:
     global _providers, _blind
     _providers, _blind = providers, blind
+
+
+NO_JD = (
+    "이 지원자에게는 JD 가 없다. 앞에서 JD 를 보라고 한 것은 [지원 직무]의 이름과 지원자 정보로 대신한다. "
+    "담당 업무 · 자격 요건을 짐작해 있는 것처럼 적지 않는다. JD 가 없다는 말도, JD 라는 말도 결과에 쓰지 않는다."
+)
+
+
+# 백엔드가 이름 · 학교명 · 연락처를 가린 자리(ProfileMask)
+_MASKED = re.compile(r"\[(지원자|학교|연락처)\]")
 
 
 class _Banned(Exception):
@@ -80,7 +91,15 @@ async def generate(
         filtered, _ = _blind.filter_profile({"profile": data["profile"], "attachments": data["attachments"]})
         variables["applicant"] = Applicant.model_validate({**data, **filtered, "applicant_id": "", "job_id": None})
 
+    # 맞는 JD 가 없으면 백엔드는 직무 이름만 든 JD 를 준다. JD 로 넣으면 "JD 가 비어 있다"는 말이 결과에 나온다
+    jd = variables.get("jd")
+    no_jd = isinstance(jd, JobDescription) and not any(jd.model_dump(exclude={"job_id", "title"}).values())
+    if no_jd:
+        variables["jd"] = None
+
     system, user = await prompt_guard.render(task, key, variables)  # 틀에는 값만 넘긴다(객체는 넘기지 않는다)
+    if no_jd:
+        system, user = f"{system}\n\n{NO_JD}", f"{user}\n\n[지원 직무]\n{jd.title or '(적혀 있지 않음)'}"
     if pk:  # 지원자 밖의 값에 같은 pk 가 있어도(신입은 JD 의 job_id 가 pk 다) AI 에는 보내지 않는다
         system, user = system.replace(pk, ""), user.replace(pk, "")
     provider = _providers.llm("fast" if live else "quality")
@@ -94,10 +113,11 @@ async def generate(
         except (StructuredOutputError, ProviderError) as error:
             logger.warning("LLM 호출 실패 (작업=%s): %s", task, type(error).__name__)
             raise GenerationError(f"AI 호출에 실패했습니다({type(error).__name__}).") from None
+    answer = _unbracket(output.model_dump())
     if mask:
-        return output_schema.model_validate(_blind.scrub(output.model_dump())[0])
+        return output_schema.model_validate(_blind.scrub(answer)[0])
     try:
-        return output_schema.model_validate(_without_banned(task, output.model_dump()))
+        return output_schema.model_validate(_without_banned(task, answer))
     except _Banned:
         raise GenerationError("결과에 금지 항목이 있어 쓰지 않았습니다.") from None
 
@@ -111,6 +131,17 @@ def _rules() -> str:
         f"- {FAIRNESS}\n"
         f"- {JSON_ONLY} 아래 JSON 스키마에 맞춘다."
     )
+
+
+def _unbracket(node: Any) -> Any:
+    """옮기지 말라고 해도 모델이 옮긴 가린 표시의 괄호를 벗긴다("[학교]에서" → "학교에서"). 지우면 조사만 남아 글이 깨진다."""
+    if isinstance(node, str):
+        return _MASKED.sub(r"\1", node)
+    if isinstance(node, dict):
+        return {name: _unbracket(value) for name, value in node.items()}
+    if isinstance(node, list):
+        return [_unbracket(item) for item in node]
+    return node
 
 
 def _without_banned(task: str, node: Any) -> Any:

@@ -206,6 +206,40 @@ def test_applicant_pk_in_jd_does_not_reach_the_model(settings, providers, monkey
     assert all(NEW_GRAD not in u for u in users)
 
 
+def test_jd_with_only_a_title_is_sent_as_no_jd(settings, providers, monkeypatch):
+    # 맞는 JD 가 없으면 백엔드는 직무 이름만 준다: 빈 JD 를 넣지 않고 직무 이름과 "JD 이야기를 쓰지 않는다"만 넣는다
+    job_id = mock_backend.GET_RESPONSES[f"/applicants/{NEW_GRAD}"]["job_id"]
+    monkeypatch.setitem(mock_backend.GET_RESPONSES, f"/jobs/{job_id}/jd", {
+        "job_id": job_id, "title": "회로설계", "responsibilities": "", "requirements": "", "preferred": "", "introduction": ""})
+    llm = _ByTask({
+        "QuestionsOutput": {"questions": [{"question": "어떤 도구를 만들었나요?", "rationale": "대내외활동", "follow_ups": []}]},
+        "PersonaOutput": {"items": [{"question_id": "1", "question": "만든 도구를 설명해 주세요.", "follow_ups": []}]},
+    })
+    with _client_with(settings, providers, llm) as c:
+        r = c.post("/new_grad/pre_questions", json=_body(interview_type="JOB"), headers=KEY)
+    assert r.status_code == 200, r.text
+    system, user = next((str(m[0].content), str(m[1].content)) for m in llm.chat.seen if '"title": "QuestionsOutput"' in str(m[0].content))
+    assert "[지원 직무 JD]" not in user and user.endswith("[지원 직무]\n회로설계")
+    assert "JD 라는 말도 결과에 쓰지 않는다" in system
+
+
+def test_masked_marks_lose_their_brackets_in_the_result(settings, providers):
+    # 옮기지 말라고 해도 모델이 가린 표시를 옮긴다. 지우면 조사만 남으므로 괄호만 벗긴다. 자료의 다른 괄호는 그대로다
+    llm = _ByTask({
+        "QuestionsOutput": {"questions": [
+            {"question": "[학교]에서 맡은 연구를 설명해 주세요.", "rationale": "연구경력 > [학교] 회로 연구실, [학술지] 1편",
+             "follow_ups": ["[지원자]님이 직접 한 부분은 무엇인가요?"]}]},
+        "PersonaOutput": {"items": [{"question_id": "1", "question": "[학교] 연구를 말씀해 주세요.", "follow_ups": []}]},
+    })
+    with _client_with(settings, providers, llm) as c:
+        r = c.post("/new_grad/pre_questions", json=_body(), headers=KEY)
+    q = r.json()["questions"][0]
+    assert q["question"] == "학교에서 맡은 연구를 설명해 주세요."
+    assert q["rationale"] == "연구경력 > 학교 회로 연구실, [학술지] 1편"
+    assert q["follow_ups"] == ["지원자님이 직접 한 부분은 무엇인가요?"]
+    assert "[학교]" not in r.text and "[지원자]" not in r.text
+
+
 def test_backend_answer_in_wrong_shape_is_502_without_values(client, monkeypatch, caplog):
     # 백엔드가 준 값의 모양이 어긋나면 500 이 아니라 502 로 답하고, 받은 값(지원자 글)은 답에도 로그에도 싣지 않는다
     monkeypatch.setitem(mock_backend.GET_RESPONSES[f"/applicants/{NEW_GRAD}"], "attachments", [{"text": "자기소개서 비밀 글"}])
