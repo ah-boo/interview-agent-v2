@@ -116,6 +116,23 @@ def test_check_results_need_evidence_from_the_candidate():
     assert [r.status.value for r in check_results(two, unnumbered[:1])] == ["NOT_CONFIRMED", "NOT_CONFIRMED"]
 
 
+def test_a_real_quote_is_enough_when_the_model_leaves_out_the_numbers():
+    """원본 프롬프트는 발화 번호를 말하지 않는다. 번호가 없다고 모두 "확인 안 됨"이 되면 안 된다(2026-12-25)."""
+    items = [ReportCheck(order=1, status="CONFIRMED(확인됨)", finding="설명함", quote="“임계 구역을 잡아 해결”"),
+             ReportCheck(order=2, status="PARTIAL", finding="지어낸 인용", quote="제가 혼자 다 했습니다")]
+    out = check_results(_request(), items)
+    assert [(r.status.value, r.seqs, r.quote) for r in out] == [
+        ("CONFIRMED", [4], "임계 구역을 잡아 해결"), ("NOT_CONFIRMED", [], "")]
+
+    # 두 발화에 걸친 인용은 그 묶음의 번호를 모두 적는다. 면접위원의 말은 근거가 아니다
+    split = [{**TRANSCRIPT[0], "seq": 1, "speaker": "CANDIDATE", "text": "회사가 멀리 옮겨 가서"},
+             {**TRANSCRIPT[0], "seq": 2, "speaker": "CANDIDATE", "text": "이직을 결심했습니다."},
+             {**TRANSCRIPT[0], "seq": 3, "speaker": "INTERVIEWER", "text": "펌웨어를 맡으셨다는 말씀이군요."}]
+    items = [ReportCheck(order=2, status="CONFIRMED", finding="f", quote="멀리 옮겨 가서 이직을 결심"),
+             ReportCheck(order=1, status="CONFIRMED", finding="f", quote="펌웨어를 맡으셨다는 말씀")]
+    assert [(r.status.value, r.seqs) for r in check_results(_request(transcript=split), items)] == [("NOT_CONFIRMED", []), ("CONFIRMED", [1, 2])]
+
+
 _OVERVIEW = {"headline": "총평", "overall_comment": "차분하게 답했습니다. 고향이 부산이라고 말했습니다.", "strengths": ["논리적"],
              "concerns": [], "next_round_checks": ["협업 사례"]}
 _BODY = {"sections": [{"item_name": "직무 전문성", "strengths": "펌웨어를 맡았다", "weaknesses": "", "undetermined": "",
@@ -140,6 +157,7 @@ async def test_real_call_path_sends_the_setting_and_masks_instead_of_failing(set
     for text in (overview, body):  # 프롬프트 글과 따로 지침 안에도 들어간다(표의 글을 고쳐도 남는다)
         assert '점수, 등급, 합격·불합격 의견은 쓰지 않는다.\\n' in text
     assert '"seq": 4' in overview and "[실제로 물은 질문" not in overview
+    assert "근거가 된 지원자 발화의 seq" in body and "근거가 된 지원자 발화의 seq" not in overview  # 확인할 점이 있는 둘째 호출에만
 
 
 async def test_table_prompt_for_the_interview_type_is_used(settings, providers):
