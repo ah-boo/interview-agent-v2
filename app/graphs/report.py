@@ -42,6 +42,9 @@ _CHECK_RULE = (
 )
 _QUOTE_MARKS = "\"“”'‘’「」『』 "
 _MIN_QUOTE = 6  # 이보다 짧은 인용("네" 등)은 근거가 되지 못한다(띄어쓰기 · 문장부호를 뺀 글자 수)
+_MIN_QUOTE_ALONE = 10  # 발화 번호 없이 인용만으로 근거가 되려면 더 길어야 한다("네, 그렇습니다"는 어느 답에나 있다)
+_STATUS_WORDS = {"CONFIRMED": CheckStatus.CONFIRMED, "확인됨": CheckStatus.CONFIRMED,
+                 "PARTIAL": CheckStatus.PARTIAL, "일부확인": CheckStatus.PARTIAL, "부분확인": CheckStatus.PARTIAL}
 
 
 class _Brief(CamelModel):
@@ -92,13 +95,24 @@ def _spoken(quote: str, runs: list[tuple[set[int], str]], seqs: list[int] | None
 
 
 def _seqs_of(quote: str, req: ReportRequest, runs: list[tuple[set[int], str]]) -> list[int]:
-    """인용이 든 지원자 발화의 번호. 한 발화에 다 들어 있지 않으면 그 말이 든 묶음의 번호 모두. 실제로 한 말이 아니면 빈 목록."""
-    if not _spoken(quote, runs):
-        return []
-    said = {s for run, _ in runs for s in run}
+    """인용이 든 지원자 발화의 번호. 한 발화에 다 들어 있지 않으면 그 말이 든 묶음의 번호 모두. 실제로 한 말이 아니면 빈 목록.
+
+    인용만 보고 근거를 찾는 길이라 더 엄하게 본다: 짧은 맞장구나 여러 답에 똑같이 나온 말은 어느 답인지 알 수 없어 빈 목록이다.
+    """
     bare = _bare(quote)
-    whole = [t.seq for t in req.transcript if t.seq in said and bare in _bare(t.text)]
-    return sorted(whole or next(run for run, text in runs if bare in text))
+    found = [run for run, text in runs if bare in text]
+    if len(bare) < _MIN_QUOTE_ALONE or len(found) != 1:
+        return []
+    return sorted([t.seq for t in req.transcript if t.seq in found[0] and bare in _bare(t.text)] or found[0])
+
+
+def _status(text: str) -> CheckStatus | None:
+    """모델이 적은 상태에서 확인됨 · 일부 확인을 읽는다. "CONFIRMED(확인됨)" · "확인됨"도 읽는다.
+
+    값과 그 이름만 있을 때 읽는다. 다른 말이 섞이면("CONFIRMED 아님", 보기를 그대로 옮긴 "CONFIRMED | PARTIAL | …") 읽지 않는다.
+    """
+    kinds = {_STATUS_WORDS.get(w.replace(" ", "")) for w in re.findall(r"[A-Z_]+|[가-힣][가-힣 ]*", text.upper())}
+    return kinds.pop() if len(kinds) == 1 else None
 
 
 def check_results(req: ReportRequest, items: list[ReportCheck]) -> list[CheckResult]:
@@ -116,10 +130,12 @@ def check_results(req: ReportRequest, items: list[ReportCheck]) -> list[CheckRes
         result = CheckResult(question_type_name=point.question_type_name, title=point.title, finding=NOT_CONFIRMED_TEXT)
         item = by_order.get(n)
         quote = _quote(item.quote) if item else ""
-        seqs = ([s for s in item.seqs if s in said] or _seqs_of(quote, req, runs)) if item else []
-        status = re.sub(r"[^A-Z_].*", "", item.status.strip().upper(), flags=re.S) if item else ""  # "CONFIRMED(확인됨)"도 읽는다
-        if seqs and status in (CheckStatus.CONFIRMED.value, CheckStatus.PARTIAL.value):
-            result.status = CheckStatus(status)
+        given = [s for s in item.seqs if s in said] if item else []
+        # 번호가 맞으면 번호를, 인용이 그 번호의 답에 없으면 인용이 실제로 든 답을 근거로 삼는다(번호를 틀리게 적어도 맞는 인용을 지우지 않는다)
+        seqs = given if given and _spoken(quote, runs, given) else _seqs_of(quote, req, runs) or given
+        status = _status(item.status) if item else None
+        if seqs and status:
+            result.status = status
             result.finding = item.finding.strip()
             result.seqs = seqs
             result.quote = quote if _spoken(quote, runs, seqs) else ""

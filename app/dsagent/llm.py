@@ -49,7 +49,7 @@ def connect(providers: ProviderSet, blind: BlindFilter) -> None:
 
 
 NO_JD = (
-    "이 지원자에게는 JD 가 없다. 앞에서 JD 를 보라고 한 것은 [지원 직무]의 이름과 지원자 정보로 대신한다. "
+    "이 지원자에게는 JD 가 없다. 앞에서 JD 를 보라고 한 것은 지원자 정보로 대신한다([지원 직무 · 부서]가 있으면 그 이름도 본다). "
     "담당 업무 · 자격 요건을 짐작해 있는 것처럼 적지 않는다. JD 가 없다는 말도, JD 라는 말도 결과에 쓰지 않는다."
 )
 
@@ -99,7 +99,9 @@ async def generate(
 
     system, user = await prompt_guard.render(task, key, variables)  # 틀에는 값만 넘긴다(객체는 넘기지 않는다)
     if no_jd:
-        system, user = f"{system}\n\n{NO_JD}", f"{user}\n\n[지원 직무]\n{jd.title or '(적혀 있지 않음)'}"
+        system = f"{system}\n\n{NO_JD}"
+        if jd.title.strip():  # 신입은 직무 이름, 경력은 지원부서 이름이 온다. 비었으면 "적혀 있지 않다"는 말이 결과에 나오므로 넣지 않는다
+            user = f"{user}\n\n[지원 직무 · 부서]\n{jd.title.strip()}"
     if pk:  # 지원자 밖의 값에 같은 pk 가 있어도(신입은 JD 의 job_id 가 pk 다) AI 에는 보내지 않는다
         system, user = system.replace(pk, ""), user.replace(pk, "")
     provider = _providers.llm("fast" if live else "quality")

@@ -219,7 +219,7 @@ def test_jd_with_only_a_title_is_sent_as_no_jd(settings, providers, monkeypatch)
         r = c.post("/new_grad/pre_questions", json=_body(interview_type="JOB"), headers=KEY)
     assert r.status_code == 200, r.text
     system, user = next((str(m[0].content), str(m[1].content)) for m in llm.chat.seen if '"title": "QuestionsOutput"' in str(m[0].content))
-    assert "[지원 직무 JD]" not in user and user.endswith("[지원 직무]\n회로설계")
+    assert "[지원 직무 JD]" not in user and user.endswith("[지원 직무 · 부서]\n회로설계")
     assert "JD 라는 말도 결과에 쓰지 않는다" in system
 
 

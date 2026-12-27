@@ -44,7 +44,7 @@
 - **오류 모양**: 이 서버의 형식 `{code, message, details}` 다. 요청 모양이 틀리면 422 가 아니라 400 `VALIDATION_FAILED` 다.
 - **설정**: `config.py` 의 값을 따로 채우지 않는다. 백엔드 주소 · 키 · mock 여부는 이 서버의 값(`BACKEND_BASE_URL`, `INTERNAL_API_KEY`, `BACKEND_MODE`)에 맞춘다. `BACKEND_MODE=fake` 면 `mock_backend.py` 의 예시 자료(신입 `A-NEW-001`, 경력 `A-EXP-001`)를 쓴다. 조회 제한 시간은 `config.py` 의 값(10초)이고 `.env` 의 `BACKEND_TIMEOUT_SEC` 로 바꾼다(이 서버의 `BACKEND_TIMEOUT_S` 와 다른 값이다). 조회 주소 앞의 `/internal/v1` 은 `BACKEND_API_PREFIX` 다. `config.py` 의 `LLM_*` · `STT_*` · `SERVICE_API_KEY` · `USE_MOCK_BACKEND` 는 쓰이지 않는다.
 - **프롬프트 조회**: 원본대로 백엔드의 `GET /internal/v1/prompts/{작업}` 을 먼저 묻고 없으면 파일을 쓴다(2026-12-24 켬. `BACKEND_PROMPT_SOURCE`, 기본 `backend`). 원본의 채우기(`prompts.fill`)는 샌드박스 없는 Jinja 이고 그래프가 값을 객체째 넘긴다. 그래서 `prompt_guard.py` 가 틀(`prompts._jinja`)을 샌드박스로, 조회(`backend.get_prompts`)를 틀린 줄을 건너뛰는 것으로 바꿔 끼우고, 틀에는 값만 넘긴다. `prompts.py` · `backend.py` 는 고치지 않았다. **새 판을 받을 때**: 프롬프트 파일이 객체의 기능을 부르면(`{{ x.model_dump() }}` 등) 채우다 오류가 난다. 칸 읽기 · `to_json` · `if` · `for` 만 쓴다. 원본의 `POST /prompts/refresh`(기억해 둔 것 지우기)는 들여오지 않았다: 고치는 화면이 없고 60초 뒤에는 반영된다.
-- **JD 가 없는 지원자**: 맞는 JD 가 없으면 백엔드는 `title`(직무 이름)만 든 JD 를 준다. `llm.generate()` 가 이것을 프롬프트의 JD 자리에 넣지 않고 `[지원 직무]` 로 이름만 넣은 뒤, JD 이야기를 쓰지 않는다는 규칙(`NO_JD`)을 붙인다(2026-12-25). 응답의 `used_jd` 는 그대로 `true` 다.
+- **JD 가 없는 지원자**: 맞는 JD 가 없으면 백엔드는 `title`(직무 이름)만 든 JD 를 준다. `llm.generate()` 가 이것을 프롬프트의 JD 자리에 넣지 않고 `[지원 직무 · 부서]` 로 이름만 넣은 뒤(신입은 직무 이름, 경력은 지원부서 이름이 온다. 이름이 비었으면 넣지 않는다. 2026-12-27), JD 이야기를 쓰지 않는다는 규칙(`NO_JD`)을 붙인다(2026-12-25). 응답의 `used_jd` 는 그대로 `true` 다.
 - **지원자 pk**: `llm.generate()` 가 지원자의 pk 를 비우고, 채운 지시문에 같은 값이 남아 있으면(신입도 경력도 JD 의 `job_id` 가 pk 다) 지운다.
 
 ## 새 판을 받을 때
