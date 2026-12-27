@@ -48,9 +48,9 @@
 
 `POST /new_grad/pre_report` · `pre_questions` · `regenerate_question` · `regenerate_follow_up` · `persona_questions` → `app/dsagent/` 의 그래프. API 명세 18장이다.
 
-사전 리포트의 "학력 · 경력 요약"은 따로 있다(2026-12-27. API 명세 18.7): `POST /new_grad/career_summary` · `/experienced/career_summary` → `app/dsagent/career_summary.py`. 지원자마다 한 번, 지원자 조회 하나만 읽고 AI 를 한 번 부른다(프롬프트 `prompts/career_summary/default.md`). 원본에 없는 작업이라 그래프 없이 우리 파일 하나로 만들었다.
+사전 리포트의 "학력 · 경력 요약"은 따로 있다(2026-12-27. API 명세 18.7): `POST /new_grad/career_summary` · `/experienced/career_summary` → `app/dsagent/career_summary.py`. 지원자마다 한 번, 지원자 조회 하나만 읽고 AI 를 한 번 부른다(프롬프트 `prompts/career_summary/default.md`). 경력 자료에 함께 오는 「앞선 기술면접 결과」는 AI 에 보내지 않는다. 원본에 없는 작업이라 그래프 없이 우리 파일 하나로 만들었다.
 
-경력도 같은 이름의 다섯 경로가 `POST /experienced/` 아래에 있다(2026-12-24. API 명세 18.5). 사전 리포트는 요청에서 받은 면접 종류 하나만 만들고, 질문에는 첫 질문 지수가 붙는다(AI 를 한 번 더 부른다. 프롬프트 `prompts/first_question_index/default.md`). 백엔드는 경력에도 이 다섯 경로만 부른다(사전 리포트, 질문 전체, 고른 질문 · 예상 꼬리질문만 다시 만들기, 질문과 함께 오지 않은 질문 스타일별 판).
+경력도 같은 이름의 다섯 경로가 `POST /experienced/` 아래에 있다(2026-12-24. API 명세 18.5). 사전 리포트는 요청에서 받은 면접 종류 하나만 만들고, 질문에는 첫 질문 지수가 붙는다(AI 를 한 번 더 부른다. 프롬프트 `prompts/first_question_index/default.md`). 백엔드는 경력에도 이 다섯 경로와 위의 학력 · 경력 요약을 부른다(사전 리포트, 질문 전체, 고른 질문 · 예상 꼬리질문만 다시 만들기, 질문과 함께 오지 않은 질문 스타일별 판).
 
 - 옛 브리핑(백엔드가 자료를 모아 보냈다)과 방향이 반대다. 백엔드는 지원자 pk 와 유형만 보내고(다시 만들기 둘 · 페르소나 판은 지금의 기본 질문 `questions` 도 싣는다), 그래프가 백엔드에 지원자 · 질문 유형 · JD · 생성 설정 · 페르소나를 묻는다(`app/dsagent/backend.py` → 백엔드의 `/internal/v1/...`).
 - 프롬프트는 백엔드의 프롬프트 표(`GET /internal/v1/prompts/{작업}`)가 먼저이고, 맞는 줄이 없으면 저장소 맨 위 `prompts/` 폴더의 파일이다([prompts.md](prompts.md) 5장). 표에 줄이 있으면 파일만 고쳐서는 바뀌지 않는다.

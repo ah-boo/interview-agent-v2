@@ -26,7 +26,7 @@
 | `llm.py` | 원본의 `app/llm.py` 를 다시 씀 | 모델 호출과 블라인드. 아래 "원본과 다른 점" |
 | `routes/auth.py` | 원본의 `app/routes/auth.py` 를 다시 씀 | 이 서버의 서버 사이 키로 늘 확인한다 |
 | `routes/experienced.py` | 원본의 `app/routes/experienced.py` 에서 면접 전 다섯 경로만 옮겨 적음 | 원본은 면접 뒤 리포트까지 한 파일이다. 면접 뒤 리포트의 경로는 들여오지 않았다: 백엔드는 지금처럼 `POST /internal/v1/reports` 를 부른다(API 명세 4.3 · 18.6) |
-| `career_summary.py` | 우리가 씀(원본에 없는 작업. 2026-12-27) | 학력 · 경력 요약: `POST /new_grad/career_summary` · `/experienced/career_summary`(API 명세 18.7). 지원자 조회 하나만 읽고 LLM 을 한 번 부른다. 답의 모양과 경로가 이 파일에 함께 있다 |
+| `career_summary.py` | 우리가 씀(원본에 없는 작업. 2026-12-27) | 학력 · 경력 요약: `POST /new_grad/career_summary` · `/experienced/career_summary`(API 명세 18.7). 지원자 조회 하나만 읽고 LLM 을 한 번 부른다(「앞선 기술면접 결과」 항목은 빼고 보낸다). 답의 모양과 경로가 이 파일에 함께 있다. 이 경로가 있는 Agent 를 백엔드보다 먼저 배포한다 |
 | `fake_answers.py` | 원본의 `tests/fakes.py` 에서 가져옴. 면접 뒤 리포트의 두 답(`evaluation_overview` · `evaluation_report`)과 `career_summary` 는 우리가 더했다 | fake 모델일 때의 답 |
 
 폴더 밖에서 잇는 곳: `app/main.py`(라우터 등록), `app/container.py`(`connect()` 호출), `app/api/errors.py`(오류를 `{code, message, details}` 로), `app/api/internal.py`(`X-API-Key` 도 받는 키 검사).
