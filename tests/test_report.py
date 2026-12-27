@@ -89,10 +89,10 @@ def test_quotes_are_matched_the_way_people_copy_them():
     out = competencies(req, [ReportSection(item_name="직무 전문성", strengths="s", quotes=kept + dropped)])
     assert out[0].evidence == ["임계 구역을 잡아 해결했습니다", "인터럽트의 경합조건이었고 임계구역을 잡아 해결했습니다…", "튀는 문제였는데 인터럽트의 경합 조건이었고"]
 
-    # 확인할 점의 인용은 근거로 든 발화가 있는 묶음에서만 찾는다
+    # 확인할 점: 번호를 틀리게 적었으면(5번) 인용이 실제로 든 답(3번)을 근거로 삼는다(2026-12-27. 전에는 맞는 인용을 지웠다)
     checks = check_results(req, [ReportCheck(order=1, status="CONFIRMED", finding="f", seqs=[2], quote="‘임계 구역을 잡아 해결했습니다’"),
                                  ReportCheck(order=2, status="CONFIRMED", finding="f", seqs=[5], quote="임계 구역을 잡아 해결했습니다")])
-    assert [(r.status.value, r.quote) for r in checks] == [("CONFIRMED", "임계 구역을 잡아 해결했습니다"), ("CONFIRMED", "")]
+    assert [(r.status.value, r.seqs, r.quote) for r in checks] == [("CONFIRMED", [2], "임계 구역을 잡아 해결했습니다"), ("CONFIRMED", [3], "임계 구역을 잡아 해결했습니다")]
 
 
 def test_check_results_need_evidence_from_the_candidate():
@@ -114,6 +114,23 @@ def test_check_results_need_evidence_from_the_candidate():
     unnumbered = [ReportCheck(status="CONFIRMED", finding="설명함", seqs=[2]), ReportCheck(status="PARTIAL", finding="일부", seqs=[4])]
     assert [r.status.value for r in check_results(two, unnumbered)] == ["CONFIRMED", "PARTIAL"]
     assert [r.status.value for r in check_results(two, unnumbered[:1])] == ["NOT_CONFIRMED", "NOT_CONFIRMED"]
+
+
+def test_a_real_quote_is_enough_when_the_model_leaves_out_the_numbers():
+    """원본 프롬프트는 발화 번호를 말하지 않는다. 번호가 없다고 모두 "확인 안 됨"이 되면 안 된다(2026-12-25)."""
+    items = [ReportCheck(order=1, status="CONFIRMED(확인됨)", finding="설명함", quote="“임계 구역을 잡아 해결했습니다”"),
+             ReportCheck(order=2, status="PARTIAL", finding="지어낸 인용", quote="제가 혼자 다 했습니다")]
+    out = check_results(_request(), items)
+    assert [(r.status.value, r.seqs, r.quote) for r in out] == [
+        ("CONFIRMED", [4], "임계 구역을 잡아 해결했습니다"), ("NOT_CONFIRMED", [], "")]
+
+    # 두 발화에 걸친 인용은 그 묶음의 번호를 모두 적는다. 면접위원의 말은 근거가 아니다
+    split = [{**TRANSCRIPT[0], "seq": 1, "speaker": "CANDIDATE", "text": "회사가 멀리 옮겨 가서"},
+             {**TRANSCRIPT[0], "seq": 2, "speaker": "CANDIDATE", "text": "이직을 결심했습니다."},
+             {**TRANSCRIPT[0], "seq": 3, "speaker": "INTERVIEWER", "text": "펌웨어를 맡으셨다는 말씀이군요."}]
+    items = [ReportCheck(order=2, status="CONFIRMED", finding="f", quote="멀리 옮겨 가서 이직을 결심"),
+             ReportCheck(order=1, status="CONFIRMED", finding="f", quote="펌웨어를 맡으셨다는 말씀")]
+    assert [(r.status.value, r.seqs) for r in check_results(_request(transcript=split), items)] == [("NOT_CONFIRMED", []), ("CONFIRMED", [1, 2])]
 
 
 _OVERVIEW = {"headline": "총평", "overall_comment": "차분하게 답했습니다. 고향이 부산이라고 말했습니다.", "strengths": ["논리적"],
@@ -140,6 +157,7 @@ async def test_real_call_path_sends_the_setting_and_masks_instead_of_failing(set
     for text in (overview, body):  # 프롬프트 글과 따로 지침 안에도 들어간다(표의 글을 고쳐도 남는다)
         assert '점수, 등급, 합격·불합격 의견은 쓰지 않는다.\\n' in text
     assert '"seq": 4' in overview and "[실제로 물은 질문" not in overview
+    assert "근거가 된 지원자 발화의 seq" in body and "근거가 된 지원자 발화의 seq" not in overview  # 확인할 점이 있는 둘째 호출에만
 
 
 async def test_table_prompt_for_the_interview_type_is_used(settings, providers):
@@ -192,3 +210,31 @@ async def test_banned_text_in_the_answer_never_leaves(settings, providers, blind
     c = (await container.graphs.report(_request())).content
     assert blind.check_obj(c.to_wire()) == []
     assert c.competencies[0].assessment.startswith("펌웨어를 맡았다.") and c.competencies[0].evidence  # 걸리지 않은 문장과 인용은 남는다
+
+
+
+def test_a_short_or_repeated_quote_alone_is_not_evidence():
+    """번호 없이 인용만 왔을 때(2026-12-27): 어느 답에나 있는 맞장구나 두 답에 똑같이 나온 말로는 "확인됨"이 되지 않는다."""
+    talk = [("INTERVIEWER", "공정 개선을 하셨나요?"), ("CANDIDATE", "네, 그렇습니다. 실험 설계는 제가 직접 했습니다."),
+            ("INTERVIEWER", "논문도 직접 쓰셨나요?"), ("CANDIDATE", "네, 그렇습니다. 실험 설계는 제가 직접 했습니다. 초안은 교수님이 쓰셨습니다.")]
+    req = _request(transcript=[{**TRANSCRIPT[0], "seq": n, "speaker": who, "text": text} for n, (who, text) in enumerate(talk, start=1)])
+
+    def one(**item) -> tuple:
+        r = check_results(req, [ReportCheck(order=1, finding="f", **{"status": "CONFIRMED", **item})])[0]
+        return r.status.value, r.seqs, r.quote
+
+    assert one(quote="네, 그렇습니다.") == ("NOT_CONFIRMED", [], "")  # 짧은 맞장구
+    assert one(quote="실험 설계는 제가 직접 했습니다") == ("NOT_CONFIRMED", [], "")  # 두 답에 똑같이 나온 말
+    assert one(quote="초안은 교수님이 쓰셨습니다") == ("CONFIRMED", [4], "초안은 교수님이 쓰셨습니다")
+    assert one(quote="네, 그렇습니다.", seqs=[2]) == ("CONFIRMED", [2], "네, 그렇습니다.")  # 번호를 적었으면 그 답을 본다
+    # 번호를 틀리게 적어도 인용이 실제로 든 답을 근거로 삼고, 맞는 인용을 지우지 않는다
+    assert one(quote="초안은 교수님이 쓰셨습니다", seqs=[2]) == ("CONFIRMED", [4], "초안은 교수님이 쓰셨습니다")
+
+
+def test_status_is_read_only_when_it_says_one_thing():
+    req, quote = _request(), "임계 구역을 잡아 해결했습니다"
+    read = {s: check_results(req, [ReportCheck(order=1, status=s, finding="f", seqs=[4], quote=quote)])[0].status.value
+            for s in ("확인됨", "**CONFIRMED**", "partial (일부 확인)", "CONFIRMED 아님", "CONFIRMED | PARTIAL | NOT_CONFIRMED",
+                      "NOT_CONFIRMED(확인 안 됨)", "")}
+    assert read == {"확인됨": "CONFIRMED", "**CONFIRMED**": "CONFIRMED", "partial (일부 확인)": "PARTIAL", "CONFIRMED 아님": "NOT_CONFIRMED",
+                    "CONFIRMED | PARTIAL | NOT_CONFIRMED": "NOT_CONFIRMED", "NOT_CONFIRMED(확인 안 됨)": "NOT_CONFIRMED", "": "NOT_CONFIRMED"}
