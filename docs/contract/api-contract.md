@@ -978,7 +978,9 @@
 { "applicant": { "…": "목록의 한 줄에서 questions · questionState · briefState · scheduleState · schedules 를 뺀 것" },
   "brief": { "headline": "전자공학 학사 · 회로설계 지원 · 학점 3.9 / 4.5", "points": ["…"], "checks": ["…"],
              "history": [ { "label": "학력", "text": "학사 · 한빛대학교 전자공학 · 2019-03 ~ 2027-02(졸업예정) · 학점 3.9 / 4.5" } ],
-             "excluded": ["생년월일", "국적", "학교지역"], "finalEducation": "학사 졸업예정", "totalCareer": "인턴 8개월" },
+             "excluded": ["생년월일", "국적", "학교지역"], "finalEducation": "학사 졸업예정", "totalCareer": "인턴 8개월",
+             "careerSummary": [ { "label": "학력", "text": "학사 · 한빛대학교 전자공학 · 2019-03 ~ 2027-02(졸업예정) · 학점 3.9 / 4.5" },
+                                { "label": "경력", "text": "누리전자(2025-07 ~ 2026-02): 전원 회로 시험 자동화 인턴" } ] },
   "briefInfo": { "regeneratedAt": null, "regeneratedBy": "", "changedAttachments": [], "stale": false,
                  "status": "SUCCEEDED", "generatedAt": "2026-11-28T09:10:41+09:00", "attempts": 1, "maxAttempts": 3, "nextRetryAt": null,
                  "showingPrevious": false, "needsRegeneration": false, "regenerationCause": null, "reason": "" },
@@ -1000,6 +1002,7 @@
 ```
 
 - `brief.history` 는 올린 줄에서 그대로 만든다(학력, 경력, 대내외활동, 수상, 어학 · 자격). `points` · `checks` 는 AI 가 만든 요약(4.1 의 `keyPoints` · `checkPoints`)이고 아직 만들지 않았으면 빈 배열이다. `headline` 은 AI 요약의 것이고, 없으면 올린 줄로 만든다. 기본사항이 없으면 `brief` 가 null 이다.
+- `brief.careerSummary`(2026-12-27 더함. 18.7): 사전 리포트의 "학력 · 경력 요약"에 보이는 줄 `[{ label, text }]`. 앞에는 `history` 의 학력 줄이 그대로 오고(학교명은 AI 에 보내지 않아 AI 가 쓰지 않는다), 그 뒤에 AI 가 경력 · 대내외활동을 항목마다 한 줄로 줄여 쓴 줄이 온다. 이때 `headline` 도 AI 가 쓴 한 줄이다. 아직 만들지 않았거나 만들지 못했으면 `null` 이고, 화면은 전처럼 `history` 의 학력 · 경력 줄을 보인다.
 - `brief.finalEducation` · `totalCareer`(2026-12-15 더함. 사전 리포트 칸 맨 위에 보인다): 올린 줄에서 서버가 만든 글.
   - `finalEducation`: 학력 줄 가운데 가장 높은 학력(박사 > 석사 > 학사 > 전문학사 > 그 밖)의 "학력 졸업여부"(예 `학사 졸업예정`). 학력 줄이 없으면 기본사항의 최종학력, 그것도 없으면 `""`.
   - `totalCareer`: 경력 줄의 입사년월 ~ 퇴직년월(재직 중이거나 퇴직년월이 없으면 이번 달까지)을 더한 기간 `n년 m개월` · `m개월`. 경력 줄이 모두 인턴이면 앞에 `인턴 `을 붙인다. 날짜가 없어 기간을 셀 수 없으면 `n건`, 경력 줄이 없으면 `없음`.
@@ -1309,6 +1312,7 @@
 
 - `brief` · `briefInfo` · `interviews[]` 는 10.2 와 같은 모양이다. `brief.history` 의 label 은 학력 · 근무경력 · 연구경력 · 활동 · 첨부파일이다.
   - `briefInfo.locked` · `lockedDate` · `interviews[].briefChanged`(2026-12-09 더함)는 10.2 와 같은 뜻이다. 경력은 면접일이 지난 지원자(`applicant.closed`)도 `locked` 다.
+  - `brief.careerSummary`(2026-12-27 더함. 18.7): 10.2 와 같다. AI 가 쓰는 줄의 label 은 근무경력 · 연구경력이다.
   - `brief.finalEducation` · `totalCareer`(2026-12-15 더함. 10.2 와 같은 자리): `finalEducation` 은 학력 줄 가운데 가장 높은 학위(박사(석박사통합 포함) > 석사 > 학사 > 전문학사 > 그 밖)의 "학위 졸업여부"(예 `박사 졸업`), 학력 줄이 없으면 `""`. `totalCareer` 는 근무경력 줄의 입사일 ~ 퇴사일(재직 중이거나 퇴사일이 없으면 이번 달까지)을 더한 기간 `n년 m개월` · `m개월`(연구경력은 세지 않는다. 경력에는 인턴 구분이 없다). 날짜가 없어 셀 수 없으면 `n건`, 근무경력 줄이 없으면 `없음`.
   - `briefInfo`(2026-12-05 바뀜. 새 DB 구상 `experienced-db.md` 3.13 · 3.14절): 사전 리포트의 상태(`status` · `generatedAt` · `attempts` · `maxAttempts` · `nextRetryAt` · `showingPrevious` · `reason`)를 10.2 와 같은 뜻으로 준다. `needsRegeneration` 은 늘 `false`, `regenerationCause` 는 늘 `null` 이다. `missingAttachments`(더함): 지금 쓰는 사전 리포트가 쓰지 못한 첨부파일의 파일 이름. `changedAttachments`: 지금 쓰는 사전 리포트를 만든 뒤에 추출 결과가 바뀐 첨부파일의 파일 이름, `stale` 은 그것이 하나라도 있는가.
   - `interviews[].questions[]` 의 `id` 는 글자다(`EQI` + 날짜 8자리 + 번호 8자리. 2026-12-05. 앞에는 그 면접의 질문 번호(숫자)였다). `lastAttemptedAt` 은 마지막으로 시도한 때다(서버의 줄에서 차례를 기다리는 동안에는 맡은 서버가 새로 적는다. 2026-12-25).
@@ -2058,3 +2062,34 @@ Agent 가 만드는 동안 읽는 조회다. 모두 GET 이고 10초 안에 답�
   - 얹는 것(2026-12-25): 관리자가 정한 리포트 작성(리포트 항목 · 항목마다 정리할 내용 · 작성 지침)대로 쓰기, 실제로 물은 질문, 프롬프트 표의 `evaluation_report` 프롬프트. 4.3 의 `reportSetting` · `askedQuestions` · `applicantDetailType` 과 `competencies` 의 `itemId` · `description` · `weakness` · `undetermined`.
   - 옮기지 않는 것: 음성을 60초씩 잘라 통째로 다시 받아 적기, AI 로 화자 다시 나누기(`report_diarize`), Agent 가 백엔드에 물어 오는 조회(리포트 지침 · 저장된 사전 리포트 · 면접 자료)와 작업 조회 · 콜백. 같은 값은 4.3 의 요청에 실려 온다.
 - 화면이 받는 경력 응답은 11.2 에 적었다(2026-12-24. 사전 리포트의 `keyCareers` · `verificationItems`, 질문의 `rationale`). 질문 선정 근거는 저장하고(`ITV_EXP_QST_DTL.RATNL`), 첫 질문 지수의 까닭(`reason`)은 저장하지 않는다(2026-12-24 정함).
+
+### 18.7 학력 · 경력 요약 (2026-12-27 더함)
+
+사전 리포트의 "학력 · 경력 요약"을 AI 가 쓴다(2026-12-27 사용자 결정: 지원자마다 한 번. 면접 종류마다 만들지 않는다). 새 Agent 의 원본에는 없는 작업이라 우리가 더했다. 프롬프트 작업 이름은 `career_summary` 이고, 프롬프트 표에는 유형 칸이 모두 비어 있는 줄 하나를 둔다(신입 · 경력이 같은 프롬프트를 쓴다).
+
+| 메서드 | 경로 | 하는 일 |
+| --- | --- | --- |
+| POST | `/new_grad/career_summary` | 신입 지원자의 한 줄 요약과 경력 · 대내외활동 줄 |
+| POST | `/experienced/career_summary` | 경력 지원자의 한 줄 요약과 근무경력 · 연구경력 줄 |
+
+요청은 지원자 pk 하나다(18.1 · 18.5 의 `applicant_id`). 유형은 받지 않는다: 신입인지 경력인지는 경로가 알려 주고, 상세 유형 · 면접 종류에 따라 달라지는 것이 없다.
+
+```json
+{ "applicant_id": "EX-2026-0004" }
+```
+
+```json
+{
+  "applicant_id": "EX-2026-0004",
+  "headline": "화학공학 석사 · 반도체 공정기술 경력",
+  "items": [ { "label": "근무경력", "text": "한빛반도체(2016-07 ~ 재직 중): 식각 공정 불량 분석과 수율 개선" } ]
+}
+```
+
+- Agent 는 지원자 조회(18.3) 하나만 읽고 AI 를 한 번 부른다. 면접 종류 · JD · 질문 유형은 보지 않는다.
+- `items[].label` 은 신입 `경력` · `대내외활동`, 경력 `근무경력` · `연구경력` 가운데 하나다. 다른 이름표의 줄과 글이 빈 줄은 Agent 가 빼고, 줄은 여섯 개까지만 둔다.
+- 학력 줄은 만들지 않는다. 학교명을 AI 에 보내지 않으므로(4.1) 학력 줄은 백엔드가 가져온 줄 그대로 쓴다.
+- `headline` 과 `items` 가 모두 비면 502 `EMPTY_RESULT` 다. 그 밖의 오류는 18.4 와 같다.
+- 백엔드는 공통 사전 리포트를 만들 때(지원자마다 한 번) 부르고, 그 줄의 내용 칸(`ITV_NEW_PRE_RPT.CONT` · `ITV_EXP_PRE_RPT.CONT`)에 `{ headline, career[{ label, text }] }` 로 저장한다(새 칸은 없다). 신입은 `pre_report` 보다 먼저 부른다.
+- 요약을 만들지 못하면 사전 리포트의 다시 시도 규칙(10장 · 11.3)대로 다시 부른다. 마지막 시도에서도 못 만들면 요약 없이 끝낸다: 사전 리포트를 실패로 치지 않고 내용 칸을 비워 두며, 화면은 가져온 줄을 보인다.
+- 화면이 받는 값은 `brief.headline` · `brief.careerSummary` 다(10.2 · 11.2).
