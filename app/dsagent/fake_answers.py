@@ -136,7 +136,17 @@ def evaluation_report(variables: dict) -> ReportBody:
     return ReportBody(sections=sections, verification_results=checks)
 
 
+def career_summary(v: dict):
+    """학력 · 경력 요약. 일부러 없는 이름표의 줄과 빈 줄을 끼우고 이름표를 거꾸로 적어, 검수 단계가 빼고 모으는지 보게 한다."""
+    from app.dsagent.career_summary import CareerLine, CareerSummaryOutput  # 경로가 든 파일이라 맨 위에서 들이면 서로 물린다
+
+    lines = [CareerLine(label=label, text=f"{label} 한 줄 요약") for label in reversed(v["labels"])]
+    lines += [CareerLine(label="학력", text="빠져야 하는 줄"), CareerLine(label=v["labels"][0], text=" ")]
+    return CareerSummaryOutput(headline="학력 · 경력 한 줄 요약", items=lines)
+
+
 ANSWER_MAKERS = {
+    "career_summary": career_summary,
     "key_career": key_career,
     "verification": verification,
     "question": question,
