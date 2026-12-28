@@ -96,6 +96,7 @@ class _Limited:
         self._consecutive_failures = 0
         self._open_until = 0.0  # 차단기가 열려 있는 시각(monotonic). 0이면 닫힘
         self._probing = False  # 쉬는 시간이 끝나 시험 호출이 나가 있다
+        self.limited_until = 0.0  # 429 를 받아 이때(monotonic)까지는 막혀 있을 것이다. 키 묶음이 다른 키를 먼저 고른다
         self.calls = 0
         self.failures = 0
         self.skipped = 0  # 차단기가 막아 부르지 않은 횟수
@@ -142,13 +143,22 @@ class _Limited:
                 log.warning("provider %s 차단: %.0f초 쉰 뒤 한 번 시험한다", self.config.role, self.config.cooldown_s)
             self._open_until = time.monotonic() + self.config.cooldown_s
 
-    def _rest_for(self, exc: Exception, rested: list[float], timeout: float) -> float:
-        """429 를 받은 뒤 쉴 시간(초). 0 이면 더 기다리지 않는다: 429 가 아니거나, 세 번 쉬었거나, 너무 오래 쉬라고 하거나,
-        쉰 시간의 합이 호출의 제한 시간을 넘는다(면접 중의 짧은 호출)."""
-        if not self.rests_on_429 or not _rate_limited(exc) or len(rested) >= len(RATE_LIMIT_RESTS_S):
-            return 0.0
-        rest = _retry_after(exc) or RATE_LIMIT_RESTS_S[len(rested)]
-        return 0.0 if rest > MAX_REST_S or sum(rested) + rest > timeout else rest
+    def _on_rate_limit(self, exc: Exception, rested: list[float], timeout: float) -> tuple[float, bool]:
+        """429 를 받은 뒤 (줄이 쉴 시간, 이 호출을 다시 부를지). 429 가 아니면 (0, False).
+
+        다시 부르지 않는 때: 세 번 쉬었거나, 너무 오래 쉬라고 하거나, 쉰 시간의 합이 호출의 제한 시간을 넘는다
+        (면접 중의 짧은 호출). 그때도 줄은 쉰다."""
+        if not self.rests_on_429 or not _rate_limited(exc):
+            return 0.0, False
+        if self._probing and time.monotonic() >= self._open_until:  # 시험 호출의 429 는 LLM 이 살아 있다는 답이다: 차단을 푼다
+            self._consecutive_failures = 0
+            self._open_until = 0.0
+        step = RATE_LIMIT_RESTS_S[min(len(rested), len(RATE_LIMIT_RESTS_S) - 1)]
+        asked = _retry_after(exc) or step
+        self.limited_until = time.monotonic() + asked
+        if asked > MAX_REST_S:
+            return step, False
+        return asked, len(rested) < len(RATE_LIMIT_RESTS_S) and sum(rested) + asked <= timeout
 
     async def _run(self, call: Callable[[], Awaitable[T]], *, timeout_s: float | None = None,
                    max_retries: int | None = None, queue_timeout_s: float | None = None) -> T:
@@ -168,7 +178,7 @@ class _Limited:
         attempt = 0
         rested: list[float] = []  # 429 를 받고 쉰 시간들
         while attempt <= retries:
-            rest = 0.0
+            rest, again = 0.0, False
             try:
                 self.waiting += 1
                 try:
@@ -194,7 +204,7 @@ class _Limited:
                     try:
                         result = await asyncio.wait_for(call(), timeout=timeout)
                     except Exception as exc:  # noqa: BLE001 - 쉴 시간만 정하고 아래에서 처리한다
-                        rest = self._rest_for(exc, rested, timeout)
+                        rest, again = self._on_rate_limit(exc, rested, timeout)
                         raise
                     finally:
                         self.last_latency_s = time.monotonic() - started
@@ -212,8 +222,8 @@ class _Limited:
                 raise
             except Exception as exc:  # noqa: BLE001 - provider 종류와 무관하게 재시도
                 last = exc
-                if self.rests_on_429 and _rate_limited(exc):
-                    if not rest:
+                if rest:  # 429
+                    if not again:
                         log.warning("provider %s 429: 더 기다리지 않는다(%d번 쉼)", self.config.role, len(rested))
                         break
                     rested.append(rest)
