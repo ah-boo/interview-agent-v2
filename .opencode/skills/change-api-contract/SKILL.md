@@ -28,7 +28,7 @@ API 명세 원본은 세 레포 공통 문서의 `03-api-contract.md`다. 이 �
    - `app/schemas/` — `internal.py`(4장), `backend.py`(5장), `ws.py`(3장 이벤트 만들기 함수), `common.py`(열거형)
    - 구현: `app/api/internal.py`, `app/live/`, `app/backend/client.py`(fake 포함), `app/demo/data.py`(데모 context)
    - 테스트: `tests/test_api_backend.py`(REST 필드 이름), `tests/test_ws.py`(이벤트 모양), 백엔드 요청 모양
-   - 18장은 따로다: 타입은 `app/dsagent/schemas/`, 경로는 `app/dsagent/routes/`, 테스트는 `tests/test_dsagent_new_grad.py` · `tests/test_dsagent_experienced.py`. 들여온 코드라 여기서 고치지 않고 원본을 만든 쪽과 맞춘 뒤 `scripts/sync_dsagent.py` 로 다시 받는다(`app/dsagent/README.md`)
+   - 18장은 따로다: 타입은 `app/dsagent/schemas/`, 경로는 `app/dsagent/routes/`, 테스트는 `tests/test_dsagent_new_grad.py` · `tests/test_dsagent_experienced.py` · `tests/test_dsagent_career_summary.py`. 들여온 파일은 여기서 고치지 않고 원본을 만든 쪽과 맞춘 뒤 `scripts/sync_dsagent.py` 로 다시 받는다. 우리 파일(`app/dsagent/routes/experienced.py`, 18.7 의 `app/dsagent/career_summary.py`)은 여기서 고친다(`app/dsagent/README.md`)
    - `docs/open-questions.md`에서 해결된 항목 지우기
 5. 배포 순서는 아래 "배포 순서"를 따른다.
 

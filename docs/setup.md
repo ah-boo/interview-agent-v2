@@ -52,7 +52,7 @@ curl -X POST http://localhost:8000/new_grad/pre_report -H "X-API-Key: dev-intern
 
 ## 4. 사내 모델 연결
 
-[providers.md](providers.md)를 따른다. 요약: `config/providers.yaml`(또는 `PROVIDERS__…` 환경변수)에서 `impl`, `model`, `options.base_url`을 바꾸고 키를 환경변수에 넣는다.
+[providers.md](providers.md)를 따른다. 요약: `config/providers.yaml`(또는 `PROVIDERS__…` 환경변수)에서 `impl`, `model`, `options.base_url`을 바꾸고 키를 환경변수에 넣는다. `PROVIDERS__…` 와 키를 `.env` 에 적었으면 `.venv/Scripts/python -m uvicorn app.main:app --port 8000 --env-file .env` 로 띄운다(안 붙이면 오류 없이 fake 모델로 돈다). 붙었는지는 `GET /health` 의 `models` 로 본다.
 
 사내 LLM 은 키마다 호출 제한이 있다(2026-11-29). 붙일 때 같이 정한다(넣는 줄은 [providers.md](providers.md)):
 
