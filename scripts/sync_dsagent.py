@@ -9,6 +9,8 @@
   원본의 `app/llm.py` · `app/routes/auth.py` · `app/routes/experienced.py` · `tests/fakes.py` 가 바뀌었으면 사람이 보고 옮긴다.
   (`routes/experienced.py` 는 원본이 면접 뒤 리포트까지 한 파일이라 면접 전 다섯 경로만 옮겨 적었다)
 - 들여오는 범위를 넓힐 때(경력의 면접 중 · 면접 뒤 등)는 아래 두 목록에 더한다.
+- **다시 받은 뒤에 손으로 다시 적용할 두 파일(2026-12-28)**: `graphs/new_grad/pre_question.py`(② · ③ 단계가 `per_type.py` 를 부르게),
+  `schemas/api.py`(`QuestionShortage` 와 신입 질문 응답의 `shortages`). git diff 로 지워진 줄을 보고 되돌린다. 빠뜨리면 pytest 가 실패한다.
 """
 
 from __future__ import annotations
