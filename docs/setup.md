@@ -64,16 +64,16 @@ curl -X POST http://localhost:8000/new_grad/pre_report -H "X-API-Key: dev-intern
 
 ```
 LLM_SERIAL=redis                 # 서버가 하나뿐이면 process
-LLM_MIN_INTERVAL_S=2             # 앞 호출이 끝나고 다음 호출까지(초). 하나씩 불러도 429 가 나서 둔다(2026-12-28)
+LLM_MIN_INTERVAL_S=1             # 앞 호출이 끝나고 다음 호출까지(초). 하나씩 불러도 429 가 나서 둔다. 1 은 사내 시험으로 정한 값(2026-12-28)
 # LLM_SERIAL_PER=key             # 잠김이 키 단위인 것을 확인했을 때만(키마다 한 줄)
 STATE_REDIS_URL=redis://<host>:6379/0      # Sentinel 이면 아래 5장의 STATE_REDIS_SENTINELS …
 ```
 
 처음 켤 때 볼 것(실제 Redis 로는 확인하지 못했다):
 
-- 시작 로그에 `LLM 을 한 번에 하나만 부른다: redis, 줄=all, 간격=2초` 가 찍히는지.
+- 시작 로그에 `LLM 을 한 번에 하나만 부른다: redis, 줄=all, 간격=1초` 가 찍히는지.
 - 사전 리포트를 하나 만들어, 모델 호출이 하나씩 나가는지(모델 서버의 기록)와 잠기지 않는지.
-- 로그의 `429: … 초 쉬고 다시 부른다` 가 몇 번 나오는지. 잦으면 `LLM_MIN_INTERVAL_S` 를 늘린다. `429: 더 기다리지 않는다` 가 나오면 그 요청은 실패하고 백엔드가 5분 뒤 다시 한다.
+- 로그의 `429: … 초 쉬고 다시 부른다` 가 몇 번 나오는지. 잦으면 `LLM_MIN_INTERVAL_S` 를 2 로 늘린다. `429: 더 기다리지 않는다` 가 나오면 그 요청은 실패하고 백엔드가 5분 뒤 다시 한다.
 - 서버 두 대에 요청을 하나씩 보내 서로 기다리는지. Redis 에 `<STATE_KEY_PREFIX>:llm-gate` 열쇠가 부르는 동안만 있는지.
 - Redis 를 잠깐 끊으면 요청이 502 로 실패하고(모델을 부르지 않는다), 다시 붙으면 되는지.
 - 백엔드의 Agent 대기 시간(`briefing-seconds`)을 올렸는지. 백엔드 서버가 여러 대이거나 면접 방과 겹치면 줄을 서다 시간 초과로 실패할 수 있다.
