@@ -47,11 +47,11 @@
 | `app/backend/` | 백엔드 호출(http \| fake), 재시도 큐 | `BackendClient`, `BackendOutbox` |
 | `app/api/` | 내부 REST와 오류 형식 | - |
 | `app/demo/` | fake용 대본·데모 데이터·합성 PCM | - |
-| `app/dsagent/` | 새 Agent 에서 들여온 코드(신입 · 경력의 사전 리포트 · 질문. API 명세 18장). 프롬프트 파일은 저장소 맨 위 `prompts/` | `app/dsagent/routes/new_grad.py` · `app/dsagent/routes/experienced.py` 의 `router`, `connect()` |
+| `app/dsagent/` | 새 Agent 에서 들여온 코드(신입 · 경력의 사전 리포트 · 질문. API 명세 18장). 프롬프트 파일은 저장소 맨 위 `prompts/` | `app/dsagent/routes/new_grad.py` · `app/dsagent/routes/experienced.py` · `app/dsagent/career_summary.py` 의 `router`, `connect()` |
 | `config/` | `providers.yaml`, `blind_rules.yaml` | - |
 
 - 객체 조립은 `app/container.py` 한 곳에서 한다. 다른 곳에서 전역 싱글턴을 만들지 않는다.
-- **`app/dsagent/` 는 예외다.** 다른 팀의 코드를 원본 모양 그대로 들여와, 모듈 전역 설정과 함수 직접 호출 · snake_case JSON 을 쓴다. 들여온 파일은 여기서 고치지 않고 `scripts/sync_dsagent.py` 로 다시 받는다. 이 서버와 잇는 것은 `app/dsagent/__init__.py` · `app/dsagent/llm.py` · `app/dsagent/routes/auth.py` 에서만 한다(손으로 옮겨 적은 `app/dsagent/routes/experienced.py` · `app/dsagent/fake_answers.py` 도 우리 파일이다). 그래도 2장은 지킨다: 모델 호출과 블라인드 검사는 `app/dsagent/llm.py` 의 `generate()` 한 곳을 지나고, 거기서 provider 로 부른다. 무엇이 원본이고 무엇을 바꿨는지는 `app/dsagent/README.md`.
+- **`app/dsagent/` 는 예외다.** 다른 팀의 코드를 원본 모양 그대로 들여와, 모듈 전역 설정과 함수 직접 호출 · snake_case JSON 을 쓴다. 들여온 파일은 여기서 고치지 않고 `scripts/sync_dsagent.py` 로 다시 받는다. 이 서버와 잇는 것은 `app/dsagent/__init__.py` · `app/dsagent/llm.py` · `app/dsagent/routes/auth.py` 에서만 한다(손으로 옮겨 적은 `app/dsagent/routes/experienced.py` · `app/dsagent/fake_answers.py` 와 우리가 만든 `app/dsagent/career_summary.py` · `app/dsagent/prompt_guard.py` 도 우리 파일이다). 그래도 2장은 지킨다: 모델 호출과 블라인드 검사는 `app/dsagent/llm.py` 의 `generate()` 한 곳을 지나고, 거기서 provider 로 부른다. 무엇이 원본이고 무엇을 바꿨는지는 `app/dsagent/README.md`.
 - 의존 방향: `api`·`live` → `graphs` → `prompts`·`providers`·`blind`. 아래 폴더가 위 폴더를 import하지 않는다.
 - 설정값을 더할 때는 해당 섹션 클래스에만 넣고, README의 환경변수 표와 관련 문서를 같이 고친다.
 
@@ -93,7 +93,7 @@
 
 1. 원본은 세 레포 공통 문서의 `03-api-contract.md`이고, 이 레포의 `docs/contract/api-contract.md`는 복사본이다.
 2. 바꿔야 하면 먼저 제안을 올린다(무엇을, 왜, 어느 레포가 영향을 받는지). 세 명이 합의한 뒤에 고친다.
-3. 합의되면 API 명세 네 개(원본과 세 레포의 복사본)를 **같은 날** 같은 내용으로, 문서만 담은 PR로 먼저 올린다(제목에 `[API 변경]`, 세 명 모두 확인). 이 레포의 코드(`app/schemas/`, 구현, 테스트: `tests/test_api_backend.py`, `tests/test_ws.py`의 모양 검사. 18장은 `app/dsagent/schemas/` 와 `tests/test_dsagent_new_grad.py` · `tests/test_dsagent_experienced.py`)는 그 뒤에 따로 올리고, 다른 레포와 같은 날이 아니어도 된다.
+3. 합의되면 API 명세 네 개(원본과 세 레포의 복사본)를 **같은 날** 같은 내용으로, 문서만 담은 PR로 먼저 올린다(제목에 `[API 변경]`, 세 명 모두 확인). 이 레포의 코드(`app/schemas/`, 구현, 테스트: `tests/test_api_backend.py`, `tests/test_ws.py`의 모양 검사. 18장은 `app/dsagent/schemas/` 와 `tests/test_dsagent_new_grad.py` · `tests/test_dsagent_experienced.py` · `tests/test_dsagent_career_summary.py`)는 그 뒤에 따로 올리고, 다른 레포와 같은 날이 아니어도 된다.
 4. 필드를 더하는 것은 기능 플래그 없이 가능하다(받는 쪽이 모르는 필드는 무시한다: `CamelModel`의 `extra="ignore"`. `null`로 온 칸은 오지 않은 것으로 보고 기본값을 쓴다. 꼭 있어야 하는 칸이 `null`이면 형식 오류다. `app/schemas/common.py`, 2026-12-06). 이름을 바꾸거나 지우는 것은 받는 쪽이 먼저 둘 다 받게 한 뒤에 한다.
 5. API 명세에 없는데 이 레포가 정해서 쓰는 것은 `docs/open-questions.md`에 적고 API 명세에 더해 달라고 제안한다. (`blind/check` 응답 모양과 `/internal/v1/stats`는 그렇게 API 명세 4장에 들어갔다.)
 
@@ -129,8 +129,8 @@
 - 신입(`NEW_GRAD`) 면접은 면접 방이 없어 실시간 기능을 쓰지 않는다(API 명세 7장. 실시간 기능을 쓰는지는 에이전트의 `liveEnabled` 가 정하고 신입은 켤 수 없다. 옛 백엔드 설정 `app.live.*` 는 없다). 그런 면접은 방 정보 조회·WebSocket·`finalize` 호출이 오지 않고 사전 리포트 · 질문 요청(`/new_grad/` 아래. API 명세 18장)만 온다. 경력(`EXPERIENCED`)은 실시간 기능을 쓴다.
 - **API 명세의 선택 항목을 모두 반영했다(2026-12-06)**: 방 정보의 `persona`(면접 중 꼬리질문의 묻는 방식), `/health`의 `llmStatus`·`sttStatus`. 사전 리포트 요청의 선택 항목(`applicantType` · `predictedFollowUps` 등)은 그 경로와 함께 없어졌다(2026-12-24). 가짜 모델로 확인했고, 면접 방의 흐름은 2026-12-24 에 외부의 실제 모델로도 돌려 봤다. Agent는 모르는 항목을 무시한다(`CamelModel`의 `extra="ignore"`). 기록은 `docs/open-questions.md` 6장에 있다.
 - **신입 사전 리포트 · 질문은 새 Agent 코드가 만든다(2026-12-24)**: `POST /new_grad/` 아래 다섯 경로가 있다(API 명세 18장, `app/dsagent/`). 백엔드에서 자료를 받아 오는 방식이라 `BACKEND_MODE=http` 여야 실제 지원자로 돈다. 백엔드는 신입에 이 다섯 경로와 아래의 학력 · 경력 요약을 부른다(사전 리포트, 처음부터 만드는 질문, 고른 질문 · 예상 꼬리질문만 다시 만들기, 판이 오지 않은 페르소나의 질문). 옛 경로(`/internal/v1/briefings` 아래)는 2026-12-24 에 지웠다. 사전 리포트의 "학력 · 경력 요약"은 따로 한 번 만든다(2026-12-27. `POST /new_grad/career_summary` · `/experienced/career_summary`. API 명세 18.7. 우리가 더한 `app/dsagent/career_summary.py`).
-- **경력 사전 리포트 · 질문도 새 Agent 코드가 만든다(2026-12-24)**: `POST /experienced/` 아래 다섯 경로가 있다(API 명세 18.5, `app/dsagent/routes/experienced.py`). 신입과 다른 것은 사전 리포트가 면접 종류 하나만 만드는 것과 질문마다 붙는 첫 질문 지수다. **백엔드는 경력에도 이 다섯 경로와 학력 · 경력 요약(`/experienced/career_summary`. 2026-12-27)을 부른다(사전 리포트, 처음부터 만드는 질문, 고른 질문 · 예상 꼬리질문만 다시 만들기, 판이 오지 않은 페르소나의 질문). 옛 경로(`/internal/v1/briefings` 와 그 아래 `follow-ups` · `restyle`)는 2026-12-24 에 그래프 · 프롬프트 · 가짜 응답 · 테스트까지 지웠다.** HR면접이 보는 기술면접의 결과는 지원자 조회의 `profile` 에 「앞선 기술면접 결과」 항목으로 온다(이 코드는 따로 다루지 않는다). 면접 중 · 면접 뒤 리포트 · 평가는 통째로 옮기지 않았고 `/internal/v1` 의 경로(`app/graphs/`)가 그대로 한다. 면접 뒤 리포트는 그 경로에 새 Agent 의 프롬프트(`evaluation_report`)와 입력을 얹었다(2026-12-25. `app/graphs/report.py`, `docs/prompts.md` 5장).
-- 연속으로 실패한 모델을 잠시 부르지 않는 차단기가 있다(`app/providers/base.py`). 주 모델이 실패하거나 느릴 때 대신 쓸 모델로 넘어가는 것도 있다(`app/providers/failover.py`. 값을 `.env`에 넣어야 돈다. `docs/providers.md`의 "대신 쓸 모델").
+- **경력 사전 리포트 · 질문도 새 Agent 코드가 만든다(2026-12-24)**: `POST /experienced/` 아래 다섯 경로가 있다(API 명세 18.5, `app/dsagent/routes/experienced.py`). 신입과 다른 것은 사전 리포트가 면접 종류 하나만 만드는 것과 질문마다 붙는 첫 질문 지수다. **백엔드는 경력에도 이 다섯 경로와 학력 · 경력 요약(`/experienced/career_summary`. 2026-12-27)을 부른다(사전 리포트, 처음부터 만드는 질문, 고른 질문 · 예상 꼬리질문만 다시 만들기, 판이 오지 않은 페르소나의 질문). 옛 경로(`/internal/v1/briefings` 와 그 아래 `follow-ups` · `restyle`)는 2026-12-24 에 그래프 · 프롬프트 · 가짜 응답 · 테스트까지 지웠다.** HR면접이 보는 기술면접의 결과는 지원자 조회의 `profile` 에 「앞선 기술면접 결과」 항목으로 온다(사전 리포트 · 질문은 따로 다루지 않고, 학력 · 경력 요약은 이 항목을 빼고 만든다). 면접 중 · 면접 뒤 리포트 · 평가는 통째로 옮기지 않았고 `/internal/v1` 의 경로(`app/graphs/`)가 그대로 한다. 면접 뒤 리포트는 그 경로에 새 Agent 의 프롬프트(`evaluation_report`)와 입력을 얹었다(2026-12-25. `app/graphs/report.py`, `docs/prompts.md` 5장).
+- 연속으로 실패한 모델을 잠시 부르지 않는 차단기가 있다(`app/providers/base.py`). 주 모델이 실패하거나 느릴 때 대신 쓸 모델로 넘어가는 것도 있다(`app/providers/failover.py`. 값을 환경변수로 줘야 돈다. `docs/providers.md`의 "대신 쓸 모델").
 - **사내 LLM 은 동시에 부르면 10분쯤 잠긴다(2026-12-24)**: `LLM_SERIAL`(off · process · redis)을 켜면 모든 LLM 호출이 문 하나를 지나 한 번에 하나만 나간다(`app/providers/serial.py`, `docs/concurrency.md` 2장). 그래프의 동시 실행은 그대로 둔다(들여온 코드를 고치지 않는다). 하나씩 불러도 잦으면 429 가 나므로 `LLM_MIN_INTERVAL_S` 로 간격을 두고, LLM 의 429 는 실패로 세지 않고 쉬었다가 다시 부른다(2026-12-28). 모델을 부르는 새 길을 만들 때도 `LLMProvider.complete()` 를 거쳐야 이 문을 지난다.
 
 ## 10. 문서 위치

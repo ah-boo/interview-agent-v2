@@ -17,7 +17,7 @@ python -m venv .venv
 .venv/Scripts/python -m pip install -r requirements-dev.txt     # 리눅스·맥: .venv/bin/python
 
 .venv/Scripts/python -m pytest                                  # 테스트
-.venv/Scripts/python -m uvicorn app.main:app --port 8000        # 서버
+.venv/Scripts/python -m uvicorn app.main:app --port 8000        # 서버(.env 를 만들었으면 --env-file .env 를 붙인다)
 
 curl http://localhost:8000/health                               # {"status":"UP","llm":"fake","stt":"fake","llmStatus":"OK","sttStatus":"OK",...}
 .venv/Scripts/python scripts/ws_demo_client.py --turns 6 --finalize   # 합성 음성을 보내고 이벤트를 출력
@@ -26,13 +26,13 @@ curl http://localhost:8000/health                               # {"status":"UP"
 .venv/Scripts/python scripts/eval_followup.py                   # 저장된 대화로 꼬리 질문을 방식별로 나란히
 ```
 
-fake일 때 일어나는 일: fake STT는 음성 내용을 읽지 못하므로 `app/demo/script.py`의 면접 대본을 청크마다 한 줄씩 돌려준다. fake LLM은 프롬프트의 `<task>` 태그를 보고 규칙으로 모양이 맞는 결과를 낸다(품질이 아니라 흐름 확인용). fake 백엔드는 데모 context를 돌려주고 저장 요청은 로그로만 남긴다. 사전 리포트 · 질문(`/new_grad` · `/experienced`)은 fake 일 때 모델을 부르지 않고 `app/dsagent/fake_answers.py` 의 정해진 답과 `app/dsagent/mock_backend.py` 의 예시 지원자(신입 `A-NEW-001`, 경력 `A-EXP-001`)로 돈다.
+fake일 때 일어나는 일: fake STT는 음성 내용을 읽지 못하므로 `app/demo/script.py`의 면접 대본을 청크마다 한 줄씩 돌려준다. fake LLM은 프롬프트의 `<task>` 태그를 보고 규칙으로 모양이 맞는 결과를 낸다(품질이 아니라 흐름 확인용). fake 백엔드는 데모 context를 돌려주고 저장 요청은 로그로만 남긴다. 사전 리포트 · 질문(`/new_grad` · `/experienced`)은 fake 일 때 모델을 부르지 않고 `app/dsagent/fake_answers.py` 의 정해진 답과 `app/dsagent/mock_backend.py` 의 예시 지원자(신입 `A-NEW-001`, 경력 `A-EXP-001`)로 돈다. 면접 뒤 리포트도 `app/dsagent/fake_answers.py` 의 답을 쓴다.
 
 사내 모델을 붙이는 법은 [docs/providers.md](docs/providers.md), 설치와 실행 상세는 [docs/setup.md](docs/setup.md).
 
 ## 환경변수
 
-값이 없으면 개발 기본값으로 돈다. `.env` 파일도 읽는다(`.env.example` 참고).
+값이 없으면 개발 기본값으로 돈다. 아래 표의 값은 `.env` 파일에서도 읽는다(`.env.example` 참고). **모델 설정(`PROVIDERS__…`)과 모델 키(`LLM_API_KEY` · `STT_API_KEY` 등)는 환경변수에서만 읽는다.** `.env` 에 적었으면 서버를 `--env-file .env` 로 띄운다. 안 붙이면 오류 없이 fake 모델로 돈다.
 
 | 변수 | 기본값 | 설명 |
 | --- | --- | --- |
@@ -43,6 +43,7 @@ fake일 때 일어나는 일: fake STT는 음성 내용을 읽지 못하므로 `
 | `APP_INSTANCE_ID` | (무작위) | 서버가 여러 대일 때 인스턴스 이름 |
 | `BACKEND_MODE` | `fake` | `fake`(단독 실행) \| `http`. 사전 리포트 · 질문이 지원자 자료를 읽어 오는 곳도 이 값이 정한다(`fake` 면 Agent 안의 예시 지원자) |
 | `BACKEND_BASE_URL` | `http://localhost:8080` | 백엔드 주소(`/internal/v1`은 붙이지 않는다) |
+| `BACKEND_PROMPT_SOURCE` | `backend` | 사전 리포트 · 질문 · 면접 뒤 리포트의 프롬프트를 읽는 곳. `backend`(백엔드의 프롬프트 표를 먼저 묻고 없으면 파일) \| `file`(파일만). [docs/prompts.md](docs/prompts.md) |
 | `PROVIDERS_FILE` | `config/providers.yaml` | 모델 설정 파일 |
 | `PROVIDERS__<종류>__<역할>__<키>` | - | 모델 설정 덮어쓰기. 예: `PROVIDERS__LLM__FAST__IMPL=openai_compatible` |
 | `LLM_API_KEY`, `STT_API_KEY` | - | 모델 API 키(`options.api_key_env`로 이름을 바꿀 수 있다) |

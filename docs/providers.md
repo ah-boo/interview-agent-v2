@@ -26,7 +26,7 @@
 
 | 종류 | impl | 파일 | 설명 |
 | --- | --- | --- | --- |
-| LLM | `fake` | `fake_llm.py`, `fake_responses.py` | 프롬프트의 `<task>`를 보고 규칙으로 답한다. `options.latency_ms`로 지연 흉내. 사전 리포트 · 질문(새 Agent)은 fake 일 때 이 구현을 부르지 않고 `app/dsagent/fake_answers.py` 의 답을 쓴다(지연 흉내 · 호출 수 · `LLM_SERIAL` 이 걸리지 않는다) |
+| LLM | `fake` | `fake_llm.py`, `fake_responses.py` | 프롬프트의 `<task>`를 보고 규칙으로 답한다. `options.latency_ms`로 지연 흉내. 사전 리포트 · 질문과 면접 뒤 리포트는 fake 일 때 이 구현을 부르지 않고 `app/dsagent/fake_answers.py` 의 답을 쓴다(지연 흉내 · 호출 수 · `LLM_SERIAL` 이 걸리지 않는다) |
 | LLM | `openai_compatible` | `openai_compatible.py` | langchain-openai의 `ChatOpenAI`. OpenAI 형식 API |
 | LLM | `openai_http` | `openai_http.py` | 같은 형식을 httpx로 직접 부른다(openai SDK 불필요). 경로·인증 헤더·응답 위치를 options로 바꿀 수 있다 |
 | STT | `fake` | `fake_stt.py` | 데모 대본(`app/demo/script.py`)을 청크마다 한 줄씩 |
@@ -37,7 +37,7 @@
 
 ## 대신 쓸 모델 (2026-11-29)
 
-LLM 역할(`llm.fast`, `llm.quality`)마다 대신 쓸 모델을 하나 둘 수 있다(`fallback`). 키와 주소는 다른 모델과 같이 환경변수(`.env`)로만 준다. 화면이나 DB 에 두지 않는다.
+LLM 역할(`llm.fast`, `llm.quality`)마다 대신 쓸 모델을 하나 둘 수 있다(`fallback`). 키와 주소는 다른 모델과 같이 환경변수로만 준다(`.env` 에 적었으면 서버를 `--env-file .env` 로 띄운다). 화면이나 DB 에 두지 않는다.
 
 - 넘어가는 때: 원래 모델이 재시도를 다 쓰고도 실패했을 때, 연속 3번 실패해 쉬는 동안(`cooldown_s`).
 - **느려도 넘어간다**(면접 중의 꼬리 질문 · 다듬기 · 화자 판정은 늦게 오면 쓸모가 없다): 호출이 "그 호출의 제한 시간 × `slow_ratio`"(적어도 `slow_min_s` 초)보다 오래 걸린 것이 `slow_count` 번 이어지면 `slow_hold_s` 초 동안 대신 쓸 모델로 보낸다. 그 뒤 호출 하나가 원래 모델로 나가, 빠르면 돌아오고 또 느리면 바로 다시 넘어간다.
@@ -54,7 +54,7 @@ LLM 역할(`llm.fast`, `llm.quality`)마다 대신 쓸 모델을 하나 둘 수 
 
 ## 키 여러 개로 나눠 부르기 (2026-11-29)
 
-사내 LLM 은 키마다 호출 제한이 있다. 키를 하나로 돌릴지 둘로 돌릴지는 `.env` 에서 고른다. 키 값은 환경변수에만 둔다.
+사내 LLM 은 키마다 호출 제한이 있다. 키를 하나로 돌릴지 둘로 돌릴지는 환경변수로 고른다. 키 값은 환경변수에만 둔다.
 
 ```bash
 # 키 하나(지금까지와 같다)
@@ -77,7 +77,7 @@ LLM_API_KEY_2=<키 2>
 
 ## 3. 설정 방법
 
-YAML을 고치거나 환경변수로 덮어쓴다. 환경변수 이름은 `PROVIDERS__<종류>__<역할>__<키>[__<하위 키>]`이고 값은 YAML 규칙으로 읽는다(숫자·불리언 인식).
+YAML을 고치거나 환경변수로 덮어쓴다(`.env` 에 적기만 해서는 읽히지 않는다. 서버를 `--env-file .env` 로 띄운다). 환경변수 이름은 `PROVIDERS__<종류>__<역할>__<키>[__<하위 키>]`이고 값은 YAML 규칙으로 읽는다(숫자·불리언 인식).
 
 ```bash
 # 사내 LLM (OpenAI 형식)

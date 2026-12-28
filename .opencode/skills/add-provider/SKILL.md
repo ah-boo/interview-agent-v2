@@ -19,7 +19,7 @@ description: LLM·STT·임베딩 provider를 새로 더하거나, fake에서 사
 
 이미 있는 구현: `fake`, `openai_compatible`(langchain-openai), `openai_http`(httpx로 직접), `whisper_http`.
 
-1. `config/providers.yaml`의 해당 역할을 고치거나 환경변수로 덮어쓴다.
+1. `config/providers.yaml`의 해당 역할을 고치거나 환경변수로 덮어쓴다(`.env` 에 적었으면 서버를 `--env-file .env` 로 띄운다. 안 붙이면 fake 로 돈다).
    ```
    PROVIDERS__LLM__FAST__IMPL=openai_compatible
    PROVIDERS__LLM__FAST__MODEL=<모델 이름>
@@ -29,7 +29,7 @@ description: LLM·STT·임베딩 provider를 새로 더하거나, fake에서 사
 2. 경로·필드 이름·인증 헤더·응답 위치가 다르면 `options`로 바꾼다(각 구현 파일 맨 위 주석에 목록이 있다).
 3. `GET /health`의 `llm`, `stt` 값이 바뀐 impl 이름인지 본다.
 4. `scripts/ws_demo_client.py`로 실제 전사가 오는지, `POST /internal/v1/follow-ups/test`로 꼬리질문이 오는지 본다.
-5. 사내 LLM 은 동시에 부르면 10분쯤 잠긴다(2026-12-24): `LLM_SERIAL`(서버가 여럿이면 `redis`)을 켠다(`docs/concurrency.md` 2장). `max_concurrency`, `timeout_s`를 실제 응답 시간에 맞추고 `scripts/load_test.py`가 아니라 **실제 모델로** 방 몇 개를 돌려 본다(부하 테스트 스크립트는 fake 지연만 흉내 낸다).
+5. 사내 LLM 은 동시에 부르면 10분쯤 잠긴다(2026-12-24): `LLM_SERIAL`(서버가 여럿이면 `redis`)을 켠다. 하나씩 불러도 429 가 나면 `LLM_MIN_INTERVAL_S`(앞 호출이 끝난 뒤 다음 호출까지의 초)도 준다(`docs/concurrency.md` 2장). `max_concurrency`, `timeout_s`를 실제 응답 시간에 맞추고 `scripts/load_test.py`가 아니라 **실제 모델로** 방 몇 개를 돌려 본다(부하 테스트 스크립트는 fake 지연만 흉내 낸다).
 
 기본값(`providers.yaml`의 fake)은 바꾸지 않는다. 배포 환경의 환경변수나 배포용 YAML(`PROVIDERS_FILE`)로 바꾼다.
 
