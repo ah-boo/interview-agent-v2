@@ -162,3 +162,5 @@ def test_long_months_are_sent_as_years_and_raw_values_are_not_copied(settings, p
     system, user = (str(m.content) for m in llm.chat.seen[0][:2])
     assert '"총 경력(개월)": "14년 11개월"' in user and '"최대 공백 기간(개월)": "2년"' in user and '"졸업 후 경과(개월)": 11' in user
     assert "'Y' · 'N' 은 뜻으로 풀고" in system
+    # 인용 · 이름표 · 항목 이름은 글자가 달라지면 코드가 뺀다. 풀어 쓰라는 규칙이 여기에 걸리면 안 된다
+    assert "인용(quote · quotes)과 그 위치(source), 이름표(label), 항목 이름(item_name)" in system
