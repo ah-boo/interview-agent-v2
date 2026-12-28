@@ -7,7 +7,7 @@
     review        유형마다 설정한 수에서 자르고, 모자란 유형을 이유와 함께 돌려준다
 """
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.dsagent import llm
 from app.dsagent.domain import GenerationKey
@@ -22,8 +22,9 @@ NO_REASON = "이유가 적혀 있지 않습니다."
 class ShortageNote(BaseModel):
     """LLM 이 적은, 설정한 수를 채우지 못한 유형 한 건."""
 
-    question_type_code: str
-    reason: str = ""
+    # 둘 다 비어 와도 받는다: 이유 칸 하나 때문에 멀쩡한 질문까지 버리지 않는다
+    question_type_code: str | None = None
+    reason: str | None = None
 
 
 class PerTypeQuestionsOutput(QuestionsOutput):
@@ -31,6 +32,11 @@ class PerTypeQuestionsOutput(QuestionsOutput):
     model_config = ConfigDict(title="QuestionsOutput")
 
     shortages: list[ShortageNote] = Field(default_factory=list)
+
+    @field_validator("shortages", mode="before")
+    @classmethod
+    def _none_is_empty(cls, value: object) -> object:
+        return value or []
 
 
 async def make_drafts(
@@ -44,8 +50,21 @@ async def make_drafts(
     output = await llm.generate(
         "question", PerTypeQuestionsOutput, key=key, applicant=applicant, rules=rules, setting=setting, jd=jd
     )
-    reasons = {note.question_type_code: note.reason.strip() for note in output.shortages if note.reason.strip()}
+    reasons = {
+        note.question_type_code: note.reason.strip()
+        for note in output.shortages
+        if note.question_type_code and note.reason and note.reason.strip()
+    }
     return output.questions, reasons
+
+
+def target_count(rules: list[QuestionTypeRule], setting: GenerationSetting) -> int:
+    """이번에 목표로 한 전체 질문 수: 유형 수 × 설정한 수. 유형이 없으면 설정한 수(원본 방식)."""
+    return setting.max_questions * max(1, len(rules))
+
+
+def _norm(text: str | None) -> str:
+    return (text or "").strip().casefold()
 
 
 def review(
@@ -57,8 +76,12 @@ def review(
     """
     drafts = [draft for draft in drafts if draft.question.strip()]
     ordered_rules = sorted(rules, key=lambda rule: rule.priority)
+    # 모델이 적은 유형을 찾는다: 앞뒤 빈칸 · 대소문자는 보지 않고, code 대신 유형 이름을 적은 것도 받는다(code 가 먼저)
+    code_of = {_norm(rule.name): rule.code for rule in ordered_rules} | {_norm(rule.code): rule.code for rule in rules}
+    reasons = {code_of[_norm(code)]: reason for code, reason in reasons.items() if _norm(code) in code_of}
     by_type = {
-        rule.code: [draft for draft in drafts if draft.question_type_code == rule.code] for rule in ordered_rules
+        rule.code: [draft for draft in drafts if code_of.get(_norm(draft.question_type_code)) == rule.code]
+        for rule in ordered_rules
     }
 
     if not any(by_type.values()):
@@ -67,21 +90,21 @@ def review(
         shortages = [_shortage(rule, 0, setting, reasons) for rule in ordered_rules]
         return questions, "SHORT" if shortages else status, shortages
 
-    kept: list[QuestionDraft] = []
+    kept: list[tuple[str, QuestionDraft]] = []
     shortages: list[QuestionShortage] = []
     for rule in ordered_rules:
         mine = by_type[rule.code][: setting.max_questions]  # 유형을 알 수 없는 질문과 넘치는 질문은 여기서 빠진다
-        kept.extend(mine)
+        kept.extend((rule.code, draft) for draft in mine)
         if len(mine) < setting.max_questions:
             shortages.append(_shortage(rule, len(mine), setting, reasons))
 
     questions = []
-    for order, draft in enumerate(kept, start=1):
+    for order, (code, draft) in enumerate(kept, start=1):
         follow_ups = [text.strip() for text in draft.follow_ups if text.strip()]
         questions.append(
             GeneratedQuestion(
                 order=order,
-                question_type_code=draft.question_type_code,
+                question_type_code=code,  # 모델이 적은 글이 아니라 유형의 code
                 question=draft.question.strip(),
                 rationale=draft.rationale.strip(),
                 priority=order,  # 정렬한 순서가 곧 우선순위

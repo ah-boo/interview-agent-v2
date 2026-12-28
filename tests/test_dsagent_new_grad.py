@@ -303,6 +303,7 @@ def test_short_types_come_back_with_the_reason(settings, providers):
 
     assert [x["question"] for x in body["questions"]] == ["공백 1", "공백 2", "공백 3", "성과 하나"]  # 유형을 모르는 질문은 버린다
     assert body["status"] == "SHORT"
+    assert body["target"] == 9  # 유형 3개 × 설정 3: 백엔드가 이 값으로 목표 수를 맞춘다
     assert body["shortages"] == [
         {"question_type_code": "ACHIEVEMENT", "question_type_name": "성과 검증", "made": 1, "target": 3,
          "reason": "지원자 정보에 수치로 적은 성과가 한 건뿐입니다."},
@@ -312,3 +313,40 @@ def test_short_types_come_back_with_the_reason(settings, providers):
     # 신입 전용 프롬프트(prompts/question/NEW_GRAD/default.md)로 물었다
     system = next(str(m[0].content) for m in llm.chat.seen if '"title": "QuestionsOutput"' in str(m[0].content))
     assert "질문 생성 유형마다 질문을 3개씩" in system and '"shortages"' in system
+
+
+def test_type_written_loosely_still_counts_and_empty_reasons_do_not_fail(settings, providers):
+    """모델이 유형 code 를 빈칸 · 소문자 · 유형 이름으로 적어도 그 유형으로 세고, 이유 칸이 비어 와도 질문을 버리지 않는다."""
+    llm = _ByTask({
+        "QuestionsOutput": {
+            "questions": [
+                {"question_type_code": " career_gap ", "question": "공백 하나", "rationale": "근거"},
+                {"question_type_code": "성과 검증", "question": "성과 하나", "rationale": "근거"},
+            ],
+            "shortages": [
+                {"question_type_code": "achievement ", "reason": "성과가 한 건뿐입니다."},
+                {"question_type_code": None, "reason": None},
+                {"question_type_code": "COLLABORATION", "reason": None},
+            ],
+        },
+        "PersonaOutput": {"items": [{"question_id": str(n), "question": f"판 {n}"} for n in range(1, 3)]},
+    })
+    with _client_with(settings, providers, llm) as c:
+        r = c.post("/new_grad/pre_questions", json=_body(), headers=KEY)
+    assert r.status_code == 200, r.text
+    body = r.json()
+
+    assert [(x["question_type_code"], x["question"]) for x in body["questions"]] == [
+        ("CAREER_GAP", "공백 하나"), ("ACHIEVEMENT", "성과 하나"),
+    ]
+    assert [(s["question_type_code"], s["made"], s["reason"]) for s in body["shortages"]] == [
+        ("CAREER_GAP", 1, "이유가 적혀 있지 않습니다."),
+        ("ACHIEVEMENT", 1, "성과가 한 건뿐입니다."),
+        ("COLLABORATION", 0, "이유가 적혀 있지 않습니다."),
+    ]
+
+
+def test_shortages_may_come_as_null():
+    from app.dsagent.per_type import PerTypeQuestionsOutput
+
+    assert PerTypeQuestionsOutput.model_validate({"questions": [], "shortages": None}).shortages == []

@@ -173,6 +173,7 @@ class NewGradPreQuestionsResponse(BaseModel):
     shortages: list[QuestionShortage] = Field(
         default_factory=list, description="질문 수를 채우지 못한 유형 목록 (우선순위 순). 다 채웠으면 빈 목록"
     )
+    target: int = Field(default=0, description="이번에 목표로 한 전체 질문 수 (유형 수 × 생성 설정의 질문 수)")
 
 
 class ExperiencedPreQuestionsResponse(BaseModel):

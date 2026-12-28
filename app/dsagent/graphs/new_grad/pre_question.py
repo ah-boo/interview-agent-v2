@@ -131,4 +131,5 @@ async def run(
         questions=state["final_questions"],
         persona_statuses=state["persona_statuses"],
         shortages=state["shortages"],
+        target=per_type.target_count(state["rules"], state["setting"]),
     )
