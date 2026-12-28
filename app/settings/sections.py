@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -55,6 +56,14 @@ class ProviderSettings(BaseSettings):
     llm_serial: Literal["off", "process", "redis"] = "off"
     # all = 전체가 한 줄, key = 키마다 한 줄(잠김이 키 단위일 때만)
     llm_serial_per: Literal["all", "key"] = "all"
+    # 앞 호출이 끝난 때부터 다음 호출까지 적어도 이만큼(초). 0 = 끔. 분당 호출 수를 막는 LLM 에 쓴다. 줄(LLM_SERIAL)이 있어야 잴 수 있다
+    llm_min_interval_s: float = Field(default=0.0, ge=0, le=60)
+
+    @model_validator(mode="after")
+    def _interval_needs_a_line(self) -> "ProviderSettings":
+        if self.llm_min_interval_s and self.llm_serial == "off":
+            raise ValueError("LLM_MIN_INTERVAL_S 는 LLM_SERIAL(process · redis)을 켜야 쓸 수 있다.")
+        return self
 
 
 class AudioSettings(BaseSettings):

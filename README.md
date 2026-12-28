@@ -58,6 +58,7 @@ fake일 때 일어나는 일: fake STT는 음성 내용을 읽지 못하므로 `
 | `AUDIO_MIN_SILENCE_MS`, `AUDIO_MAX_CHUNK_MS`, `AUDIO_VAD_THRESHOLD_DB` … | `700`, `15000`, `-40` | 청크 기준. 전체는 [docs/audio-pipeline.md](docs/audio-pipeline.md) |
 | `LLM_SERIAL` | `off` | LLM 을 한 번에 하나만 부른다. `off` \| `process`(이 서버 안에서) \| `redis`(모든 서버 통틀어, `STATE_REDIS_*` 로 붙는다). 사내 LLM 은 동시에 부르면 잠긴다. [docs/concurrency.md](docs/concurrency.md) 2장 |
 | `LLM_SERIAL_PER` | `all` | `all`(전체가 한 줄) \| `key`(키마다 한 줄. 잠김이 키 단위일 때만) |
+| `LLM_MIN_INTERVAL_S` | `0` | 앞 LLM 호출이 끝난 때부터 다음 호출까지의 최소 간격(초). `0` 은 끔. `LLM_SERIAL` 을 켜야 쓸 수 있다. 분당 호출 수를 막는 사내 LLM 에 쓴다 |
 | `LIVE_MAX_ROOMS` | `40` | 인스턴스 하나가 받는 방 수 상한 |
 | `LIVE_STT_QUEUE_SOFT`, `LIVE_STT_QUEUE_HARD` | `3`, `8` | 방별 큐 역압 기준. [docs/concurrency.md](docs/concurrency.md) |
 | `LIVE_MAX_CHUNK_WAIT_S` | `20` | 이보다 오래 기다린 청크는 실시간 전사를 건너뛴다(사후 STT가 채운다) |

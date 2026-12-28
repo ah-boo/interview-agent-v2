@@ -49,7 +49,7 @@ class Container:
                 self._redis = build_redis_client(s.state)
             attach_gates([self.providers.llm_fast, self.providers.llm_quality],
                          self._redis if serial == "redis" else None, s.state.key_prefix,
-                         per_key=s.providers.llm_serial_per == "key")
+                         per_key=s.providers.llm_serial_per == "key", interval_s=s.providers.llm_min_interval_s)
         # 저장 방식으로 바꿀 때 암호화가 필요하면 audio_encrypt에 bytes -> bytes 함수를 넘긴다
         self.audio_store = audio_store or build_audio_store(s.audio, encrypt=audio_encrypt)
         self.hub = LocalHub(self.bus, s.state.key_prefix)
@@ -62,7 +62,7 @@ class Container:
     async def startup(self) -> None:
         p = self.settings.providers
         if p.llm_serial != "off":  # 로그 설정이 끝난 뒤라 여기서 알린다
-            log.info("LLM 을 한 번에 하나만 부른다: %s, 줄=%s", p.llm_serial, p.llm_serial_per)
+            log.info("LLM 을 한 번에 하나만 부른다: %s, 줄=%s, 간격=%g초", p.llm_serial, p.llm_serial_per, p.llm_min_interval_s)
         self.outbox.start()
         await self.audio_store.purge_expired()
 

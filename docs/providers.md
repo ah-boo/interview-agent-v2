@@ -18,6 +18,7 @@
 
 - 동시 실행 수는 **프로세스 전역** 세마포어다(방이 몇 개든 그 역할의 호출은 이 수를 넘지 않는다). 사내 모델 서버가 받을 수 있는 동시 요청 수에 맞춘다.
 - 재시도는 지수 백오프(`backoff_base_s` × 2ⁿ)다. 다 실패하면 `ProviderError`.
+- LLM 의 429 는 실패로 세지 않고 쉬었다가 다시 부른다(5 · 10 · 20초, `Retry-After` 가 있으면 그 값. [concurrency.md](concurrency.md) 2장).
 - 차단기: 연속으로 3번 실패하면(`health`가 `DOWN`) `cooldown_s`(기본 30초) 동안 모델을 부르지 않고 바로 실패한다(`ProviderDown`). 쉬는 시간이 지나면 호출 하나만 재시도 없이 시험해 보고, 성공하면 다시 평소대로 부른다. `cooldown_s: 0`이면 끈다. 죽은 모델을 청크마다 제한 시간까지 기다리면 방의 큐만 밀리기 때문이다.
 - `llm.fast`와 `llm.quality`에 같은 모델을 써도 된다. 나눈 이유는 면접 중 호출이 보고서 생성에 밀리지 않게 하기 위해서다.
 
@@ -69,7 +70,7 @@ LLM_API_KEY_2=<키 2>
 - 이름을 둘 이상 적으면 키마다 provider 를 하나씩 만들어 덜 바쁜 키로 보낸다(`app/providers/keypool.py`). 동시 호출 수 · 재시도 · 연속 실패 뒤 쉬기가 키마다 따로 돈다.
 - 동시에 나가는 호출은 많아야 "키의 수 × `max_concurrency`" 다. 사내 제한에 맞추려면 `max_concurrency` 를 같이 본다(기본은 `llm.quality` 4, `llm.fast` 16).
 - 사내 LLM 은 동시에 부르면 잠긴다(2026-12-24). 역할 · 키 · 서버를 통틀어 한 번에 하나만(또는 키마다 하나만) 부르게 하는 것은 `max_concurrency` 가 아니라 `LLM_SERIAL` · `LLM_SERIAL_PER` 이다(`app/providers/serial.py`, [concurrency.md](concurrency.md) 2장).
-- 연속 실패로 쉬는 키로는 보내지 않는다. 한 키로 간 호출이 실패해도 그 호출을 다른 키로 다시 보내지는 않는다.
+- 연속 실패로 쉬는 키로는 보내지 않는다. 429 를 받은 키는 쉴 시간(`Retry-After` 나 5 · 10 · 20초)이 지날 때까지 뒤로 미룬다. 한 키로 간 호출이 실패해도 그 호출을 다른 키로 다시 보내지는 않는다.
 - 백엔드가 동시에 만드는 수(`app.jobs.generation-parallel` · `app.briefing.night.parallel`)를 키의 수와 같게 맞춘다(키 둘이면 2). `LLM_SERIAL` 을 켰으면 1 로 둔다(`LLM_SERIAL_PER=key` 일 때만 키의 수).
 - 대신 쓸 모델(`fallback`)은 `options` 를 따르지 않으므로 키를 따로 적는다. 키를 여러 개 쓰려면 `fallback.options.api_key_envs` 에 적는다.
 - 키를 나눠 쓰는 것이 사내 정책으로 허용되는지는 Hub 담당에게 확인한다(공통 문서 `05-open-questions.md` 64번).

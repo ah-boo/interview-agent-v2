@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import logging
+import time
 
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import BaseMessage
@@ -57,11 +58,12 @@ class KeyPoolLLMProvider(LLMProvider):
         return self.members[0].chat_model()
 
     def _pick(self) -> int:
-        """쉬는 중(DOWN)이 아닌 키 가운데 지금 맡은 호출이 가장 적은 키. 같으면 돌아가며 고른다. 모두 쉬는 중이면 그 가운데서 고른다."""
-        n = len(self.members)
+        """쉬는 중(DOWN)이 아닌 키 가운데 429 로 막히지 않은(모두 막혔으면 가장 먼저 풀리는) 키, 그중 지금 맡은 호출이 가장 적은 키.
+        같으면 돌아가며 고른다. 모두 쉬는 중이면 그 가운데서 고른다."""
+        n, now = len(self.members), time.monotonic()
         order = [(self._turn + k) % n for k in range(n)]
         alive = [i for i in order if self.members[i].health != "DOWN"] or order
-        best = min(alive, key=lambda i: self._inflight[i])
+        best = min(alive, key=lambda i: (max(0.0, self.members[i].limited_until - now), self._inflight[i]))
         self._turn = (best + 1) % n
         return best
 

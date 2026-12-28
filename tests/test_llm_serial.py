@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import time
 from typing import Any
 
 import pytest
@@ -105,7 +106,7 @@ class _FakeLock:
 
 
 class _FakeRedis:
-    """redis.asyncio 클라이언트 가운데 우리가 쓰는 lock() 만 흉내 낸다."""
+    """redis.asyncio 클라이언트 가운데 우리가 쓰는 lock() · set(px) · pttl() 만 흉내 낸다."""
 
     def __init__(self) -> None:
         self.locks: dict[str, asyncio.Lock] = {}
@@ -113,10 +114,20 @@ class _FakeRedis:
         self.owner: dict[str, bytes | None] = {}  # 잠금 이름 → 잡은 쪽의 표
         self.down = False
         self.reply_delay = 0.0
+        self.until: dict[str, float] = {}  # 표 이름 → 저절로 지워지는 때(monotonic)
 
     def lock(self, name: str, timeout: float | None = None, **_: Any) -> _FakeLock:
         self.asked.append((name, timeout or 0.0))
         return _FakeLock(self, name)
+
+    async def set(self, name: str, value: bytes, px: int) -> None:
+        if self.down:
+            raise ConnectionError("redis 에 붙지 못함")
+        self.until[name] = time.monotonic() + px / 1000
+
+    async def pttl(self, name: str) -> int:
+        left = int((self.until.get(name, 0.0) - time.monotonic()) * 1000)
+        return left if left > 0 else -2
 
 
 async def _burst(*providers: LLMProvider, each: int = 3) -> None:
