@@ -6,13 +6,17 @@
 차단기: 연속으로 `DOWN_AFTER`번 실패하면(health = DOWN) `cooldown_s` 동안 모델을 부르지 않고 바로 `ProviderDown`을 낸다.
 쉬는 시간이 지나면 호출 하나만 시험 삼아 보낸다(재시도 없이). 성공하면 다시 열고, 실패하면 또 쉰다.
 죽은 모델을 청크마다 제한 시간까지 기다리며 두드리면 방의 큐만 밀리기 때문이다.
+
+429(호출이 너무 잦다)는 LLM 이 죽은 것이 아니다: 실패로 세지 않고(차단기 · 재시도 횟수와 상관없이) 쉬었다가 다시 부른다(2026-12-28).
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextvars
+import email.utils
 import logging
+import math
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -20,6 +24,8 @@ from typing import Any, Awaitable, Callable, TypeVar
 
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import BaseMessage
+
+from app.providers.serial import MAX_REST_S
 
 log = logging.getLogger(__name__)
 T = TypeVar("T")
@@ -38,6 +44,24 @@ class ProviderDown(ProviderError):
 
 
 DOWN_AFTER = 3  # 연속 실패가 이만큼이면 DOWN
+RATE_LIMIT_RESTS_S = (5.0, 10.0, 20.0)  # LLM 이 429 를 주면 이만큼씩 쉬고 다시 부른다(Retry-After 가 오면 그 값)
+
+
+def _rate_limited(exc: Exception) -> bool:
+    return 429 in (getattr(exc, "status_code", None), getattr(getattr(exc, "response", None), "status_code", None))
+
+
+def _retry_after(exc: Exception) -> float | None:
+    """429 답의 Retry-After(초 또는 날짜)를 초로. 없거나 읽을 수 없으면 None."""
+    raw = str((getattr(getattr(exc, "response", None), "headers", None) or {}).get("retry-after") or "").strip()
+    try:
+        seconds = float(raw)
+    except ValueError:
+        try:
+            seconds = email.utils.parsedate_to_datetime(raw).timestamp() - time.time()
+        except (TypeError, ValueError):
+            return None
+    return seconds if math.isfinite(seconds) and seconds > 0 else None
 
 
 @dataclass
@@ -55,8 +79,8 @@ class RoleConfig:
     options: dict[str, Any] = field(default_factory=dict)
 
 
-# 이 작업(task)이 LLM 문(app/providers/serial.py)에서 줄 선 시간의 합(초). 대신 쓸 모델의 "느림" 판정에서 뺀다:
-# 줄 선 것은 모델이 느린 것이 아니다
+# 이 작업(task)이 LLM 문(app/providers/serial.py)에서 줄 서거나 429 로 쉰 시간의 합(초). 대신 쓸 모델의 "느림" 판정에서 뺀다:
+# 기다린 것은 모델이 느린 것이 아니다
 GATE_WAIT_S: contextvars.ContextVar[float] = contextvars.ContextVar("llm_gate_wait_s", default=0.0)
 
 
@@ -64,6 +88,7 @@ class _Limited:
     """세마포어 + 제한 시간 + 재시도 + 차단기 + 상태 기록."""
 
     gate: Any = None  # LLM 을 한 번에 하나만 부르게 하는 문(app/providers/serial.py). 없으면 지금까지처럼 돈다
+    rests_on_429 = False  # True 면 429 를 실패로 세지 않고 쉬었다가 다시 부른다(LLM 만. 실시간 전사는 기다리면 방이 밀린다)
 
     def __init__(self, config: RoleConfig) -> None:
         self.config = config
@@ -117,6 +142,14 @@ class _Limited:
                 log.warning("provider %s 차단: %.0f초 쉰 뒤 한 번 시험한다", self.config.role, self.config.cooldown_s)
             self._open_until = time.monotonic() + self.config.cooldown_s
 
+    def _rest_for(self, exc: Exception, rested: list[float], timeout: float) -> float:
+        """429 를 받은 뒤 쉴 시간(초). 0 이면 더 기다리지 않는다: 429 가 아니거나, 세 번 쉬었거나, 너무 오래 쉬라고 하거나,
+        쉰 시간의 합이 호출의 제한 시간을 넘는다(면접 중의 짧은 호출)."""
+        if not self.rests_on_429 or not _rate_limited(exc) or len(rested) >= len(RATE_LIMIT_RESTS_S):
+            return 0.0
+        rest = _retry_after(exc) or RATE_LIMIT_RESTS_S[len(rested)]
+        return 0.0 if rest > MAX_REST_S or sum(rested) + rest > timeout else rest
+
     async def _run(self, call: Callable[[], Awaitable[T]], *, timeout_s: float | None = None,
                    max_retries: int | None = None, queue_timeout_s: float | None = None) -> T:
         probe = self._enter()
@@ -132,7 +165,10 @@ class _Limited:
         timeout = timeout_s if timeout_s is not None else self.config.timeout_s
         retries = self.config.max_retries if max_retries is None else max_retries
         last: Exception | None = None
-        for attempt in range(retries + 1):
+        attempt = 0
+        rested: list[float] = []  # 429 를 받고 쉰 시간들
+        while attempt <= retries:
+            rest = 0.0
             try:
                 self.waiting += 1
                 try:
@@ -157,10 +193,13 @@ class _Limited:
                     started = time.monotonic()
                     try:
                         result = await asyncio.wait_for(call(), timeout=timeout)
+                    except Exception as exc:  # noqa: BLE001 - 쉴 시간만 정하고 아래에서 처리한다
+                        rest = self._rest_for(exc, rested, timeout)
+                        raise
                     finally:
                         self.last_latency_s = time.monotonic() - started
-                        if gate is not None:
-                            await gate.release()
+                        if gate is not None:  # 429 면 줄 전체가 쉰다: 뒤에 선 호출이 바로 나가면 또 429 를 받는다
+                            await gate.release(rest)
                 finally:
                     self._semaphore().release()
                 self.calls += 1
@@ -173,17 +212,30 @@ class _Limited:
                 raise
             except Exception as exc:  # noqa: BLE001 - provider 종류와 무관하게 재시도
                 last = exc
+                if self.rests_on_429 and _rate_limited(exc):
+                    if not rest:
+                        log.warning("provider %s 429: 더 기다리지 않는다(%d번 쉼)", self.config.role, len(rested))
+                        break
+                    rested.append(rest)
+                    log.warning("provider %s 429: %.1f초 쉬고 다시 부른다(%d번째)", self.config.role, rest, len(rested))
+                    if self.gate is None:  # 문이 있으면 문이 쉰다
+                        await asyncio.sleep(rest)
+                        GATE_WAIT_S.set(GATE_WAIT_S.get() + rest)
+                    continue
                 self._record_failure()
                 log.warning("provider %s 실패 (%d/%d): %r", self.config.role, attempt + 1, retries + 1, exc)
                 if self._open_until:  # 방금 차단됐다: 남은 재시도는 하지 않는다
                     break
                 if attempt < retries:
                     await asyncio.sleep(self.config.backoff_base_s * (2 ** attempt))
+                attempt += 1
         raise ProviderError(f"{self.config.role}({self.config.impl}) 호출 실패: {last!r}") from last
 
 
 class LLMProvider(_Limited, ABC):
     """LLM. 구현은 LangChain ChatModel만 돌려주면 된다."""
+
+    rests_on_429 = True
 
     @abstractmethod
     def chat_model(self) -> BaseChatModel:
