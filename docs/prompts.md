@@ -93,6 +93,7 @@
 | --- | --- | --- |
 | `key_career` | 핵심 이력. 신입 · 경력 모두 면접 종류별 파일이 따로 있다 | `KeyCareerOutput` |
 | `verification` | 검증해야 할 내용 | `VerificationOutput` |
+| `career_summary` | 사전 리포트의 학력 · 경력 요약(한 줄 요약 + 경력 항목마다 한 줄. 지원자마다 한 번. 2026-12-27. API 명세 18.7). **우리가 쓴 파일**이다(원본에 없다). 신입 · 경력이 같은 프롬프트를 쓴다. 변수는 `applicant` · `labels`(줄에 붙일 수 있는 이름표) | `CareerSummaryOutput`(`app/dsagent/career_summary.py`) |
 | `question` | 질문 · 선정 근거 · 꼬리질문 · 평가 가이드 | `QuestionsOutput` |
 | `question_regenerate` | 질문 한 건 다시 | `QuestionDraft` |
 | `follow_up_regenerate` | 꼬리질문 한 건 다시 | `FollowUpRegenerateOutput` |
