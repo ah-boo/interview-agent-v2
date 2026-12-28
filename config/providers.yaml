@@ -72,7 +72,7 @@ embedding:
 #       max_tokens: 1024
 #     # 대신 쓸 모델(선택): 위 모델이 재시도를 다 쓰고도 실패하거나 연속 실패로 쉬는 동안 이 모델로 보낸다.
 #     # 적지 않은 값(max_concurrency, timeout_s 등)은 위 모델의 값을 따른다. options 는 따로 적는다.
-#     # .env 로만 넣을 때: PROVIDERS__LLM__FAST__FALLBACK__IMPL=openai_compatible
+#     # 환경변수로 넣을 때(.env 에만 적으면 읽지 않는다): PROVIDERS__LLM__FAST__FALLBACK__IMPL=openai_compatible
 #     #                   PROVIDERS__LLM__FAST__FALLBACK__MODEL=<대신 쓸 모델 이름>
 #     #                   PROVIDERS__LLM__FAST__FALLBACK__OPTIONS__BASE_URL=http://<host>/v1
 #     #                   PROVIDERS__LLM__FAST__FALLBACK__OPTIONS__API_KEY_ENV=LLM_FALLBACK_API_KEY
