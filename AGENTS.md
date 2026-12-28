@@ -51,7 +51,7 @@
 | `config/` | `providers.yaml`, `blind_rules.yaml` | - |
 
 - 객체 조립은 `app/container.py` 한 곳에서 한다. 다른 곳에서 전역 싱글턴을 만들지 않는다.
-- **`app/dsagent/` 는 예외다.** 다른 팀의 코드를 원본 모양 그대로 들여와, 모듈 전역 설정과 함수 직접 호출 · snake_case JSON 을 쓴다. 들여온 파일은 여기서 고치지 않고 `scripts/sync_dsagent.py` 로 다시 받는다. 이 서버와 잇는 것은 `app/dsagent/__init__.py` · `app/dsagent/llm.py` · `app/dsagent/routes/auth.py` 에서만 한다(손으로 옮겨 적은 `app/dsagent/routes/experienced.py` · `app/dsagent/fake_answers.py` 와 우리가 만든 `app/dsagent/career_summary.py` · `app/dsagent/prompt_guard.py` 도 우리 파일이다). 그래도 2장은 지킨다: 모델 호출과 블라인드 검사는 `app/dsagent/llm.py` 의 `generate()` 한 곳을 지나고, 거기서 provider 로 부른다. 무엇이 원본이고 무엇을 바꿨는지는 `app/dsagent/README.md`.
+- **`app/dsagent/` 는 예외다.** 다른 팀의 코드를 원본 모양 그대로 들여와, 모듈 전역 설정과 함수 직접 호출 · snake_case JSON 을 쓴다. 들여온 파일은 여기서 고치지 않고 `scripts/sync_dsagent.py` 로 다시 받는다. 이 서버와 잇는 것은 `app/dsagent/__init__.py` · `app/dsagent/llm.py` · `app/dsagent/routes/auth.py` 에서만 한다(손으로 옮겨 적은 `app/dsagent/routes/experienced.py` · `app/dsagent/fake_answers.py` 와 우리가 만든 `app/dsagent/career_summary.py` · `app/dsagent/prompt_guard.py` · `app/dsagent/per_type.py` 도 우리 파일이다. 들여온 파일 가운데 `app/dsagent/graphs/new_grad/pre_question.py` 와 `app/dsagent/schemas/api.py` 두 곳은 2026-12-28 사용자 결정으로 여기서 고쳤다: 신입 질문을 유형마다 설정한 수만큼 만든다. 다시 받으면 그 두 곳을 다시 적용한다). 그래도 2장은 지킨다: 모델 호출과 블라인드 검사는 `app/dsagent/llm.py` 의 `generate()` 한 곳을 지나고, 거기서 provider 로 부른다. 무엇이 원본이고 무엇을 바꿨는지는 `app/dsagent/README.md`.
 - 의존 방향: `api`·`live` → `graphs` → `prompts`·`providers`·`blind`. 아래 폴더가 위 폴더를 import하지 않는다.
 - 설정값을 더할 때는 해당 섹션 클래스에만 넣고, README의 환경변수 표와 관련 문서를 같이 고친다.
 

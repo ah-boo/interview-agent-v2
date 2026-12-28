@@ -120,7 +120,7 @@ async def generate(
         system, user = system.replace(pk, ""), user.replace(pk, "")
     provider = _providers.llm("fast" if live else "quality")
     if isinstance(provider, FakeLLMProvider):
-        output = fake_answers.ANSWER_MAKERS[task](variables)
+        output = fake_answers.ANSWER_MAKERS[task]({**variables, "key": key})  # 가짜 답이 신입 · 경력을 가르게 key 도 준다
     else:
         schema = json.dumps(output_schema.model_json_schema(), ensure_ascii=False)
         messages = [SystemMessage(content=f"{system}\n\n{_rules()}\n{schema}"), HumanMessage(content=user)]

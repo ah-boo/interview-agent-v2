@@ -5,6 +5,7 @@
 작업을 더 들여오면 원본에서 그 작업의 함수를 옮기고 ANSWER_MAKERS 에 더한다.
 """
 
+from app.dsagent.domain import ApplicantType
 from app.dsagent.schemas.api import ReportSection
 from app.dsagent.schemas.common import Evidence, KeyCareer, VerificationItem
 from app.providers.fake_responses import _keywords, _short
@@ -41,16 +42,20 @@ def verification(v: dict) -> VerificationOutput:
 def question(v: dict) -> QuestionsOutput:
     # 일부러 꼬리질문을 설정보다 많이 만들어서, 검수 단계가 자르는지 확인한다
     too_many = v["setting"].max_follow_ups + 2
+    # 신입은 질문 유형마다 설정한 수만큼 만든다(2026-12-28. app/dsagent/per_type.py). 경력은 유형마다 하나
+    new_grad = getattr(v.get("key"), "applicant_type", None) == ApplicantType.NEW_GRAD
+    each = v["setting"].max_questions if new_grad else 1
     return QuestionsOutput(
         questions=[
             QuestionDraft(
                 question_type_code=rule.code,
-                question=f"{rule.name}에 대해 말씀해 주세요.",
+                question=f"{rule.name}에 대해 말씀해 주세요." + ("" if nth == 1 else f" ({nth}번째)"),
                 rationale=rule.generation_criteria,
                 follow_ups=[f"{rule.name} 꼬리질문 {n}" for n in range(1, too_many + 1)],
                 evaluation_guide=f"{rule.name}: 구체적 사례가 드러나는지 봅니다.",
             )
             for rule in v["rules"]
+            for nth in range(1, each + 1)
         ]
     )
 

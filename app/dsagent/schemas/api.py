@@ -152,6 +152,16 @@ class ExperiencedQuestion(GeneratedQuestion):
 QUESTION_STATUS = "OK: 생성 설정의 질문 수만큼 만듦. SHORT: 그보다 적게 만들어짐 (지원자 정보로 만들 내용이 모자람)"
 
 
+class QuestionShortage(BaseModel):
+    """설정한 수를 채우지 못한 질문 유형 한 건 (신입만. 2026-12-28 에 우리가 더했다: app/dsagent/per_type.py)"""
+
+    question_type_code: str = Field(description="질문 생성 유형의 코드")
+    question_type_name: str = Field(description="질문 생성 유형의 이름")
+    made: int = Field(description="이 유형으로 만든 질문 수")
+    target: int = Field(description="이 유형의 목표 질문 수 (생성 설정의 질문 수)")
+    reason: str = Field(description="채우지 못한 이유 한 문장. AI 가 적지 않았으면 고정 문구")
+
+
 class NewGradPreQuestionsResponse(BaseModel):
     applicant_id: str = Field(description=APPLICANT_ID)
     interview_type: InterviewType = Field(description=INTERVIEW_TYPE)
@@ -160,6 +170,9 @@ class NewGradPreQuestionsResponse(BaseModel):
     used_jd: bool = Field(description="지원 직무 JD를 썼는지. 직무면접이면 true")
     questions: list[GeneratedQuestion] = Field(description="사전 질문 목록. 우선순위가 높은 것부터")
     persona_statuses: list[PersonaStatus] = Field(default_factory=list, description=PERSONA_STATUSES)
+    shortages: list[QuestionShortage] = Field(
+        default_factory=list, description="질문 수를 채우지 못한 유형 목록 (우선순위 순). 다 채웠으면 빈 목록"
+    )
 
 
 class ExperiencedPreQuestionsResponse(BaseModel):

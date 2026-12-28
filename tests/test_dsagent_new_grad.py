@@ -269,3 +269,46 @@ def test_error_message_has_no_model_text(settings, providers):
                    json=_body(questions=EXISTING, target_question_id="Q-1", target_follow_up_order=1))
     assert (r.status_code, r.json()["code"]) == (502, "GENERATION_FAILED")
     assert "결혼" not in r.text
+
+
+# ---------- 질문 유형마다 설정한 수만큼(2026-12-28. app/dsagent/per_type.py) ----------
+
+def test_pre_questions_makes_the_set_count_for_every_type(client):
+    r = client.post("/new_grad/pre_questions", json=_body(), headers=KEY)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    # 견본: 유형 3개 × 설정 3개. 우선순위가 높은 유형부터 3개씩
+    codes = [q["question_type_code"] for q in body["questions"]]
+    assert codes == ["CAREER_GAP"] * 3 + ["ACHIEVEMENT"] * 3 + ["COLLABORATION"] * 3
+    assert [q["order"] for q in body["questions"]] == list(range(1, 10))
+    assert body["status"] == "OK" and body["shortages"] == []
+
+
+def test_short_types_come_back_with_the_reason(settings, providers):
+    def q(code: str | None, text: str) -> dict:
+        return {"question_type_code": code, "question": text, "rationale": "근거"}
+
+    llm = _ByTask({
+        "QuestionsOutput": {
+            "questions": [q("ACHIEVEMENT", "성과 하나"), q("ETC", "모르는 유형"), q(None, "유형 없음")]
+            + [q("CAREER_GAP", f"공백 {n}") for n in range(1, 5)],  # 4개: 설정(3)에서 자른다
+            "shortages": [{"question_type_code": "ACHIEVEMENT", "reason": "지원자 정보에 수치로 적은 성과가 한 건뿐입니다."}],
+        },
+        "PersonaOutput": {"items": [{"question_id": str(n), "question": f"판 {n}"} for n in range(1, 5)]},
+    })
+    with _client_with(settings, providers, llm) as c:
+        r = c.post("/new_grad/pre_questions", json=_body(), headers=KEY)
+    assert r.status_code == 200, r.text
+    body = r.json()
+
+    assert [x["question"] for x in body["questions"]] == ["공백 1", "공백 2", "공백 3", "성과 하나"]  # 유형을 모르는 질문은 버린다
+    assert body["status"] == "SHORT"
+    assert body["shortages"] == [
+        {"question_type_code": "ACHIEVEMENT", "question_type_name": "성과 검증", "made": 1, "target": 3,
+         "reason": "지원자 정보에 수치로 적은 성과가 한 건뿐입니다."},
+        {"question_type_code": "COLLABORATION", "question_type_name": "협업 경험", "made": 0, "target": 3,
+         "reason": "이유가 적혀 있지 않습니다."},
+    ]
+    # 신입 전용 프롬프트(prompts/question/NEW_GRAD/default.md)로 물었다
+    system = next(str(m[0].content) for m in llm.chat.seen if '"title": "QuestionsOutput"' in str(m[0].content))
+    assert "질문 생성 유형마다 질문을 3개씩" in system and '"shortages"' in system

@@ -10,6 +10,8 @@
     ① load_data              백엔드에서 데이터를 불러옵니다 (LLM 호출 없음). 페르소나 목록도 여기서 불러옵니다.
     ② make_questions         지원자 정보 + 질문 생성 유형·우선순위 + 생성 설정 + 질문 생성 프롬프트
     ③ review                 코드로 검수: 정렬, 질문 수·꼬리질문 수 자르기, 순서 확정
+                             (2026-12-28 원본과 다르게 고침: ② · ③ 은 app/dsagent/per_type.py 를 부른다.
+                              질문 유형마다 생성 설정의 질문 수만큼 만들고, 모자란 유형은 이유와 함께 돌려준다)
     ④ add_persona_versions   페르소나 정보 + 질문 정보 + 페르소나 질문 생성 프롬프트 (페르소나마다 LLM 1회, 동시에)
                              한 페르소나가 실패해도 기본 질문과 다른 페르소나의 결과는 그대로 돌려줍니다.
 
@@ -21,10 +23,10 @@ from typing import Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-from app.dsagent import backend
+from app.dsagent import backend, per_type
 from app.dsagent.domain import ApplicantDetailType, ApplicantType, GenerationKey, InterviewType, make_key
 from app.dsagent.graphs.shared import persona, steps
-from app.dsagent.schemas.api import GeneratedQuestion, NewGradPreQuestionsResponse, PersonaStatus
+from app.dsagent.schemas.api import GeneratedQuestion, NewGradPreQuestionsResponse, PersonaStatus, QuestionShortage
 from app.dsagent.schemas.backend_data import Applicant, GenerationSetting, JobDescription, Persona, QuestionTypeRule
 from app.dsagent.schemas.llm_output import QuestionDraft
 
@@ -41,9 +43,11 @@ class State(TypedDict, total=False):
     personas: list[Persona]  # 등록된 페르소나 전체
     # ② make_questions 가 채움
     drafts: list[QuestionDraft]
+    reasons: dict[str, str]  # 유형 code → 질문 수를 채우지 못한 이유 (LLM 이 적은 것)
     # ③ review 가 채움
     questions: list[GeneratedQuestion]
     status: Literal["OK", "SHORT"]
+    shortages: list[QuestionShortage]  # 질문 수를 채우지 못한 유형
     # ④ add_persona_versions 가 채움 (질문 + 페르소나별 버전)
     final_questions: list[GeneratedQuestion]
     persona_statuses: list[PersonaStatus]
@@ -71,16 +75,16 @@ async def load_data(state: State) -> State:
 
 async def make_questions(state: State) -> State:
     """② 질문 초안 생성. 사전 꼬리질문과 평가 가이드도 여기서 함께 만듭니다."""
-    drafts = await steps.make_question_drafts(
+    drafts, reasons = await per_type.make_drafts(
         state["key"], state["applicant"], state["rules"], state["setting"], state["jd"]
     )
-    return {"drafts": drafts}
+    return {"drafts": drafts, "reasons": reasons}
 
 
 async def review(state: State) -> State:
     """③ 코드로 검수합니다."""
-    questions, status = steps.review_questions(state["rules"], state["setting"], state["drafts"])
-    return {"questions": questions, "status": status}
+    questions, status, shortages = per_type.review(state["rules"], state["setting"], state["drafts"], state["reasons"])
+    return {"questions": questions, "status": status, "shortages": shortages}
 
 
 async def add_persona_versions(state: State) -> State:
@@ -126,4 +130,5 @@ async def run(
         used_jd=state["jd"] is not None,
         questions=state["final_questions"],
         persona_statuses=state["persona_statuses"],
+        shortages=state["shortages"],
     )
