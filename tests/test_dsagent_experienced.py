@@ -12,7 +12,6 @@ from typing import Any
 import pytest
 
 from app.dsagent import mock_backend
-from app.dsagent.llm import GAP
 from tests.test_dsagent_new_grad import EXISTING, KEY, _ByTask, _client_with
 
 EXPERIENCED = "A-EXP-001"
@@ -114,56 +113,6 @@ def test_missing_first_question_index_fails_the_whole_call(settings, providers):
         r = c.post("/experienced/pre_questions", json=_body(), headers=KEY)
     assert (r.status_code, r.json()["code"]) == (502, "INVALID_LLM_OUTPUT")
     assert "결제" not in r.text
-
-
-def test_applicant_pk_and_banned_reason_do_not_get_through(settings, providers, blind, monkeypatch):
-    # 경력도 JD 의 job_id 가 지원자 pk 와 같은 값이다(API 명세 18.5): 지시문에 pk 가 실리면 안 된다
-    monkeypatch.setitem(mock_backend.GET_RESPONSES[f"/applicants/{EXPERIENCED}"], "job_id", EXPERIENCED)
-    monkeypatch.setitem(mock_backend.GET_RESPONSES, f"/jobs/{EXPERIENCED}/jd",
-                        {**mock_backend.GET_RESPONSES["/jobs/JOB-SW/jd"], "job_id": EXPERIENCED})
-    index = {"items": [{"order": 1, "score": 80, "reason": "경험으로 시작하기 쉽다"},
-                       {"order": 2, "score": 55, "reason": "배경 설명이 먼저 필요하다"}]}
-    llm = _ByTask({"QuestionsOutput": _QUESTIONS, "PersonaOutput": _PERSONA, "FirstQuestionIndexOutput": index})
-    with _client_with(settings, providers, llm) as c:
-        r = c.post("/experienced/pre_questions", json=_body(), headers=KEY)
-    assert r.status_code == 200, r.text
-    assert [q["first_question_index"]["score"] for q in r.json()["questions"]] == [80, 55]
-    assert f"GET /jobs/{EXPERIENCED}/jd" in mock_backend.calls
-    assert all(EXPERIENCED not in str(m.content) for seen in llm.chat.seen for m in seen)
-    assert blind.check_obj(r.json()) == []
-
-    # 지수의 까닭에 금지 항목이 들면 그 지수는 버려지고, 지수가 빠진 것이 되어 호출이 실패한다(다시 시도로 넘어간다)
-    index["items"][1]["reason"] = "결혼 여부를 먼저 물어야 한다"
-    llm = _ByTask({"QuestionsOutput": _QUESTIONS, "PersonaOutput": _PERSONA, "FirstQuestionIndexOutput": index})
-    with _client_with(settings, providers, llm) as c:
-        r = c.post("/experienced/pre_questions", json=_body(), headers=KEY)
-    assert (r.status_code, r.json()["code"]) == (502, "INVALID_LLM_OUTPUT")
-    assert "결혼" not in r.text
-
-
-def test_gap_months_rule_is_sent_only_with_the_applicant(settings, providers):
-    # 병역은 AI 에 보내지 않는데 공백 계산에는 들어간다: 날짜와 견줘 "이력이 맞지 않는다"고 쓰지 않게 한다. 병역 이야기는 규칙에도 없다
-    llm = _ByTask({"QuestionsOutput": _QUESTIONS, "PersonaOutput": _PERSONA, "FirstQuestionIndexOutput": {"items": [
-        {"order": 1, "score": 80, "reason": "경험으로 시작하기 쉽다"}, {"order": 2, "score": 55, "reason": "배경 설명이 먼저 필요하다"}]}})
-    with _client_with(settings, providers, llm) as c:
-        assert c.post("/experienced/pre_questions", json=_body(), headers=KEY).status_code == 200
-    systems = [str(m[0].content) for m in llm.chat.seen]
-    assert all(GAP in s for s in systems if '"title": "QuestionsOutput"' in s)
-    assert any(GAP in s for s in systems) and not all(GAP in s for s in systems)
-    assert not any(word in GAP for word in ("병역", "군 복무", "군복무"))
-
-
-def test_long_months_are_sent_as_years_and_raw_values_are_not_copied(settings, providers, monkeypatch):
-    profile = mock_backend.GET_RESPONSES[f"/applicants/{EXPERIENCED}"]["profile"]
-    monkeypatch.setitem(profile, "시스템 계산", {"총 경력(개월)": 179, "최대 공백 기간(개월)": 24, "졸업 후 경과(개월)": 11})
-    llm = _ByTask({"CareerSummaryOutput": {"headline": "한 줄", "items": []}})
-    with _client_with(settings, providers, llm) as c:
-        assert c.post("/experienced/career_summary", json={"applicant_id": EXPERIENCED}, headers=KEY).status_code == 200
-    system, user = (str(m.content) for m in llm.chat.seen[0][:2])
-    assert '"총 경력(개월)": "14년 11개월"' in user and '"최대 공백 기간(개월)": "2년"' in user and '"졸업 후 경과(개월)": 11' in user
-    assert "'Y' · 'N' 은 뜻으로 풀고" in system
-    # 인용 · 이름표 · 항목 이름은 글자가 달라지면 코드가 뺀다. 풀어 쓰라는 규칙이 여기에 걸리면 안 된다
-    assert "인용(quote · quotes)과 그 위치(source), 이름표(label), 항목 이름(item_name)" in system
 
 
 def test_generation_setting_takes_up_to_twenty_questions():

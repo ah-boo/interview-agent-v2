@@ -239,7 +239,7 @@ def build_report_graph(llm: LLMProvider, blind: BlindFilter):
         req = state["request"]
         variables = {name: value for name, value in _variables(req).items() if name != "asked_questions"}
         out = await dsllm.generate(
-            "evaluation_overview", ReportOverview, key=_key(req), mask=True, interview_type=req.interview_type, **variables
+            "evaluation_overview", ReportOverview, key=_key(req), interview_type=req.interview_type, **variables
         )
         if not (out.headline.strip() or out.overall_comment.strip()):
             raise GenerationError("AI가 보낸 리포트에 총평이 없습니다.")  # 빈 리포트가 있던 리포트를 밀어내지 않게(백엔드가 다시 시도한다)
@@ -252,7 +252,7 @@ def build_report_graph(llm: LLMProvider, blind: BlindFilter):
         variables = _variables(req)
         if req.check_points:
             variables["guideline"]["instructions"] += "\n" + _CHECK_RULE
-        out = await dsllm.generate("evaluation_report", ReportBody, key=_key(req), mask=True, **variables)
+        out = await dsllm.generate("evaluation_report", ReportBody, key=_key(req), **variables)
         if not out.sections and not out.verification_results:
             raise GenerationError("AI가 보낸 리포트에 항목별 정리가 없습니다.")
         return {"body": out}
