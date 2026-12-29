@@ -18,7 +18,7 @@
 
 - **DB에 직접 닿지 않는다.** DB 드라이버·ORM을 넣지 않는다. 저장은 `app/backend/`를 거쳐 백엔드에 맡긴다.
 - **provider 인터페이스를 건너뛰고 모델을 부르지 않는다.** 그래프·방 파이프라인에서 httpx·SDK로 LLM·STT를 직접 호출하지 않는다. 동시 실행 제한·제한 시간·재시도가 `app/providers/base.py`에 있기 때문이다.
-- **블라인드 검사를 우회하지 않는다.** 지원자 자료를 모델에 넣기 전에 `BlindFilter.filter_profile`, 모델이 낸 글(요약·질문·꼬리질문·보고서)을 내보내기 전에 `check_obj` / `scrub`를 거친다. 새 그래프도 같다.
+- **블라인드 검사를 우회하지 않는다.** 지원자 자료를 모델에 넣기 전에 `BlindFilter.filter_profile`, 모델이 낸 글(요약·질문·꼬리질문·보고서)을 내보내기 전에 `check_obj` / `scrub`를 거친다. 새 그래프도 같다. **예외(2026-12-29 사용자 결정)**: 새 Agent 경로(`app/dsagent/`. 신입 · 경력의 사전 리포트 · 질문 · 학력 경력 요약)는 블라인드를 거치지 않는다. `app/dsagent/llm.py` 는 원본처럼 호출만 하기로 했고, 이 경로의 블라인드 · 규칙은 백엔드나 다른 자리에 다시 넣기로 했다(아직 없다. `docs/open-questions.md`).
 - **API 명세를 혼자 바꾸지 않는다.** 경로·필드 이름·열거형은 `docs/contract/api-contract.md`와 같아야 한다(6장 절차).
 - **녹음을 임의로 저장하지 않는다.** 기본은 `AUDIO_RETENTION=MEMORY_ONLY`다. 디버깅용으로도 PCM·WAV를 디스크에 쓰는 코드를 넣지 않는다. 저장은 `AudioStore` 구현으로만 한다.
 - **지원자 자료·전사 내용을 로그에 길게 남기지 않는다.** 로그에는 방 번호, seq, 길이, 오류만 쓴다(fake 백엔드의 데모 로그는 예외).
@@ -51,7 +51,7 @@
 | `config/` | `providers.yaml`, `blind_rules.yaml` | - |
 
 - 객체 조립은 `app/container.py` 한 곳에서 한다. 다른 곳에서 전역 싱글턴을 만들지 않는다.
-- **`app/dsagent/` 는 예외다.** 다른 팀의 코드를 원본 모양 그대로 들여와, 모듈 전역 설정과 함수 직접 호출 · snake_case JSON 을 쓴다. 들여온 파일은 여기서 고치지 않고 `scripts/sync_dsagent.py` 로 다시 받는다. 이 서버와 잇는 것은 `app/dsagent/__init__.py` · `app/dsagent/llm.py` · `app/dsagent/routes/auth.py` 에서만 한다(손으로 옮겨 적은 `app/dsagent/routes/experienced.py` · `app/dsagent/fake_answers.py` 와 우리가 만든 `app/dsagent/career_summary.py` · `app/dsagent/prompt_guard.py` · `app/dsagent/per_type.py` 도 우리 파일이다. 들여온 파일 가운데 `app/dsagent/graphs/new_grad/pre_question.py` 와 `app/dsagent/schemas/api.py` 두 곳은 2026-12-28 사용자 결정으로 여기서 고쳤다: 신입 질문을 유형마다 설정한 수만큼 만든다. `app/dsagent/schemas/backend_data.py` 는 2026-12-29 고객 요청으로 질문 수의 위 끝만 10 → 20 으로 고쳤다(경력 질문 20개까지). 다시 받으면 이 세 파일을 다시 적용한다). 그래도 2장은 지킨다: 모델 호출과 블라인드 검사는 `app/dsagent/llm.py` 의 `generate()` 한 곳을 지나고, 거기서 provider 로 부른다. 무엇이 원본이고 무엇을 바꿨는지는 `app/dsagent/README.md`.
+- **`app/dsagent/` 는 예외다.** 다른 팀의 코드를 원본 모양 그대로 들여와, 모듈 전역 설정과 함수 직접 호출 · snake_case JSON 을 쓴다. 들여온 파일은 여기서 고치지 않고 `scripts/sync_dsagent.py` 로 다시 받는다. 이 서버와 잇는 것은 `app/dsagent/__init__.py` · `app/dsagent/llm.py` · `app/dsagent/routes/auth.py` 에서만 한다(손으로 옮겨 적은 `app/dsagent/routes/experienced.py` · `app/dsagent/fake_answers.py` 와 우리가 만든 `app/dsagent/career_summary.py` · `app/dsagent/prompt_guard.py` · `app/dsagent/per_type.py` 도 우리 파일이다. 들여온 파일 가운데 `app/dsagent/graphs/new_grad/pre_question.py` 와 `app/dsagent/schemas/api.py` 두 곳은 2026-12-28 사용자 결정으로 여기서 고쳤다: 신입 질문을 유형마다 설정한 수만큼 만든다. `app/dsagent/schemas/backend_data.py` 는 2026-12-29 고객 요청으로 질문 수의 위 끝만 10 → 20 으로 고쳤다(경력 질문 20개까지). 다시 받으면 이 세 파일을 다시 적용한다). 모델 호출은 `app/dsagent/llm.py` 의 `generate()` 한 곳을 지나고, 거기서 provider 로 부른다. 그 파일에는 규칙 · 제약 · 자료 거르기를 두지 않는다(2026-12-29 사용자 결정. 블라인드도 2장의 예외다). 무엇이 원본이고 무엇을 바꿨는지는 `app/dsagent/README.md`.
 - 의존 방향: `api`·`live` → `graphs` → `prompts`·`providers`·`blind`. 아래 폴더가 위 폴더를 import하지 않는다.
 - 설정값을 더할 때는 해당 섹션 클래스에만 넣고, README의 환경변수 표와 관련 문서를 같이 고친다.
 

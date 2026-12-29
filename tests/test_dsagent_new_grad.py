@@ -1,7 +1,7 @@
 """들여온 새 Agent 코드(app/dsagent): 신입 사전 리포트 · 질문 (API 명세 18장).
 
 백엔드는 dsagent 의 mock_backend(예시 지원자 A-NEW-001), 모델은 fake 다.
-블라인드와 오류 메시지는 답을 정해 주는 모델(_ByTask)로 실제 호출 길을 지나게 해서 본다.
+오류 메시지는 답을 정해 주는 모델(_ByTask)로 실제 호출 길을 지나게 해서 본다.
 """
 
 from __future__ import annotations
@@ -154,90 +154,7 @@ def test_key_and_errors(client):
     assert (r.status_code, r.json()["code"]) == (422, "TARGET_NOT_FOUND")
 
 
-# ---------- 블라인드와 오류 메시지(실제 호출 길) ----------
-
-def test_blind_filters_input_and_drops_banned_output(settings, providers, blind, monkeypatch):
-    profile = mock_backend.GET_RESPONSES[f"/applicants/{NEW_GRAD}"]["profile"]
-    monkeypatch.setitem(profile, "가족사항", "삼 남매 중 첫째")
-    monkeypatch.setitem(profile, "에세이", "동아리 회장을 맡았습니다. 부모님의 권유로 지원했습니다.")
-    llm = _ByTask({
-        "QuestionsOutput": {"questions": [
-            {"question": "동아리 회장으로 무엇을 했나요?", "rationale": "대내외활동",
-             "follow_ups": ["가장 어려웠던 일은 무엇인가요?", "부모님은 뭐라고 하셨나요?"]},
-            {"question": "결혼 계획이 있으신가요?", "rationale": "근거 없음", "follow_ups": []},
-        ]},
-        "PersonaOutput": {"items": [{"question_id": "1", "question": "회장 일을 설명해 주세요.",
-                                     "follow_ups": ["어려웠던 일은요?"]}]},
-    })
-    with _client_with(settings, providers, llm) as c:
-        r = c.post("/new_grad/pre_questions", json=_body(), headers=KEY)
-    assert r.status_code == 200, r.text
-    body = r.json()
-
-    # 결과: 금지 항목이 든 질문과 꼬리질문은 빠진다
-    assert [q["question"] for q in body["questions"]] == ["동아리 회장으로 무엇을 했나요?"]
-    assert body["questions"][0]["follow_ups"] == ["가장 어려웠던 일은 무엇인가요?"]
-    assert body["status"] == "SHORT" and len(body["questions"][0]["persona_versions"]) == 2
-    assert blind.check_obj(body) == []
-
-    # 넣기 전: 금지 키는 지우고 금지 항목이 든 문장은 가린다. 우리 규칙과 JSON 스키마가 지시문 끝에 붙는다
-    system, user = (str(m.content) for m in llm.chat.seen[0])
-    assert "가족사항" not in user and "부모님" not in user
-    assert all(NEW_GRAD not in str(m.content) for seen in llm.chat.seen for m in seen)  # 지원자 pk(접수번호)는 AI 에 가지 않는다
-    assert "동아리 회장을 맡았습니다." in user and blind.mask in user
-    assert "가린 자리다" in system and '"title": "QuestionsOutput"' in system
-
-
-def test_applicant_pk_in_jd_does_not_reach_the_model(settings, providers, monkeypatch):
-    # 신입은 JD 의 job_id 가 지원자 pk 와 같은 값이다(API 명세 18.1): 직무면접 지시문에 pk 가 실리면 안 된다
-    monkeypatch.setitem(mock_backend.GET_RESPONSES[f"/applicants/{NEW_GRAD}"], "job_id", NEW_GRAD)
-    monkeypatch.setitem(mock_backend.GET_RESPONSES, f"/jobs/{NEW_GRAD}/jd",
-                        {**mock_backend.GET_RESPONSES["/jobs/JOB-SW/jd"], "job_id": NEW_GRAD})
-    llm = _ByTask({
-        "QuestionsOutput": {"questions": [{"question": "어떤 도구를 만들었나요?", "rationale": "대내외활동", "follow_ups": []}]},
-        "PersonaOutput": {"items": [{"question_id": "1", "question": "만든 도구를 설명해 주세요.", "follow_ups": []}]},
-    })
-    with _client_with(settings, providers, llm) as c:
-        r = c.post("/new_grad/pre_questions", json=_body(interview_type="JOB"), headers=KEY)
-    assert r.status_code == 200, r.text
-    assert f"GET /jobs/{NEW_GRAD}/jd" in mock_backend.calls
-    users = [str(m.content) for seen in llm.chat.seen for m in seen]
-    assert any("[지원 직무 JD]" in u for u in users)  # JD 는 실제로 들어갔다
-    assert all(NEW_GRAD not in u for u in users)
-
-
-def test_jd_with_only_a_title_is_sent_as_no_jd(settings, providers, monkeypatch):
-    # 맞는 JD 가 없으면 백엔드는 직무 이름만 준다: 빈 JD 를 넣지 않고 직무 이름과 "JD 이야기를 쓰지 않는다"만 넣는다
-    job_id = mock_backend.GET_RESPONSES[f"/applicants/{NEW_GRAD}"]["job_id"]
-    monkeypatch.setitem(mock_backend.GET_RESPONSES, f"/jobs/{job_id}/jd", {
-        "job_id": job_id, "title": "회로설계", "responsibilities": "", "requirements": "", "preferred": "", "introduction": ""})
-    llm = _ByTask({
-        "QuestionsOutput": {"questions": [{"question": "어떤 도구를 만들었나요?", "rationale": "대내외활동", "follow_ups": []}]},
-        "PersonaOutput": {"items": [{"question_id": "1", "question": "만든 도구를 설명해 주세요.", "follow_ups": []}]},
-    })
-    with _client_with(settings, providers, llm) as c:
-        r = c.post("/new_grad/pre_questions", json=_body(interview_type="JOB"), headers=KEY)
-    assert r.status_code == 200, r.text
-    system, user = next((str(m[0].content), str(m[1].content)) for m in llm.chat.seen if '"title": "QuestionsOutput"' in str(m[0].content))
-    assert "[지원 직무 JD]" not in user and user.endswith("[지원 직무 · 부서]\n회로설계")
-    assert "JD 라는 말도 결과에 쓰지 않는다" in system
-
-
-def test_masked_marks_lose_their_brackets_in_the_result(settings, providers):
-    # 옮기지 말라고 해도 모델이 가린 표시를 옮긴다. 지우면 조사만 남으므로 괄호만 벗긴다. 자료의 다른 괄호는 그대로다
-    llm = _ByTask({
-        "QuestionsOutput": {"questions": [
-            {"question": "[학교]에서 맡은 연구를 설명해 주세요.", "rationale": "연구경력 > [학교] 회로 연구실, [학술지] 1편",
-             "follow_ups": ["[지원자]님이 직접 한 부분은 무엇인가요?"]}]},
-        "PersonaOutput": {"items": [{"question_id": "1", "question": "[학교] 연구를 말씀해 주세요.", "follow_ups": []}]},
-    })
-    with _client_with(settings, providers, llm) as c:
-        r = c.post("/new_grad/pre_questions", json=_body(), headers=KEY)
-    q = r.json()["questions"][0]
-    assert q["question"] == "학교에서 맡은 연구를 설명해 주세요."
-    assert q["rationale"] == "연구경력 > 학교 회로 연구실, [학술지] 1편"
-    assert q["follow_ups"] == ["지원자님이 직접 한 부분은 무엇인가요?"]
-    assert "[학교]" not in r.text and "[지원자]" not in r.text
+# ---------- 오류 메시지(실제 호출 길) ----------
 
 
 def test_backend_answer_in_wrong_shape_is_502_without_values(client, monkeypatch, caplog):
@@ -262,13 +179,6 @@ def test_error_message_has_no_model_text(settings, providers):
         r = c.post("/new_grad/pre_report", json={"applicant_id": NEW_GRAD, "detail_type": "INTERN"}, headers=KEY)
     assert (r.status_code, r.json()["code"]) == (502, "GENERATION_FAILED")
     assert "비밀" not in r.text and "StructuredOutputError" in r.json()["message"]
-
-    # 답 전체가 한 건인데 금지 항목이 들었으면 쓰지 않는다
-    with _client_with(settings, providers, _ByTask({"FollowUpRegenerateOutput": {"text": "결혼은 하셨나요?"}})) as c:
-        r = c.post("/new_grad/regenerate_follow_up", headers=KEY,
-                   json=_body(questions=EXISTING, target_question_id="Q-1", target_follow_up_order=1))
-    assert (r.status_code, r.json()["code"]) == (502, "GENERATION_FAILED")
-    assert "결혼" not in r.text
 
 
 # ---------- 질문 유형마다 설정한 수만큼(2026-12-28. app/dsagent/per_type.py) ----------

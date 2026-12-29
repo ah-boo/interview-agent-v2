@@ -7,15 +7,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from app.blind.filter import BlindFilter
 from app.providers.registry import ProviderSet
 from app.settings import Settings
 
 _PROMPT_DIR = Path(__file__).resolve().parents[2] / "prompts"
 
 
-def connect(settings: Settings, providers: ProviderSet, blind: BlindFilter) -> None:
-    """이 서버의 설정 · 모델 · 블라인드 필터를 들여온 코드에 잇는다(app/container.py 가 부른다).
+def connect(settings: Settings, providers: ProviderSet) -> None:
+    """이 서버의 설정 · 모델을 들여온 코드에 잇는다(app/container.py 가 부른다).
 
     들여온 코드의 설정(config.py)은 따로 채우지 않는다: 백엔드 주소 · 키 · mock 여부를 이 서버의 값에 맞춘다.
     """
@@ -28,4 +27,4 @@ def connect(settings: Settings, providers: ProviderSet, blind: BlindFilter) -> N
     config.prompt_dir = _PROMPT_DIR
     # 프롬프트 표의 글을 먼저 쓰고 없으면 파일을 쓴다(BACKEND_PROMPT_SOURCE). 표의 글은 배포 없이 바뀌므로 안전장치를 끼운다
     prompt_guard.install(settings.backend.prompt_source)
-    llm.connect(providers, blind)
+    llm.connect(providers)

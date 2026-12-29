@@ -48,25 +48,23 @@ def _line(label: str, text: str) -> dict:
     return {"label": label, "text": text}
 
 
-def test_review_keeps_six_allowed_lines_and_never_sends_the_previous_interview(settings, providers, blind, monkeypatch):
+def test_review_keeps_six_allowed_lines_and_never_sends_the_previous_interview(settings, providers, monkeypatch):
     profile = mock_backend.GET_RESPONSES["/applicants/A-EXP-001"]["profile"]
     monkeypatch.setitem(profile, "앞선 기술면접 결과", {"강점": "꼼꼼하다는 평가"})
-    monkeypatch.setitem(profile, "가족사항", "삼 남매 중 첫째")
     llm = _ByTask({"CareerSummaryOutput": {"items": [
         _line("연구경력", "연구 1"), _line(" 근무경력 ", "근무 1"), _line("수상경력", "빠질 줄"),
-        _line("근무경력", "결혼 뒤 옮긴 회사"), _line("근무경력", "근무 2"), _line("근무경력", "근무 3"),
+        _line("근무경력", "근무 2"), _line("근무경력", "근무 3"),
         _line("근무경력", "근무 4"), _line("근무경력", "근무 5"), _line("근무경력", "근무 6"),
     ]}})
     with _client_with(settings, providers, llm) as c:
         r = c.post("/experienced/career_summary", json={"applicant_id": "A-EXP-001"}, headers=KEY)
     assert r.status_code == 200, r.text
     body = r.json()
-    # 한 줄 요약 없이 줄만 온 답도 받는다. 금지 항목이 든 줄 · 없는 이름표의 줄은 빠지고, 여섯 줄을 이름표끼리 모은다
+    # 한 줄 요약 없이 줄만 온 답도 받는다. 없는 이름표의 줄은 빠지고, 여섯 줄을 이름표끼리 모은다
     assert body["headline"] == ""
     assert [item["text"] for item in body["items"]] == ["근무 1", "근무 2", "근무 3", "근무 4", "근무 5", "연구 1"]
-    assert blind.check_obj(body) == []
     user = str(llm.chat.seen[0][1].content)
-    assert "꼼꼼하다는 평가" not in user and "가족사항" not in user and "A-EXP-001" not in user
+    assert "꼼꼼하다는 평가" not in user
 
 
 def test_new_grad_label_written_as_the_source_name_is_accepted_and_an_empty_answer_is_an_error(settings, providers):

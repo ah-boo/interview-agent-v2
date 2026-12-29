@@ -10,7 +10,7 @@
 
 백엔드 ──REST /internal/v1 (X-Internal-Key)──▶ app/api ──▶ GraphRunner ──▶ LangGraph 그래프 ──▶ LLMProvider ──▶ 사내 LLM
                                                                ▲                    │
-브라우저 ──WebSocket /ws/v1/rooms/{id} (입장권)──▶ app/live ───┘                    └─ BlindFilter (입력 필터, 출력 검사)
+브라우저 ──WebSocket /ws/v1/rooms/{id} (입장권)──▶ app/live ───┘                    └─ BlindFilter (출력 검사)
             │  오디오(PCM16 16kHz)                    │
             │                                         ├─ AudioStore (방 전체 음성, 기본은 메모리)
             │                                         ├─ SpeechChunker (VAD) ─▶ STTProvider ─▶ Whisper
@@ -54,7 +54,7 @@
 
 - 옛 브리핑(백엔드가 자료를 모아 보냈다)과 방향이 반대다. 백엔드는 지원자 pk 와 유형만 보내고(다시 만들기 둘 · 페르소나 판은 지금의 기본 질문 `questions` 도 싣는다), 그래프가 백엔드에 지원자 · 질문 유형 · JD · 생성 설정 · 페르소나를 묻는다(`app/dsagent/backend.py` → 백엔드의 `/internal/v1/...`).
 - 프롬프트는 백엔드의 프롬프트 표(`GET /internal/v1/prompts/{작업}`)가 먼저이고, 맞는 줄이 없으면 저장소 맨 위 `prompts/` 폴더의 파일이다([prompts.md](prompts.md) 5장). 표에 줄이 있으면 파일만 고쳐서는 바뀌지 않는다.
-- 모델 호출은 `app/dsagent/llm.py` 의 `generate()` 한 곳을 지난다. 거기서 블라인드(넣기 전 · 결과)를 하고 `llm.quality` provider 로 부른다.
+- 모델 호출은 `app/dsagent/llm.py` 의 `generate()` 한 곳을 지난다. 거기서는 프롬프트를 채워 `llm.quality` provider 로 부르기만 한다(블라인드 · 규칙은 두지 않는다. 2026-12-29 사용자 결정. `app/dsagent/README.md`).
 - 개수 · 순서 · 우선순위는 모델의 답을 믿지 않고 코드로 맞춘다(`app/dsagent/graphs/shared/steps.py`). 페르소나 판은 페르소나마다 따로 부르고(짝이 안 맞거나 실패하면 한 번 더), 한 페르소나가 실패해도 나머지는 돌려준다.
 - 백엔드는 사전 리포트(`pre_report`. 지원자마다 한 번)와 처음부터 만드는 질문(`pre_questions`. 지원자 × 면접 종류마다 한 번, 페르소나별 판도 여기서 받는다)에 이 경로를 부른다(2026-12-24). 고른 질문 · 예상 꼬리질문만 다시 만들기(`regenerate_question` · `regenerate_follow_up`. 고른 것마다 한 번)와 판이 오지 않은 페르소나의 질문(`persona_questions`)도 이 경로다.
 - 원본과 다른 점, 새 판을 받는 법은 `app/dsagent/README.md`.

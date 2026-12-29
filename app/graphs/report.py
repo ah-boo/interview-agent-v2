@@ -146,7 +146,7 @@ def check_results(req: ReportRequest, items: list[ReportCheck]) -> list[CheckRes
 def competencies(req: ReportRequest, sections: list[ReportSection], mask: Callable[[str], str] = str) -> list[Competency]:
     """리포트 항목마다 하나씩, 요청의 차례대로. 끈 칸은 모델이 써도 비우고, 인용은 지원자가 실제로 한 말에 있는 것만 남긴다.
 
-    mask: 모델의 답은 금지 항목이 든 문장이 가려져 온다. 항목 이름도 그렇게 가려졌을 수 있어 가린 이름으로도 찾는다.
+    mask: 모델의 답은 금지 항목이 든 문장을 가린 뒤에 온다(finalize). 항목 이름도 그렇게 가려졌을 수 있어 가린 이름으로도 찾는다.
     """
     setting = req.report_setting
     if setting is None:
@@ -239,7 +239,7 @@ def build_report_graph(llm: LLMProvider, blind: BlindFilter):
         req = state["request"]
         variables = {name: value for name, value in _variables(req).items() if name != "asked_questions"}
         out = await dsllm.generate(
-            "evaluation_overview", ReportOverview, key=_key(req), mask=True, interview_type=req.interview_type, **variables
+            "evaluation_overview", ReportOverview, key=_key(req), interview_type=req.interview_type, **variables
         )
         if not (out.headline.strip() or out.overall_comment.strip()):
             raise GenerationError("AI가 보낸 리포트에 총평이 없습니다.")  # 빈 리포트가 있던 리포트를 밀어내지 않게(백엔드가 다시 시도한다)
@@ -252,7 +252,7 @@ def build_report_graph(llm: LLMProvider, blind: BlindFilter):
         variables = _variables(req)
         if req.check_points:
             variables["guideline"]["instructions"] += "\n" + _CHECK_RULE
-        out = await dsllm.generate("evaluation_report", ReportBody, key=_key(req), mask=True, **variables)
+        out = await dsllm.generate("evaluation_report", ReportBody, key=_key(req), **variables)
         if not out.sections and not out.verification_results:
             raise GenerationError("AI가 보낸 리포트에 항목별 정리가 없습니다.")
         return {"body": out}
@@ -260,7 +260,9 @@ def build_report_graph(llm: LLMProvider, blind: BlindFilter):
     async def finalize(state: ReportState) -> dict:
         req = state["request"]
         if req.detail == "DETAILED":
-            ov, parts = state["overview"], state["body"]
+            ov = state["overview"]
+            # 인용을 실제 발화와 견주기 전에 가린다: 금지 항목이 든 인용은 가려져 발화와 달라지므로 근거에서 빠진다
+            parts = ReportBody.model_validate(blind.scrub(state["body"].model_dump())[0])
             content = ReportContent(
                 headline=ov.headline, overall_comment=ov.overall_comment, strengths=ov.strengths, concerns=ov.concerns,
                 next_round_checks=ov.next_round_checks,
@@ -281,6 +283,8 @@ def build_report_graph(llm: LLMProvider, blind: BlindFilter):
         result = ReportContent.model_validate(clean)
         for done, made in zip(result.competencies, content.competencies):
             done.name, done.description = made.name, made.description  # 관리자가 정한 이름 · 기준은 요청의 글 그대로 돌려준다
+        for done, made in zip(result.check_results, content.check_results):
+            done.question_type_name, done.title = made.question_type_name, made.title  # 확인할 점의 이름도 요청의 글 그대로
         return {"response": ReportResponse(content=result, model=llm.model)}
 
     g = StateGraph(ReportState)
