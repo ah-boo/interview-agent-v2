@@ -10,7 +10,7 @@
 
 백엔드 ──REST /internal/v1 (X-Internal-Key)──▶ app/api ──▶ GraphRunner ──▶ LangGraph 그래프 ──▶ LLMProvider ──▶ 사내 LLM
                                                                ▲                    │
-브라우저 ──WebSocket /ws/v1/rooms/{id} (입장권)──▶ app/live ───┘                    └─ BlindFilter (입력 필터, 출력 검사)
+브라우저 ──WebSocket /ws/v1/rooms/{id} (입장권)──▶ app/live ───┘                    └─ BlindFilter (출력 검사)
             │  오디오(PCM16 16kHz)                    │
             │                                         ├─ AudioStore (방 전체 음성, 기본은 메모리)
             │                                         ├─ SpeechChunker (VAD) ─▶ STTProvider ─▶ Whisper

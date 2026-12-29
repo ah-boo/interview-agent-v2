@@ -1,7 +1,7 @@
 """들여온 새 Agent 코드(app/dsagent): 신입 사전 리포트 · 질문 (API 명세 18장).
 
 백엔드는 dsagent 의 mock_backend(예시 지원자 A-NEW-001), 모델은 fake 다.
-블라인드와 오류 메시지는 답을 정해 주는 모델(_ByTask)로 실제 호출 길을 지나게 해서 본다.
+오류 메시지는 답을 정해 주는 모델(_ByTask)로 실제 호출 길을 지나게 해서 본다.
 """
 
 from __future__ import annotations
@@ -154,7 +154,7 @@ def test_key_and_errors(client):
     assert (r.status_code, r.json()["code"]) == (422, "TARGET_NOT_FOUND")
 
 
-# ---------- 블라인드와 오류 메시지(실제 호출 길) ----------
+# ---------- 오류 메시지(실제 호출 길) ----------
 
 
 def test_backend_answer_in_wrong_shape_is_502_without_values(client, monkeypatch, caplog):

@@ -70,7 +70,8 @@ async def generate(
     else:
         schema = json.dumps(output_schema.model_json_schema(), ensure_ascii=False)
         # 답의 모양만 붙인다: 모델의 json_schema 기능에 기대지 않으므로 호출에 꼭 필요하다
-        messages = [SystemMessage(content=f"{system}\n\n{JSON_ONLY} 아래 JSON 스키마에 맞춘다.\n{schema}"), HumanMessage(content=user)]
+        shape = f"{JSON_ONLY} 아래 JSON 스키마에 맞춘다.\n{schema}"
+        messages = [SystemMessage(content=f"{system}\n\n{shape}"), HumanMessage(content=user)]
         try:
             output = await call_structured(provider, messages, output_schema)
         except (StructuredOutputError, ProviderError) as error:

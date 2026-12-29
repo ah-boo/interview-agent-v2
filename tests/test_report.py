@@ -194,7 +194,7 @@ async def test_empty_or_wrong_shaped_answer_is_a_failure_not_an_empty_report(set
 async def test_item_name_with_a_banned_word_comes_back_as_the_admin_wrote_it(settings, providers, blind):
     items = [{"id": "RPI1", "name": "직무 전문성", "description": ""}, {"id": "RPI2", "name": "가족 관계 같은 팀워크", "description": "나이가 많은 동료와 협업"}]
     body = {"sections": [{"item_name": "직무 전문성", "strengths": "펌웨어를 맡았다"}, {"item_name": "가족 관계 같은 팀워크", "strengths": "역할을 나눴다"}]}
-    assert blind.check_text(items[1]["name"])  # 이 이름은 모델의 답에서 가려진다
+    assert blind.check_text(items[1]["name"])  # 이 이름은 금지 항목에 걸려, 모델의 답을 가릴 때 함께 가려진다
     container = Container(settings, providers=dataclasses.replace(providers, llm_quality=_ByTask({"ReportOverview": _OVERVIEW, "ReportBody": body})))
     c = (await container.graphs.report(_request(reportSetting=SETTING | {"items": items}, checkPoints=[]))).content
     assert [(k.name, k.description, k.assessment) for k in c.competencies] == [
@@ -211,6 +211,22 @@ async def test_banned_text_in_the_answer_never_leaves(settings, providers, blind
     assert blind.check_obj(c.to_wire()) == []
     assert c.competencies[0].assessment.startswith("펌웨어를 맡았다.") and c.competencies[0].evidence  # 걸리지 않은 문장과 인용은 남는다
 
+
+
+async def test_banned_quote_is_dropped_and_check_point_names_come_back_as_sent(settings, providers):
+    """가린 뒤에 실제 발화와 견준다: 금지 항목이 든 인용이 가림 표시로 남거나 그것만으로 '확인됨'이 되면 안 된다. 확인할 점의 이름은 요청 그대로다."""
+    said = "결혼한 뒤에 부모님 댁 근처로 이사하면서 회사를 옮겼습니다."
+    transcript = TRANSCRIPT + [{"seq": 5, "speaker": "INTERVIEWER", "text": "회사를 옮긴 까닭은 무엇인가요?"},
+                               {"seq": 6, "speaker": "CANDIDATE", "text": said}]
+    points = [CHECK_POINTS[0], {"questionTypeName": "가족 같은 팀", "title": "결혼 뒤 이직한 까닭", "detail": "옮긴 까닭을 확인"}]
+    body = {"sections": [{"item_name": "직무 전문성", "strengths": "펌웨어를 맡았다", "quotes": ["캡스톤에서는 제가 펌웨어를 맡았습니다.", said]}],
+            "verification_results": [_BODY["verification_results"][0],
+                                     {"order": 2, "status": "CONFIRMED", "finding": "옮긴 까닭을 답함", "seqs": [], "quote": said}]}
+    container = Container(settings, providers=dataclasses.replace(providers, llm_quality=_ByTask({"ReportOverview": _OVERVIEW, "ReportBody": body})))
+    c = (await container.graphs.report(_request(transcript=transcript, checkPoints=points))).content
+    assert c.competencies[0].evidence == ["캡스톤에서는 제가 펌웨어를 맡았습니다."]
+    assert [(r.question_type_name, r.title) for r in c.check_results] == [("성과 · 기여", "펌웨어에서 맡은 범위"), ("가족 같은 팀", "결혼 뒤 이직한 까닭")]
+    assert (c.check_results[1].status, c.check_results[1].seqs, c.check_results[1].quote) == ("NOT_CONFIRMED", [], "")
 
 
 def test_a_short_or_repeated_quote_alone_is_not_evidence():
