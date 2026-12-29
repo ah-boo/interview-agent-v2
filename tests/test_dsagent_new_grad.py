@@ -1,7 +1,7 @@
 """들여온 새 Agent 코드(app/dsagent): 신입 사전 리포트 · 질문 (API 명세 18장).
 
 백엔드는 dsagent 의 mock_backend(예시 지원자 A-NEW-001), 모델은 fake 다.
-오류 메시지는 답을 정해 주는 모델(_ByTask)로 실제 호출 길을 지나게 해서 본다.
+블라인드(들어오는 자료)와 오류 메시지는 답을 정해 주는 모델(_ByTask)로 실제 호출 길을 지나게 해서 본다.
 """
 
 from __future__ import annotations
@@ -154,7 +154,49 @@ def test_key_and_errors(client):
     assert (r.status_code, r.json()["code"]) == (422, "TARGET_NOT_FOUND")
 
 
-# ---------- 오류 메시지(실제 호출 길) ----------
+# ---------- 블라인드(들어오는 자료)와 오류 메시지(실제 호출 길) ----------
+
+
+def test_applicant_data_is_filtered_where_it_comes_in(settings, providers, blind, monkeypatch):
+    """지원자 조회(app/dsagent/blind_guard.py)에서 거른다: 금지 칸은 지우고 금지 항목이 든 문장은 가린다. 결과는 검사하지 않는다."""
+    applicant = mock_backend.GET_RESPONSES[f"/applicants/{NEW_GRAD}"]
+    monkeypatch.setitem(applicant["profile"], "가족사항", "삼 남매 중 첫째")
+    monkeypatch.setitem(applicant["profile"], "에세이", "동아리 회장을 맡았습니다. 부모님의 권유로 지원했습니다.")
+    # 가리고 나니 표시만 남는 값은 싣지 않는다(그 줄도). 모델이 "표시로만 적혀 있다"고 지원자 탓으로 쓴다
+    monkeypatch.setitem(applicant["profile"], "존경인물", "아버지")
+    monkeypatch.setitem(applicant["profile"], "수상경력", [{"수상상세설명": "어머니께 바친 상입니다."}, {"수상명": "우수상"}])
+    monkeypatch.setitem(applicant, "attachments", [{"file_name": "자기소개서.pdf", "text": "결혼 뒤 이사했습니다. 펌웨어를 만들었습니다."}])
+    llm = _ByTask({
+        "QuestionsOutput": {"questions": [{"question": "동아리 회장으로 무엇을 했나요?", "rationale": "대내외활동", "follow_ups": []},
+                                          {"question": "결혼 계획이 있으신가요?", "rationale": "근거 없음", "follow_ups": []}]},
+        "PersonaOutput": {"items": [{"question_id": "1", "question": "회장 일을 설명해 주세요.", "follow_ups": []},
+                                    {"question_id": "2", "question": "결혼 계획을 말해 주세요.", "follow_ups": []}]},
+    })
+    with _client_with(settings, providers, llm) as c:
+        r = c.post("/new_grad/pre_questions", json=_body(), headers=KEY)
+    assert r.status_code == 200, r.text
+    user = str(llm.chat.seen[0][1].content)
+    assert "가족사항" not in user and "부모님" not in user and "결혼" not in user
+    assert "동아리 회장을 맡았습니다." in user and "펌웨어를 만들었습니다." in user and blind.mask in user
+    assert "존경인물" not in user and "수상상세설명" not in user and "우수상" in user and "{}" not in user
+    # 모델이 쓴 글은 여기서 거르지 않는다(나가는 쪽 검사는 두지 않기로 했다. 2026-12-29)
+    assert "결혼 계획이 있으신가요?" in [q["question"] for q in r.json()["questions"]]
+
+
+def test_every_applicant_lookup_goes_through_the_blind_guard():
+    """들여온 파일이 get_applicant 를 미리 잡아 두면(from … import) 바꿔 끼운 것이 듣지 않는다. 다시 들여올 때 잡는다."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1] / "app" / "dsagent"
+    calls = 0
+    for path in root.rglob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        assert not re.search(r"import[^\n]*\bget_applicant\b", text), path
+        if path.name not in ("backend.py", "blind_guard.py"):
+            assert len(re.findall(r"(?<!backend\.)\bget_applicant\(", text)) == 0, path
+            calls += len(re.findall(r"backend\.get_applicant\(", text))
+    assert calls >= 7  # 사전 리포트 · 질문(신입 · 경력) · 다시 만들기 둘 · 학력 경력 요약
 
 
 def test_backend_answer_in_wrong_shape_is_502_without_values(client, monkeypatch, caplog):

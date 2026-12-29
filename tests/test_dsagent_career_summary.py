@@ -51,6 +51,7 @@ def _line(label: str, text: str) -> dict:
 def test_review_keeps_six_allowed_lines_and_never_sends_the_previous_interview(settings, providers, monkeypatch):
     profile = mock_backend.GET_RESPONSES["/applicants/A-EXP-001"]["profile"]
     monkeypatch.setitem(profile, "앞선 기술면접 결과", {"강점": "꼼꼼하다는 평가"})
+    monkeypatch.setitem(profile, "가족사항", "삼 남매 중 첫째")
     llm = _ByTask({"CareerSummaryOutput": {"items": [
         _line("연구경력", "연구 1"), _line(" 근무경력 ", "근무 1"), _line("수상경력", "빠질 줄"),
         _line("근무경력", "근무 2"), _line("근무경력", "근무 3"),
@@ -64,7 +65,7 @@ def test_review_keeps_six_allowed_lines_and_never_sends_the_previous_interview(s
     assert body["headline"] == ""
     assert [item["text"] for item in body["items"]] == ["근무 1", "근무 2", "근무 3", "근무 4", "근무 5", "연구 1"]
     user = str(llm.chat.seen[0][1].content)
-    assert "꼼꼼하다는 평가" not in user
+    assert "꼼꼼하다는 평가" not in user and "가족사항" not in user  # 금지 칸은 지원자 조회에서 지워진다
 
 
 def test_new_grad_label_written_as_the_source_name_is_accepted_and_an_empty_answer_is_an_error(settings, providers):
