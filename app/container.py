@@ -57,7 +57,7 @@ class Container:
             settings=s, providers=self.providers, graphs=self.graphs, blind=self.blind, backend=self.backend,
             outbox=self.outbox, state=self.state, bus=self.bus, audio_store=self.audio_store,
             instance_id=self.instance_id))
-        dsagent.connect(s, self.providers)  # 들여온 새 Agent 코드(신입 사전 리포트 · 질문)
+        dsagent.connect(s, self.providers, self.blind)  # 들여온 새 Agent 코드(신입 사전 리포트 · 질문)
 
     async def startup(self) -> None:
         p = self.settings.providers
