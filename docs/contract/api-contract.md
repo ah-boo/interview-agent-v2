@@ -1059,19 +1059,19 @@
 - 오류: `400 VALIDATION`(시각이 `HH:mm` 이 아니다. 2026-12-18: `interviewType` 이 신입의 면접 종류 코드가 아니다), `409 QUESTION_NOTHING`(다시 만들 것이 없다. 예약도 하지 않는다. 면접 종류를 골랐으면 그 면접 종류에 없다).
 - 지원자 한 명의 다시 만들기(`POST /new-grad/applicants/{applicantNo}/questions/regenerate`)는 예약과 상관없이 바로 접수된다.
 
-질문 엑셀 `GET /new-grad/questions/export`: 정상(`OK`)으로 만들어진 지원자 × 면접 종류의 질문만, 한 줄에 질문 하나. 화면이 이 줄로 엑셀 파일을 만든다.
+질문 엑셀 `GET /new-grad/questions/export`: 질문 상태가 정상(`OK`) · 개수 부족(`SHORT`) · 대체 질문(`FALLBACK`)인 지원자 × 면접 종류의 만들어진 질문을, 한 줄에 질문 하나(2026-12-29 고객 요청 · 사용자 결정. 앞에는 정상만 내려갔다). 그 상태는 "질문 상태" 열에 화면의 말(정상 · 개수 부족 · 대체 질문)로 적는다. 실패 · 만들기 전 · 만드는 중인 면접 종류는 빠진다(실패했지만 지난 결과가 보이는 것, 고른 질문만 다시 만드는 중이라 앞의 질문이 보이는 것도 빠진다). 화면이 이 줄로 엑셀 파일을 만든다.
 
 ```json
 { "date": null, "days": [ { "date": "2026-11-30", "applicants": 10 } ], "kinds": [ { "code": "PERSONALITY", "name": "임원면접" } ],
   "types": ["PERSONALITY", "JOB"], "applicants": 30, "questions": 300, "excluded": { "check": 0, "running": 0, "other": 0 },
   "fileName": "면접질문_신입_전체_20261128.xlsx",
-  "sheetName": "면접 질문", "columns": ["번호", "면접일", "조", "순번", "접수번호", "지원자", "유형", "지원 직군", "면접 종류", "질문 순서", "질문 유형", "질문", "예상 꼬리 질문 1", "참고한 지원자 정보", "만든 때"],
-  "rows": [[1, "2026-11-30", "C1", 1, "NG-2026-0021", "…", "공채", "회로설계", "임원면접", 1, "직무", "…", "…", "", "2026-11-28 09:11"]],
-  "widths": [6, 11, 7, 6, 12, 9, 7, 16, 10, 8, 18, 60, 40, 22, 16] }
+  "sheetName": "면접 질문", "columns": ["번호", "면접일", "조", "순번", "접수번호", "지원자", "유형", "지원 직군", "면접 종류", "질문 상태", "질문 순서", "질문 유형", "질문", "예상 꼬리 질문 1", "참고한 지원자 정보", "만든 때"],
+  "rows": [[1, "2026-11-30", "C1", 1, "NG-2026-0021", "…", "공채", "회로설계", "임원면접", "정상", 1, "직무", "…", "…", "", "2026-11-28 09:11"]],
+  "widths": [6, 11, 7, 6, 12, 9, 7, 16, 10, 10, 8, 18, 60, 40, 22, 16] }
 ```
 
 - `date`: 그 면접일의 지원자만(없으면 전체). `interviewTypes`: 쉼표로 이은 면접 종류 코드(없으면 모두). `followUps=N` 이면 예상 꼬리 질문 열을 뺀다. `countOnly=Y` 면 `fileName` 까지만 준다(`sheetName` · `columns` · `rows` · `widths` 없음).
-- `excluded`: 정상이 아니라 빠진 지원자 수(확인 필요 · 만드는 중 · 그 밖). 줄 순서: 면접일 → 조 → 순번 → 면접 종류 → 질문 순서. 일정이 없는 지원자는 맨 뒤에 접수번호 순.
+- `excluded`: 받을 질문이 없어 빠진 면접 종류가 있는 지원자 수(`check` 실패 · 만들기 전, `running` 만드는 중 — 고른 질문만 다시 만드는 중 포함, `other` 그 밖). 줄 순서: 면접일 → 조 → 순번 → 면접 종류 → 질문 순서. 일정이 없는 지원자는 맨 뒤에 접수번호 순.
 - "유형" 열은 `ApplicantType` 의 한국어 이름이다(공채, 인턴, 장학생). "참고한 지원자 정보" 열은 항상 빈칸이다.
 
 면접 일정 `GET /new-grad/schedule` → `{ interviewType, kinds, grantedInterviewers, items, unassigned, summary }`. `interviewType`: 본 면접 종류(`ALL` 포함). `kinds[]`: 면접 종류마다 조의 수 `{ interviewType, name, groups }`. `grantedInterviewers`: 두 면접 종류의 조에 든 면접위원 수(녹스아이디마다 한 번). 2026-12-06 에 `version` 을 없앴다(동시에 고치기는 조마다의 `updatedAt` 으로 본다. 아래 조 고치기). 조 하나(`PUT /new-grad/schedule/groups/{interviewType}/{groupCode}` 의 응답도 같다):
@@ -1160,7 +1160,7 @@
 | 409 | `QUESTION_NO_AGENT` | 쓰지 않는 면접 종류이거나 코드가 `JOB` · `PERSONALITY` 가 아니다 |
 | 409 | `QUESTION_RUNNING` | 이미 만드는 중이거나 다시 시도를 기다리는 중이다 |
 | 409 | `QUESTION_NOTHING` | 다시 만들 질문이 없다 |
-| 409 | `QUESTION_EXPORT_EMPTY` | 받을 수 있는(정상으로 만들어진) 질문이 없다 |
+| 409 | `QUESTION_EXPORT_EMPTY` | 받을 수 있는(질문 상태가 정상 · 개수 부족 · 대체 질문인) 질문이 없다 |
 | 409 | `QUESTION_CHANGED` | 고른 질문만 다시 만들려는데 고른 id 가 지금 질문이 아니다(2026-12-06 더함) |
 | 502 | `REGEN_FAILED` | (2026-12-09 부터 쓰지 않는다: 고른 질문만 다시 만들기는 기다리지 않고, 실패는 그 면접 종류의 `FAILED` 로 보인다) |
 | 409 | `BRIEF_NOTHING` | 사전 리포트를 만들 지원자가 없다(2026-12-16 더함) |
