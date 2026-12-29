@@ -21,7 +21,7 @@
 | --- | --- | --- |
 | `config.py` `domain.py` `errors.py` `backend.py` `mock_backend.py` `prompts.py` `graphs/` `routes/new_grad.py` `schemas/` | 원본 그대로. import 의 `app.` 만 `app.dsagent.` 으로 바꿨다 | 여기서 고치지 않는다. `scripts/sync_dsagent.py` 로 다시 받는다. **예외 두 파일(2026-12-28 사용자 결정)**: `graphs/new_grad/pre_question.py`(② · ③ 단계가 `per_type.py` 를 부른다)와 `schemas/api.py`(`QuestionShortage` 와 신입 질문 응답의 `shortages`)는 여기서 고쳤다. 다시 받으면 덮어써지므로 그 두 곳을 다시 적용한다(안 하면 `tests/test_dsagent_new_grad.py` 의 유형별 질문 수 테스트가 실패한다). **2026-12-29**: `schemas/backend_data.py` 의 `GenerationSetting.max_questions` 위 끝을 10 → 20 으로 고쳤다(고객 요청: 경력 질문 20개까지. 신입은 백엔드가 10까지만 보낸다). 다시 받으면 이것도 다시 적용한다(안 하면 `tests/test_dsagent_experienced.py` 의 질문 수 범위 테스트가 실패한다) |
 | 저장소 맨 위 `prompts/` | 원본의 프롬프트 파일 그대로. `evaluation_overview/`(면접 뒤 리포트의 총평. 2026-12-25)와 `career_summary/`(사전 리포트의 학력 · 경력 요약. 2026-12-27), `question/NEW_GRAD/`(신입 질문: 유형마다 설정한 수만큼. 2026-12-28) 셋만 우리가 썼다 | 위와 같다. 우리가 쓴 셋은 여기서 고친다(백엔드의 `db/prompt/prompts-ours.json` 도 함께) |
-| `__init__.py` | 우리가 씀 | 이 서버의 설정 · 모델 · 블라인드 필터를 잇는다(`connect()`) |
+| `__init__.py` | 우리가 씀 | 이 서버의 설정 · 모델을 잇는다(`connect()`) |
 | `prompt_guard.py` | 우리가 씀 | 프롬프트 표의 글을 안전하게 쓴다: 틀에 값만 넘기기, 샌드박스, 틀린 줄 건너뛰기, 오류면 파일로. `llm.py` 가 `prompts.render` 대신 이것을 부른다 |
 | `llm.py` | 원본의 `app/llm.py` 를 다시 씀 | 모델 호출만 한다(프롬프트 고르기 → 모델 부르기 → 답 모양 검증). 아래 "원본과 다른 점" |
 | `routes/auth.py` | 원본의 `app/routes/auth.py` 를 다시 씀 | 이 서버의 서버 사이 키로 늘 확인한다 |
@@ -34,7 +34,7 @@
 
 원본에서 들여오지 않은 것: 경력의 면접 중 · 면접 뒤(`graphs/experienced/live_turn.py` · `evaluation_report.py`, 실시간 `live/`, `stt.py`, `jobs.py`)와 그 프롬프트, `main.py`, `routes/admin.py`, 테스트. 면접 중은 통째로 옮기지 않고 우리 면접 방(`app/live/`)에 내용만 얹었다(2026-12-24. API 명세 18.6): 준비된 질문이 물어지면 면접 전에 만든 예상 꼬리 질문을 모델 없이 먼저 추천하고, 답을 듣고 만드는 꼬리 질문의 입력에 지금 질문과 확인할 점을 넣는다(`docs/architecture.md` 4장, `docs/prompts.md`). 얹지 않은 것: 면접 중 호출을 다른 호출보다 앞세우기, 질문 맞추기를 AI 로 하기, 원본의 면접 중 프롬프트(`live_refine` 등). 면접 뒤 리포트도 프롬프트(`evaluation_report`)와 입력만 우리 리포트 그래프(`app/graphs/report.py`)에 얹었다(2026-12-25).
 
-경력이 신입과 다른 것: 사전 리포트는 요청에서 받은 면접 종류 하나만 만든다. 질문에는 첫 질문 지수(`first_question_index`)가 붙고 AI 를 한 번 더 부른다. 지수가 질문 하나라도 빠지면(금지 항목이 들어 버려진 것도 같다) 그 호출 전체가 502 `INVALID_LLM_OUTPUT` 이고 백엔드가 다시 시도한다.
+경력이 신입과 다른 것: 사전 리포트는 요청에서 받은 면접 종류 하나만 만든다. 질문에는 첫 질문 지수(`first_question_index`)가 붙고 AI 를 한 번 더 부른다. 지수가 질문 하나라도 빠지면 그 호출 전체가 502 `INVALID_LLM_OUTPUT` 이고 백엔드가 다시 시도한다.
 
 ## 원본과 다른 점
 
