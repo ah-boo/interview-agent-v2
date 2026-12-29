@@ -11,6 +11,7 @@
 - 들여오는 범위를 넓힐 때(경력의 면접 중 · 면접 뒤 등)는 아래 두 목록에 더한다.
 - **다시 받은 뒤에 손으로 다시 적용할 두 파일(2026-12-28)**: `graphs/new_grad/pre_question.py`(② · ③ 단계가 `per_type.py` 를 부르게),
   `schemas/api.py`(`QuestionShortage` 와 신입 질문 응답의 `shortages`). git diff 로 지워진 줄을 보고 되돌린다. 빠뜨리면 pytest 가 실패한다.
+- **2026-12-29 하나 더**: `schemas/backend_data.py` 의 `GenerationSetting.max_questions` 위 끝 20(원본 10. 경력 질문 20개까지).
 """
 
 from __future__ import annotations

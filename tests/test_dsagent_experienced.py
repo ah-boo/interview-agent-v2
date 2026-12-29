@@ -164,3 +164,14 @@ def test_long_months_are_sent_as_years_and_raw_values_are_not_copied(settings, p
     assert "'Y' · 'N' 은 뜻으로 풀고" in system
     # 인용 · 이름표 · 항목 이름은 글자가 달라지면 코드가 뺀다. 풀어 쓰라는 규칙이 여기에 걸리면 안 된다
     assert "인용(quote · quotes)과 그 위치(source), 이름표(label), 항목 이름(item_name)" in system
+
+
+def test_generation_setting_takes_up_to_twenty_questions():
+    """경력은 질문을 20개까지 만든다(2026-12-29). 들여온 schemas/backend_data.py 의 위 끝을 20 으로 고친 것을 지킨다."""
+    from pydantic import ValidationError
+
+    from app.dsagent.schemas.backend_data import GenerationSetting
+
+    assert GenerationSetting(max_questions=20).max_questions == 20
+    with pytest.raises(ValidationError):
+        GenerationSetting(max_questions=21)
