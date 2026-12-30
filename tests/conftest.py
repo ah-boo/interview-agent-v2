@@ -1,85 +1,61 @@
-"""테스트 공통 준비물. 모든 테스트는 fake provider·fake backend·메모리 상태로 돈다(외부 연결 없음)."""
+"""모든 테스트가 함께 쓰는 준비 작업."""
 
-from __future__ import annotations
-
-import sys
 from pathlib import Path
-from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage
-from langchain_core.outputs import ChatGeneration, ChatResult
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / "scripts"))
+from app import llm, mock_backend, prompts, stt
+from app.config import settings
+from app.live import room
+from app.main import app
+from tests import fakes
 
-from app.blind.filter import BlindFilter  # noqa: E402
-from app.blind.rules import BlindRules  # noqa: E402
-from app.container import Container  # noqa: E402
-from app.main import create_app  # noqa: E402
-from app.providers.base import LLMProvider, RoleConfig  # noqa: E402
-from app.providers.registry import ProviderSet, build_providers  # noqa: E402
-from app.settings import AudioSettings, BackendSettings, LiveSettings, Settings  # noqa: E402
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
-INTERNAL = {"X-Internal-Key": "dev-internal-key"}
+# 가짜로 바꿔 끼우기 전의 진짜 함수. 진짜 함수 자체를 확인하는 테스트(tests/test_connections.py)가 씁니다.
+REAL_GENERATE = llm.generate
+REAL_TRANSCRIBE = stt.transcribe
 
 
-class ScriptedChatModel(BaseChatModel):
-    """정해 둔 응답을 차례로 돌려주는 모델. 응답이 떨어지면 fake 규칙으로 답한다."""
+@pytest.fixture(autouse=True)
+def test_environment(monkeypatch, tmp_path):
+    """테스트마다: Mock 백엔드 + 가짜 LLM·음성 인식으로 바꾸고, 기록과 상태를 비웁니다."""
+    # 설정: 실제 서버를 부르지 않게 하고, 타이머는 짧게
+    monkeypatch.setattr(settings, "use_mock_backend", True)
+    monkeypatch.setattr(settings, "service_api_key", "")
+    monkeypatch.setattr(settings, "prompt_dir", PROJECT_ROOT / "prompts")
+    monkeypatch.setattr(settings, "prompt_source", "file")  # 기본은 파일 프롬프트. DB 프롬프트는 test_prompts.py 에서 확인
+    monkeypatch.setattr(settings, "audio_dir", tmp_path / "audio")
+    monkeypatch.setattr(settings, "followup_debounce_sec", 0.05)
+    monkeypatch.setattr(settings, "followup_min_answer_chars", 5)
 
-    responses: list[str] = []
-    seen: list[list[BaseMessage]] = []
+    # LLM과 음성 인식을 가짜로 바꿔 끼웁니다
+    monkeypatch.setattr(llm, "generate", fakes.fake_generate)
+    monkeypatch.setattr(stt, "transcribe", fakes.fake_transcribe)
 
-    @property
-    def _llm_type(self) -> str:
-        return "scripted"
-
-    def _generate(self, messages: list[BaseMessage], stop: Any = None, run_manager: Any = None,
-                  **kwargs: Any) -> ChatResult:
-        from app.providers.fake_llm import fake_answer
-
-        self.seen.append(messages)
-        text = self.responses.pop(0) if self.responses else fake_answer(messages)
-        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=text))])
-
-
-class ScriptedLLM(LLMProvider):
-    def __init__(self, responses: list[str]) -> None:
-        super().__init__(RoleConfig(role="llm.test", impl="scripted", model="scripted-llm", max_retries=0))
-        self.chat = ScriptedChatModel(responses=list(responses), seen=[])
-
-    def chat_model(self) -> BaseChatModel:
-        return self.chat
+    # 이전 테스트가 남긴 기록과 상태를 비웁니다
+    fakes.reset()
+    mock_backend.reset()
+    room._rooms.clear()
+    room._rooms_lock = None
+    llm._batch_slots = None
+    prompts.clear_cache()
+    llm._model = None
+    yield
 
 
 @pytest.fixture
-def providers() -> ProviderSet:
-    return build_providers(ROOT / "config" / "providers.yaml", env={})
+def client():
+    with TestClient(app) as test_client:
+        yield test_client
 
 
 @pytest.fixture
-def blind() -> BlindFilter:
-    return BlindFilter(BlindRules.load(ROOT / "config" / "blind_rules.yaml"))
+def real_generate():
+    return REAL_GENERATE
 
 
 @pytest.fixture
-def settings(tmp_path: Path) -> Settings:
-    return Settings(
-        backend=BackendSettings(mode="fake", retry_base_delay_s=0.01),
-        live=LiveSettings(followup_debounce_s=0.05, status_interval_s=0.5),
-        audio=AudioSettings(min_silence_ms=400, file_dir=str(tmp_path / "audio")),
-    )
-
-
-@pytest.fixture
-def container(settings: Settings, providers: ProviderSet) -> Container:
-    return Container(settings, providers=providers)
-
-
-@pytest.fixture
-def client(container: Container):
-    with TestClient(create_app(container=container)) as c:
-        yield c
+def real_transcribe():
+    return REAL_TRANSCRIBE

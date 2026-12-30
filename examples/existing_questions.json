@@ -1,0 +1,28 @@
+{
+  "applicant_id": "A-EXP-001",
+  "detail_type": "CORP_CAREER",
+  "interview_type": "JOB",
+  "questions": [
+    {
+      "question_id": "Q-1",
+      "order": 1,
+      "question_type_code": "ACHIEVEMENT",
+      "question": "결제 플랫폼 응답 시간을 40% 줄인 과정을 설명해 주세요.",
+      "follow_ups": [
+        {"follow_up_id": "F-1-1", "text": "개선 전후를 어떻게 측정하셨나요?"},
+        {"follow_up_id": "F-1-2", "text": "그중 본인이 직접 한 일은 무엇인가요?"}
+      ]
+    },
+    {
+      "question_id": "Q-2",
+      "order": 2,
+      "question_type_code": "CAREER_GAP",
+      "question": "A사 퇴사 후 B사 입사 전까지 어떤 일을 하셨나요?",
+      "follow_ups": [
+        {"follow_up_id": "F-2-1", "text": "그 기간에 새로 익힌 것이 있나요?"}
+      ]
+    }
+  ],
+  "target_question_id": "Q-1",
+  "target_follow_up_order": 2
+}

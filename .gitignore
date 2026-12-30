@@ -1,8 +1,7 @@
+.env
 .venv/
 __pycache__/
 *.pyc
 .pytest_cache/
-.env
 data/
-*.egg-info/
-.ruff_cache/
+prompt_seed/
