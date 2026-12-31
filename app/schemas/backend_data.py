@@ -65,7 +65,7 @@ class JobDescription(BackendModel):
 class GenerationSetting(BackendModel):
     """면접 유형별 생성 설정"""
 
-    max_questions: int = Field(default=5, ge=1, le=10)  # 질문 수
+    max_questions: int = Field(default=5, ge=1, le=20)  # 질문 수. 신입은 순위 묶음마다(1~10), 경력은 전체(1~20)
     max_follow_ups: int = Field(default=2, ge=0, le=4)  # 질문당 사전 꼬리질문 수
     banned_questions: list[str] = Field(default_factory=list)
 

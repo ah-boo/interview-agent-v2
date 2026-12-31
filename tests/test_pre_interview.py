@@ -2,6 +2,8 @@
 
 from app import llm, mock_backend
 from app.config import settings
+from app.graphs.shared import steps
+from app.schemas.backend_data import GenerationSetting, QuestionTypeRule
 from app.schemas.llm_output import PersonaOutput, QuestionDraft, QuestionsOutput
 from tests import fakes
 from tests.conftest import REAL_GENERATE
@@ -283,14 +285,58 @@ def make_drafts(*type_codes: str) -> QuestionsOutput:
     )
 
 
+def test_신입은_순위_묶음마다_설정한_수만큼_남긴다(client, monkeypatch):
+    # 생성 설정의 질문 수는 3개, 묶음은 셋(순위 1 · 2 · 3). 묶음마다 3개까지만 남고, 유형을 알 수 없는 질문은 빠집니다
+    answer = make_drafts(*["COLLABORATION"] * 3, *["CAREER_GAP"] * 4, "없는 유형", *["ACHIEVEMENT"] * 3)
+    monkeypatch.setitem(fakes.ANSWER_MAKERS, "question", lambda v: answer)
+    body = client.post(
+        "/new_grad/pre_questions",
+        json={"applicant_id": NEW_GRAD, "detail_type": "OPEN_RECRUIT", "interview_type": "PERSONALITY"},
+    ).json()
+
+    assert body["status"] == "OK"
+    assert [question["question_type_code"] for question in body["questions"]] == (
+        ["CAREER_GAP"] * 3 + ["ACHIEVEMENT"] * 3 + ["COLLABORATION"] * 3
+    )
+    assert [question["order"] for question in body["questions"]] == list(range(1, 10))
+
+
+def test_신입은_한_묶음이라도_모자라면_SHORT(client, monkeypatch):
+    answer = make_drafts(*["CAREER_GAP"] * 5, *["ACHIEVEMENT"] * 3, "COLLABORATION")
+    monkeypatch.setitem(fakes.ANSWER_MAKERS, "question", lambda v: answer)
+    body = client.post(
+        "/new_grad/pre_questions",
+        json={"applicant_id": NEW_GRAD, "detail_type": "OPEN_RECRUIT", "interview_type": "PERSONALITY"},
+    ).json()
+    assert body["status"] == "SHORT" and len(body["questions"]) == 7
+
+
+def test_같은_순위의_유형들은_한_묶음으로_센다():
+    rules = [QuestionTypeRule(code=c, name=c, priority=p) for c, p in [("A", 1), ("B", 1), ("C", 2)]]
+    drafts = make_drafts("A", "B", "A", "C", "C").questions
+    questions, status = steps.review_questions(rules, GenerationSetting(max_questions=2), drafts, per_group=True)
+    assert [question.question_type_code for question in questions] == ["A", "B", "C", "C"]
+    assert status == "OK"
+
+
+def test_신입_질문_프롬프트는_묶음마다_만들라고_지시한다(client):
+    client.post(
+        "/new_grad/pre_questions",
+        json={"applicant_id": NEW_GRAD, "detail_type": "OPEN_RECRUIT", "interview_type": "PERSONALITY"},
+    )
+    system = next(system for task, system, _ in fakes.llm_prompts if task == "question")
+    assert "묶음마다 질문을 3개씩" in system and "모두 합하면 9개" in system
+    assert "2순위 묶음: 성과 검증(ACHIEVEMENT)" in system
+
+
 def test_상위_우선순위_유형만으로_총_질문수를_채울_수_있다(client, monkeypatch):
     # 생성 설정의 질문 수는 3개. LLM이 최상위 유형(CAREER_GAP, 우선순위 1)으로 4개를 만든 경우
     answer = make_drafts("CAREER_GAP", "CAREER_GAP", "CAREER_GAP", "CAREER_GAP")
     monkeypatch.setitem(fakes.ANSWER_MAKERS, "question", lambda v: answer)
 
     response = client.post(
-        "/new_grad/pre_questions",
-        json={"applicant_id": NEW_GRAD, "detail_type": "OPEN_RECRUIT", "interview_type": "PERSONALITY"},
+        "/experienced/pre_questions",
+        json={"applicant_id": EXPERIENCED, "detail_type": "CORP_CAREER", "interview_type": "PERSONALITY"},
     )
     body = response.json()
 
@@ -310,8 +356,8 @@ def test_상위_유형으로_모자랄_때만_하위_유형의_질문이_남는�
     monkeypatch.setitem(fakes.ANSWER_MAKERS, "question", lambda v: answer)
 
     response = client.post(
-        "/new_grad/pre_questions",
-        json={"applicant_id": NEW_GRAD, "detail_type": "OPEN_RECRUIT", "interview_type": "PERSONALITY"},
+        "/experienced/pre_questions",
+        json={"applicant_id": EXPERIENCED, "detail_type": "CORP_CAREER", "interview_type": "PERSONALITY"},
     )
     questions = response.json()["questions"]
 
@@ -325,8 +371,8 @@ def test_상위_유형으로_모자랄_때만_하위_유형의_질문이_남는�
 
 def test_질문_프롬프트는_상위_우선순위부터_채우라고_지시한다(client):
     client.post(
-        "/new_grad/pre_questions",
-        json={"applicant_id": NEW_GRAD, "detail_type": "OPEN_RECRUIT", "interview_type": "PERSONALITY"},
+        "/experienced/pre_questions",
+        json={"applicant_id": EXPERIENCED, "detail_type": "CORP_CAREER", "interview_type": "PERSONALITY"},
     )
     system = next(system for task, system, _ in fakes.llm_prompts if task == "question")
     assert "한 유형에서 여러 개를 만들어도 됩니다" in system

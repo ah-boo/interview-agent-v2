@@ -131,13 +131,15 @@ async def make_question_drafts(
 
 
 def review_questions(
-    rules: list[QuestionTypeRule], setting: GenerationSetting, drafts: list[QuestionDraft]
+    rules: list[QuestionTypeRule], setting: GenerationSetting, drafts: list[QuestionDraft], per_group: bool = False
 ) -> tuple[list[GeneratedQuestion], str]:
     """사전 질문 검수 (코드). 개수와 순서는 LLM의 답을 믿지 않고 규칙대로 맞춥니다.
 
     규칙: 우선순위가 높은 질문 유형의 질문부터 총 질문 수(생성 설정)만큼 남깁니다.
           한 유형에서 여러 개가 나와도 되고, 상위 유형만으로 총 질문 수를 다 채워도 됩니다.
           하위 유형의 질문은 상위 유형으로 다 채우지 못했을 때만 남습니다.
+    per_group=True (신입): 질문 수를 전체가 아니라 순위 묶음(priority 가 같은 유형들)마다 셉니다.
+          어느 묶음인지 알 수 없는 질문(유형 코드가 틀린 것)은 뺍니다. 모든 묶음이 다 차야 "OK" 입니다.
 
     돌려주는 값: (질문 목록, 상태)   상태는 "OK" 또는 "SHORT"(설정한 질문 수보다 적음)
     """
@@ -155,7 +157,20 @@ def review_questions(
         return (priority, index)
 
     ordered = [draft for _, draft in sorted(enumerate(drafts), key=sort_key)]
-    ordered = ordered[: setting.max_questions]  # 총 질문 수에서 자름 → 하위 유형의 남는 질문이 빠집니다
+    groups = {rule.priority for rule in rules} if per_group else set()
+    if groups:
+        kept: list[QuestionDraft] = []
+        made = dict.fromkeys(groups, 0)  # 순위 묶음 → 남긴 질문 수
+        for draft in ordered:
+            rule = rule_of.get(draft.question_type_code or "")
+            if rule is not None and made[rule.priority] < setting.max_questions:
+                made[rule.priority] += 1
+                kept.append(draft)
+        if not kept:
+            raise GenerationError("질문 유형에 맞는 질문이 한 건도 생성되지 않았습니다", code="EMPTY_RESULT")
+        ordered = kept
+    else:
+        ordered = ordered[: setting.max_questions]  # 총 질문 수에서 자름 → 하위 유형의 남는 질문이 빠집니다
 
     questions = []
     for order, draft in enumerate(ordered, start=1):
@@ -172,7 +187,8 @@ def review_questions(
             )
         )
 
-    status = "OK" if len(questions) >= setting.max_questions else "SHORT"
+    target = setting.max_questions * (len(groups) or 1)
+    status = "OK" if len(questions) >= target else "SHORT"
     return questions, status
 
 

@@ -79,7 +79,7 @@ async def make_questions(state: State) -> State:
 
 async def review(state: State) -> State:
     """③ 코드로 검수합니다."""
-    questions, status = steps.review_questions(state["rules"], state["setting"], state["drafts"])
+    questions, status = steps.review_questions(state["rules"], state["setting"], state["drafts"], per_group=True)
     return {"questions": questions, "status": status}
 
 
